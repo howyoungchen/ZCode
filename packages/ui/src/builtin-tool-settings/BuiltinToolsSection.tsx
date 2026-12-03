@@ -14,9 +14,11 @@ export function BuiltinToolsSection() {
   const visibleTools = (tools ?? [])
     .map((tool) => {
       const id = `settings.builtinTools.tool.${tool.name}`;
+      // IntlInstance 缺少译文时返回消息 ID，目录仍可使用 CLI 提供的原文。
+      const localizedDescription = intl.formatMessage({ id });
       return {
         ...tool,
-        description: id in intl.messages ? intl.formatMessage({ id }) : tool.description,
+        description: localizedDescription === id ? tool.description : localizedDescription,
       };
     })
     .filter(
@@ -76,7 +78,11 @@ export function BuiltinToolsSection() {
         </p>
       ) : null}
       {Object.entries(groups).map(([category, items]) => (
-        <details key={category} open className="rounded-xl border border-border">
+        <details
+          key={query ? `${category}:search` : category}
+          open
+          className="rounded-xl border border-border"
+        >
           <summary className="cursor-pointer px-4 py-2.5 text-ui-base font-medium text-foreground">
             {intl.formatMessage({ id: `settings.builtinTools.category.${category}` })}
           </summary>

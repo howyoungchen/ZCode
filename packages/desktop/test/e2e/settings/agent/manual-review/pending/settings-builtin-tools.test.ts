@@ -13,7 +13,15 @@ describe("GF-03 内置工具设置", () => {
     await clickTestIdByDom(TID_TASK_SETTINGS_BUTTON);
     await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "builtinTools"));
     await waitForTestIdByDom("builtin-tool-search");
-    await browser.waitUntil(async () => (await browser.$$("[data-builtin-tool]")).length >= 40);
+    try {
+      await browser.waitUntil(
+        () => browser.execute(() => document.querySelectorAll("[data-builtin-tool]").length >= 40),
+        { timeout: 15000 },
+      );
+    } catch (error) {
+      const body = await browser.execute(() => document.body.innerText.slice(-550));
+      throw new Error(`CLI catalog did not render. Visible text: ${body}`, { cause: error });
+    }
 
     const search = browser.$(sel("builtin-tool-search"));
     await search.setValue("DeferredToolCall");

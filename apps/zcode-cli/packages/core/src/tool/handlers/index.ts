@@ -202,7 +202,15 @@ const TOOL_CATEGORIES = {
   interaction: ["AskUserQuestion"],
   agents: ["Agent", "Task", "SendMessage", "TaskOutput", "TaskStop"],
   skills: ["Skill"],
-  automation: ["CronCreate", "CronList", "CronUpdate", "CronDelete", "CronPauseSelf", "OffPeakCreate", "OffPeakList"],
+  automation: [
+    "CronCreate",
+    "CronList",
+    "CronUpdate",
+    "CronDelete",
+    "CronPauseSelf",
+    "OffPeakCreate",
+    "OffPeakList",
+  ],
   workflow: [...DYNAMIC_WORKFLOW_TOOL_NAMES, LIST_MODELS_TOOL_NAME],
   code: ["js"],
   plugins: ["SearchPlugins", "SuggestPluginInstall"],
@@ -220,7 +228,12 @@ export function describeBuiltInTools(): ZCodeBuiltinToolDefinition[] {
     const internal = INTERNAL_BUILTIN_TOOL_NAMES.has(name);
     const category = internal ? "runtime" : (TOOL_CATEGORY_BY_NAME.get(name) ?? "sessions");
     let condition: ZCodeBuiltinToolDefinition["condition"] = "runtime";
-    if (category === "files" || category === "web" || category === "planning" || category === "interaction") {
+    if (
+      category === "files" ||
+      category === "web" ||
+      category === "planning" ||
+      category === "interaction"
+    ) {
       condition = "always";
     } else if (category === "search") {
       condition = "nativeSearch";
@@ -231,7 +244,8 @@ export function describeBuiltInTools(): ZCodeBuiltinToolDefinition[] {
     }
     return {
       name,
-      description: capability || metadata.description?.split("\n").find((line) => line.trim()) || name,
+      description:
+        capability || metadata.description?.split("\n").find((line) => line.trim()) || name,
       category,
       shouldDefer: metadata.shouldDefer === true,
       internal,
@@ -242,9 +256,9 @@ export function describeBuiltInTools(): ZCodeBuiltinToolDefinition[] {
 
 export function resolveBuiltinToolDenylist(tools: readonly string[] | undefined): string[] {
   const requested = new Set(tools);
-  return builtInTools.map((entry) => entry.metadata.name).filter(
-    (name) => requested.has(name) && !INTERNAL_BUILTIN_TOOL_NAMES.has(name),
-  );
+  return builtInTools
+    .map((entry) => entry.metadata.name)
+    .filter((name) => requested.has(name) && !INTERNAL_BUILTIN_TOOL_NAMES.has(name));
 }
 
 interface RegisterBuiltInToolsOptions {

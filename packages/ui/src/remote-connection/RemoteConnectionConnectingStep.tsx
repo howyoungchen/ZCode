@@ -1,4 +1,5 @@
 import { redactFeedbackText } from "@zcode/shared";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { RemotePasswordInput } from "@/remote-connection/RemotePasswordInput.js";
 import {
@@ -675,16 +676,18 @@ export function RemoteConnectionConnectingStep({
           >
             {intl.formatMessage({ id: "remote.backToConnection" })}
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              void handleOpenFeedback();
-            }}
-          >
-            {intl.formatMessage({ id: "remoteConnection.feedback" })}
-          </Button>
+          {forkFeatures.cloudFeedback ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                void handleOpenFeedback();
+              }}
+            >
+              {intl.formatMessage({ id: "remoteConnection.feedback" })}
+            </Button>
+          ) : null}
         </div>
       </div>
     ) : null;

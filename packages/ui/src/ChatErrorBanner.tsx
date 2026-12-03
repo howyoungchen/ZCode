@@ -8,6 +8,7 @@ import { CodingPlanEntryButton } from "@/settings/CodingPlanEntryButton.js";
  * 显示 ZCode Agent 链路中的错误，带 traceId 方便排查。
  */
 import { useState } from "react";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import {
   MEDIA_BUDGET_CURRENT_ATTACHMENT_TOO_LARGE_ERROR_CODE,
   MEDIA_BUDGET_CURRENT_IMAGE_TOO_LARGE_ERROR_CODE,
@@ -119,6 +120,9 @@ export function resolveChatErrorBannerDisplayMessage(
       formatMessage: intl.formatMessage,
     });
   if (isModelConfigMissingError(error)) {
+    if (!forkFeatures.codingPlan) {
+      return intl.formatMessage({ id: "chat.error.genericNoAvailableModel" });
+    }
     return intl.formatMessage({
       id:
         modelConfigTarget === "remote"
@@ -318,7 +322,7 @@ export function ChatErrorBanner({
 
         {modelConfigMissing ? (
           <>
-            {onOpenUpgrade ? (
+            {forkFeatures.codingPlan && onOpenUpgrade ? (
               <CodingPlanEntryButton
                 type="button"
                 variant="secondary"
@@ -396,7 +400,7 @@ export function ChatErrorBanner({
 
         {/* Bugfix: 错误横幅本身就是异常态，不能再经过 Radix Tooltip 的 Popper/Slot 状态链。
             这里改成普通 Button，避免无可用模型等错误触发横幅时发生 Maximum update depth 循环。 */}
-        {!modelConfigMissing ? (
+        {forkFeatures.cloudFeedback && !modelConfigMissing ? (
           <Button
             type="button"
             variant="secondary"

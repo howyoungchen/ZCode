@@ -148,7 +148,7 @@ test("configured SDK and JDK inside the project are rejected", async () => {
 test("the user-configured SDK can supply a workspace adb", async () => {
   const { workspace } = await fixture();
   const adb = await trustedExecutable(path.join(workspace, "platform-tools", "adb"));
-  vi.stubEnv("ANDROID_PLUGIN_SDK_PATH", workspace);
+  vi.stubEnv("ANDROID_PLUGIN_SDK_PATH", `${workspace}${path.sep}.`);
   expect(await checkTool("adb", ["version"])).toMatchObject({
     ok: true,
     path: await realpath(adb),

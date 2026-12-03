@@ -49,7 +49,7 @@ interface LoginApiKeyFormProps {
 const GENERIC_API_FORMATS = {
   "openai-chat-completions": "settings.modelProvider.apiFormat.chatCompletions",
   "openai-responses": "settings.modelProvider.apiFormat.responses",
-  "anthropic-messages": "settings.modelProvider.apiFormat.anthropicMessages",
+  "anthropic-messages": "login.generic.anthropicFormat",
 } as const;
 type GenericApiFormat = keyof typeof GENERIC_API_FORMATS;
 

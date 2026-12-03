@@ -28,3 +28,5 @@ Desktop main 拥有 relay 接入状态，UI 读取 `WebRemoteControlFeatureProvi
 - GF-02 检查桌面侧栏、设置和旧入口跳转。确认扫码和扫码账号提示不可达，SSH、WSL、Docker 的连接入口仍在。
 - 用 `pnpm dev:web` 或 Server CLI 启动回环服务。从独立 Web 打开 workspace，选择 Provider，发送一条测试消息。
 - 对照上游检查 Server、Server CLI、Web 目录改动与现有连接合同。
+
+本轮通过直接 Server RPC 的 `project.saveProject` 预置本地项目，然后由 Web 在该项目里新建任务。两个兼容模型端点均返回流式回复。独立 Server 和 Server CLI 构建通过。

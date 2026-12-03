@@ -207,7 +207,7 @@ handler 抛出的 I/O 异常不包装。App 显示的仍是 `error.message`（�
   CLI 命令的 `Skill not found: <name>` 不变。子代理与主会话相同：名称不在它能看到的目录里（含 `skills` 白名单过滤）
   时同样报 `Unknown skill`，`Did you mean` 只从它能看到的目录里选，不提示它不能用的 skill。
 - TaskStop 找不到任务：`No task found with ID: <id>. This lookup failure does not mean the task has completed or stopped;
-  use the full task_id returned when the task started to stop it.`（1）。不列出运行中的任务。
+use the full task_id returned when the task started to stop it.`（1）。不列出运行中的任务。
 - Write（02-write.md）：目标是目录、不是普通文件时各有专用文字（17 / 18）。
 - Edit 遇到不能按 UTF-8 或 GB 编码读出的文件：专用文字（15，03-edit.md）。
 - Read 二进制扩展名与设备文件：只换文字，扩展名表不变（01-read.md）。

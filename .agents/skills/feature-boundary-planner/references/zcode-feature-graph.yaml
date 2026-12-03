@@ -5630,7 +5630,85 @@ nodes:
       - "Existing Runtime snapshots stay frozen; restart creates a new owner. Desktop and mobile subscribe to the same workspace-scoped notification."
       - "An in-flight directory publication finishes or rolls back before releasing its lock; late results cannot restore capabilities."
 
+  - id: "capability.generic-fork-edition"
+    kind: "capability"
+    label: "Generic Fork edition and account-free model setup"
+    aliases: ["通用版", "通用版首次引导", "generic provider setup"]
+    docs:
+      - "docs/fork/README.md"
+      - "docs/fork/01-generic-debranding.md"
+      - "docs/fork/04-mobile-remote-control.md"
+      - "docs/fork/05-remove-restrictions.md"
+    codeSeeds:
+      - file: "packages/shared/src/fork-edition/contract.ts"
+        symbol: "forkFeatures"
+      - file: "packages/ui/src/root/useProviderAvailabilityLoginEntryGuard.ts"
+        symbol: "useProviderAvailabilityLoginEntryGuard"
+      - file: "packages/ui/src/login/LoginApiKeyForm.tsx"
+        symbol: "GenericApiKeyForm"
+    invariants:
+      - "Provider Registry decides startup availability. Explicit settings navigation takes priority over the initial workspace activation."
+      - "Desktop Relay, cloud upgrade enforcement and rollout gates follow the edition contract. Standalone Web uses its direct Server transport."
+
+  - id: "capability.builtin-tool-preferences"
+    kind: "capability"
+    label: "CLI built-in tool catalogue and session preferences"
+    aliases: ["内置工具开关", "内置工具目录", "tool denylist"]
+    docs: ["docs/fork/02-builtin-tools-visibility.md"]
+    codeSeeds:
+      - file: "apps/zcode-cli/packages/core/src/tool/handlers/index.ts"
+        symbol: "describeBuiltInTools"
+      - file: "packages/ui/src/builtin-tool-settings/BuiltinToolsSection.tsx"
+        symbol: "BuiltinToolsSection"
+      - file: "packages/services/src/setting/settingService.ts"
+        symbol: "createSettingServiceWithMigrations"
+    invariants:
+      - "The CLI directory describes conditional registration and protects internal mechanisms."
+      - "Settings own future selections. Materialized sessions keep their denylist through cold resume and fork."
+
+  - id: "capability.prompt-settings"
+    kind: "capability"
+    label: "System prompt and AGENTS.md editors"
+    aliases: ["提示词设置", "个性化", "系统提示词", "用户指令"]
+    docs: ["docs/fork/03-prompts-editor.md", "docs/ui/settings-personalization.md"]
+    codeSeeds:
+      - file: "packages/ui/src/settings/PersonalizationSection.tsx"
+        symbol: "PersonalizationSection"
+      - file: "packages/services/src/setting/settingService.ts"
+        symbol: "createSettingServiceWithMigrations"
+      - file: "apps/zcode-cli/packages/core/src/context/builder.ts"
+        symbol: "ContextBuilder"
+      - file: "apps/zcode-cli/packages/core/src/runtime/helpers/prompt-snapshot.ts"
+        symbol: "buildAppSystemPromptEntry"
+    invariants:
+      - "Project writes target the active local root. Global instructions share the CLI user file and byte limit."
+      - "The CLI assembles the preview. Session materialization fixes the system prompt preference independently of the request prefix snapshot."
+
 edges:
+  - from: "capability.generic-fork-edition"
+    to: "capability.provider-registry"
+    type: "reads-availability"
+    rank: "must-inspect"
+  - from: "capability.generic-fork-edition"
+    to: "surface.provider-settings"
+    type: "opens-configuration"
+    rank: "must-inspect"
+  - from: "capability.builtin-tool-preferences"
+    to: "capability.tool-search"
+    type: "filters-registration-before-exposure"
+    rank: "must-inspect"
+  - from: "capability.builtin-tool-preferences"
+    to: "service.session-runtime-activation"
+    type: "materializes-preferences"
+    rank: "must-inspect"
+  - from: "capability.prompt-settings"
+    to: "service.session-runtime-activation"
+    type: "materializes-preferences"
+    rank: "must-inspect"
+  - from: "capability.prompt-settings"
+    to: "capability.workspace-identity"
+    type: "scopes-project-instructions"
+    rank: "must-inspect"
   - from: "capability.archive-permanent-deletion"
     to: "surface.archive-management"
     type: "implemented-in"

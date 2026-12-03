@@ -649,12 +649,16 @@ function RootInner({
     providerAvailabilityStartupCheckCompleted,
   });
   const isStartupProviderLoginEntryOpen = welcomeScreenOpenReason === "startup-provider-required";
+  const keepStartupSettingsOpen =
+    !forkFeatures.officialAccount && isSettingsTabActive && !workspaceShellPath;
   // 首次安装时 provider 登录入口判定晚于 workspace 注入，ChatView 会先 mount 并触发草稿预热。
   // 这里把 provider 启动检查纳入 workspace 恢复门禁，避免未连接账号前启动 ZCode session。
   const canRestoreWorkspaceSession =
     !isResolvingStartupAuthState &&
     !isResolvingProviderStartupState &&
-    !isStartupProviderLoginEntryOpen;
+    !isStartupProviderLoginEntryOpen &&
+    // 首次引导的设置操作优先于恢复中会激活的工作区页签。
+    !keepStartupSettingsOpen;
   const workspacePersistenceGate = useMemo<WorkspacePersistenceGate>(
     () => ({ canPersist: false, restoreFailed: false }),
     [],
@@ -1016,7 +1020,8 @@ function RootInner({
     isResolvingStartupAuthState,
     isResolvingProviderStartupState,
     isRestoring,
-    isBootstrappingInitialWorkspace: isBootstrappingInitialWorkspace || isCreatingFallbackWorkspace,
+    isBootstrappingInitialWorkspace:
+      !keepStartupSettingsOpen && (isBootstrappingInitialWorkspace || isCreatingFallbackWorkspace),
   });
 
   const launchReportedRef = useRef(false);
@@ -1542,7 +1547,16 @@ function RootInner({
     isWindowsDesktop,
     isWebRemoteControl: Boolean(webRemoteControlWorkspaceSwitcher),
     captionWorkspacePath: activeWorkspacePath,
-    onBack: activeWorkspacePath ? handleBackFromSettings : undefined,
+    onBack: activeWorkspacePath
+      ? handleBackFromSettings
+      : keepStartupSettingsOpen
+        ? () => {
+            if (activeTabId) tabStoreApi.getState().closeTab(activeTabId);
+            if (!rootProviderAvailability.hasUsableProvider) {
+              setWelcomeScreenOpenReason("startup-provider-required");
+            }
+          }
+        : undefined,
     onOpenTask: handleOpenTaskFromSettings,
     onCreateTask: handleCreateTask,
     onOpenWorkspace: handleOpenWorkspace,

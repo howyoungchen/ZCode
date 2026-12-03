@@ -38,17 +38,20 @@ const commands: ReadonlyArray<[Dialect, string]> = [
   ["cmd", "@call .\\tools\\adb.cmd devices & echo ok"],
 ];
 
-it.each(commands)("passes the original %s command to the execution adapter", async (dialect, command) => {
-  const reached = new Error("execution reached");
-  const run = vi.fn<ExecutionPort["run"]>(async () => {
-    throw reached;
-  });
-  await expect(
-    bashHandler({ command }, context({ run }, process.cwd(), selection(dialect))),
-  ).rejects.toBe(reached);
-  expect(run).toHaveBeenCalledOnce();
-  expect(run.mock.calls[0]?.[0].command).toMatchObject({ mode: "shell", command });
-});
+it.each(commands)(
+  "passes the original %s command to the execution adapter",
+  async (dialect, command) => {
+    const reached = new Error("execution reached");
+    const run = vi.fn<ExecutionPort["run"]>(async () => {
+      throw reached;
+    });
+    await expect(
+      bashHandler({ command }, context({ run }, process.cwd(), selection(dialect))),
+    ).rejects.toBe(reached);
+    expect(run).toHaveBeenCalledOnce();
+    expect(run.mock.calls[0]?.[0].command).toMatchObject({ mode: "shell", command });
+  },
+);
 
 const windows = process.platform === "win32";
 const gitBash = windows ? await resolveWindowsGitBashShell(process.env) : undefined;
@@ -56,46 +59,48 @@ const shells = windows
   ? [selection("cmd", process.env.ComSpec), ...(gitBash ? [selection("git-bash", gitBash)] : [])]
   : [selection("posix", "/bin/bash"), selection("legacy-shell", "/bin/sh")];
 
-it.each(shells)("runs a user-selected adb in foreground and background through $dialect", async (shell) => {
-  const root = await mkdtemp(join(tmpdir(), "zcode-adb-"));
-  const workspace = join(root, "project with spaces");
-  const filename = windows ? "adb.exe" : "adb";
-  const adb = join(workspace, filename);
-  const preload = join(root, "adb-fixture.cjs");
-  try {
-    await mkdir(workspace);
-    if (windows) {
-      await copyFile(process.execPath, adb);
-      await writeFile(preload, "console.log('workspace-adb-ok'); process.exit(0);");
-    } else {
-      await writeFile(adb, "#!/bin/sh\nprintf workspace-adb-ok\\\\n\n", { mode: 0o755 });
+it.each(shells)(
+  "runs a user-selected adb in foreground and background through $dialect",
+  async (shell) => {
+    const root = await mkdtemp(join(tmpdir(), "zcode-adb-"));
+    const workspace = join(root, "project with spaces");
+    const filename = windows ? "adb.exe" : "adb";
+    const adb = join(workspace, filename);
+    const preload = join(root, "adb-fixture.cjs");
+    try {
+      await mkdir(workspace);
+      if (windows) {
+        await copyFile(process.execPath, adb);
+        await writeFile(preload, "console.log('workspace-adb-ok'); process.exit(0);");
+      } else {
+        await writeFile(adb, "#!/bin/sh\nprintf workspace-adb-ok\\\\n\n", { mode: 0o755 });
+      }
+      const adapter = new NodeExecutionAdapter({
+        outputRootDir: join(root, "output"),
+        processEnv: {
+          ...process.env,
+          PATH: [workspace, process.env.PATH ?? ""].join(delimiter),
+          ...(windows ? { NODE_OPTIONS: `--require "${preload}"` } : {}),
+        },
+      });
+      const ctx = context(adapter, workspace, shell);
+      const relative = shell.dialect === "cmd" ? ".\\" + filename : "./" + filename;
+      const absolute = shell.dialect === "cmd" ? `"${adb}"` : `'${adb.replaceAll("\\", "/")}'`;
+      for (const command of [relative, absolute, "adb"]) {
+        const result = (await bashHandler({ command: `${command} devices` }, ctx)) as BashOutput;
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout).toContain("workspace-adb-ok");
+      }
+      const background = (await bashHandler(
+        { command: `echo before && ${absolute} devices`, run_in_background: true },
+        ctx,
+      )) as BashOutput;
+      expect(background.backgroundTaskId).toBeDefined();
+      const completed = await adapter.waitForBackgroundTask(background.backgroundTaskId!);
+      expect(completed?.result?.exitCode).toBe(0);
+      expect(completed?.result?.stdout.text).toContain("workspace-adb-ok");
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
-    const adapter = new NodeExecutionAdapter({
-      outputRootDir: join(root, "output"),
-      processEnv: {
-        ...process.env,
-        PATH: [workspace, process.env.PATH ?? ""].join(delimiter),
-        ...(windows ? { NODE_OPTIONS: `--require "${preload}"` } : {}),
-      },
-    });
-    const ctx = context(adapter, workspace, shell);
-    const relative = shell.dialect === "cmd" ? ".\\" + filename : "./" + filename;
-    const absolute =
-      shell.dialect === "cmd" ? `"${adb}"` : `'${adb.replaceAll("\\", "/")}'`;
-    for (const command of [relative, absolute, "adb"]) {
-      const result = (await bashHandler({ command: `${command} devices` }, ctx)) as BashOutput;
-      expect(result.exitCode).toBe(0);
-      expect(result.stdout).toContain("workspace-adb-ok");
-    }
-    const background = (await bashHandler(
-      { command: `echo before && ${absolute} devices`, run_in_background: true },
-      ctx,
-    )) as BashOutput;
-    expect(background.backgroundTaskId).toBeDefined();
-    const completed = await adapter.waitForBackgroundTask(background.backgroundTaskId!);
-    expect(completed?.result?.exitCode).toBe(0);
-    expect(completed?.result?.stdout.text).toContain("workspace-adb-ok");
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
+  },
+);

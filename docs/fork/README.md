@@ -4,33 +4,33 @@
 
 ## 规格索引
 
-| 规格 | 内容 |
-| --- | --- |
-| [通用 Provider](01-generic-debranding.md) | 首次引导、供应商配置、商业入口 |
-| [内置工具](02-builtin-tools-visibility.md) | CLI 目录、内置工具选择与会话生效边界 |
-| [提示词](03-prompts-editor.md) | 默认预览、系统提示词、全局与项目指令 |
-| [手机远控](04-mobile-remote-control.md) | 桌面扫码入口和自托管直连边界 |
-| [启动与命令策略](05-remove-restrictions.md) | 本地灰度配置、普通 Bash 命令执行 |
+| 规格                                        | 内容                                 |
+| ------------------------------------------- | ------------------------------------ |
+| [通用 Provider](01-generic-debranding.md)   | 首次引导、供应商配置、商业入口       |
+| [内置工具](02-builtin-tools-visibility.md)  | CLI 目录、内置工具选择与会话生效边界 |
+| [提示词](03-prompts-editor.md)              | 默认预览、系统提示词、全局与项目指令 |
+| [手机远控](04-mobile-remote-control.md)     | 桌面扫码入口和自托管直连边界         |
+| [启动与命令策略](05-remove-restrictions.md) | 本地灰度配置、普通 Bash 命令执行     |
 
 ## 发行策略
 
 `@zcode/shared/fork-edition` 的 `forkFeatures` 是只读源码配置。每个发行版在该模块选择能力，调用点读取相同配置。用户继续通过既有设置服务写入自己的偏好。发行策略无需远端配置、账号或新的持久化文件。
 
-| 配置 | 通用版默认 | 作用 |
-| --- | --- | --- |
-| `officialAccount` | 关闭 | OAuth 恢复、账号入口、地区引导与迁移 |
-| `codingPlan` | 关闭 | 编程套餐、套餐配额和升级 |
-| `rewards` | 关闭 | 邀请奖励 |
-| `marketing` | 关闭 | 营销触达 |
-| `automaticOccupationOnboarding` | 关闭 | 首次启动自动弹出职业问卷 |
-| `conversationSharing` | 关闭 | 会话分享、管理和导入 |
-| `highspeed` | 关闭 | 高速卡交互和专有模型标识 |
-| `offPeak` | 关闭 | 云端错峰任务 |
-| `cloudFeedback` | 关闭 | 云端反馈工单 |
-| `relayRemoteControl` | 关闭 | 桌面扫码手机远控 |
-| `forceUpdate` | 关闭 | 启动阶段远端强更 |
-| `remoteFeatureRollouts` | 关闭 | 远端客户端特性灰度 |
-| `dynamicWorkflowDefaultMode` | `onDemand` | 工作流本地缺省值 |
+| 配置                            | 通用版默认 | 作用                                 |
+| ------------------------------- | ---------- | ------------------------------------ |
+| `officialAccount`               | 关闭       | OAuth 恢复、账号入口、地区引导与迁移 |
+| `codingPlan`                    | 关闭       | 编程套餐、套餐配额和升级             |
+| `rewards`                       | 关闭       | 邀请奖励                             |
+| `marketing`                     | 关闭       | 营销触达                             |
+| `automaticOccupationOnboarding` | 关闭       | 首次启动自动弹出职业问卷             |
+| `conversationSharing`           | 关闭       | 会话分享、管理和导入                 |
+| `highspeed`                     | 关闭       | 高速卡交互和专有模型标识             |
+| `offPeak`                       | 关闭       | 云端错峰任务                         |
+| `cloudFeedback`                 | 关闭       | 云端反馈工单                         |
+| `relayRemoteControl`            | 关闭       | 桌面扫码手机远控                     |
+| `forceUpdate`                   | 关闭       | 启动阶段远端强更                     |
+| `remoteFeatureRollouts`         | 关闭       | 远端客户端特性灰度                   |
+| `dynamicWorkflowDefaultMode`    | `onDemand` | 工作流本地缺省值                     |
 
 ```mermaid
 flowchart LR
@@ -60,12 +60,19 @@ flowchart LR
 
 ## 验收范围
 
-| 用例 | 场景 | 证据 |
-| --- | --- | --- |
-| GF-01 | 清空测试用户启动，添加兼容供应商后新建任务 | 欢迎页、设置、回环模型服务的首个请求 |
-| GF-02 | 沿用已配置 Provider 启动，官方云端不可用 | 工作区、菜单、启动网络请求、独立直连 |
-| GF-03 | 工具切换、搜索联动、恢复默认 | 设置回读、后续会话请求中的工具表、CLI 回归 |
-| GF-04 | 编辑、预览、追加、替换、取消与恢复默认 | 屏幕与文件、真实 CLI 系统首轮、已有会话快照 |
-| GF-05 | Shell 执行用户指定 `adb` | CLI 前后台命令与原权限检查 |
+| 用例  | 场景                                       | 证据                                        |
+| ----- | ------------------------------------------ | ------------------------------------------- |
+| GF-01 | 清空测试用户启动，添加兼容供应商后新建任务 | 欢迎页、设置、回环模型服务的首个请求        |
+| GF-02 | 沿用已配置 Provider 启动，官方云端不可用   | 工作区、菜单、启动网络请求、独立直连        |
+| GF-03 | 工具切换、搜索联动、恢复默认               | 设置回读、后续会话请求中的工具表、CLI 回归  |
+| GF-04 | 编辑、预览、追加、替换、取消与恢复默认     | 屏幕与文件、真实 CLI 系统首轮、已有会话快照 |
+| GF-05 | Shell 执行用户指定 `adb`                   | CLI 前后台命令与原权限检查                  |
 
-各规格记录验收命令与证据要求。桌面验收覆盖中英文、Zai Light / Zai Dark，窄窗口检查操作可达性。
+各规格记录复验入口。UI 验收关注中英文、Zai Light / Zai Dark 与窄窗口下的可达性。
+
+## 本轮验收
+
+- Linux Electron 共通过 10 项。范围包括首次引导与重载、显式进入模型设置、内置工具搜索与保存、系统提示词预览、项目作用域、全局草稿恢复和私有写盘。
+- 独立 Web 通过自建 Server，在已登记项目完成 Anthropic Messages 与 OpenAI Chat Completions 流式对话。Web 的工具目录在中英文和两种主题下显示 59 项，390 像素宽度下可搜索。
+- CLI 相关回归通过 835 项，按平台条件跳过 2 项。范围包括工具注册、会话偏好和冷恢复、提示词组装与快照、ADB、命令权限、前台长 `sleep` 与 WebFetch 防护。
+- `pnpm typecheck`、CLI 类型检查、桌面 E2E 类型检查与 `pnpm architecture:check --changed` 通过。`pnpm lint` 为 0 错误和 535 条基线告警。复核 `exhaustive-deps` 和 `rules-of-hooks`，修正引导复用的 Provider Hook 的两条依赖诊断。

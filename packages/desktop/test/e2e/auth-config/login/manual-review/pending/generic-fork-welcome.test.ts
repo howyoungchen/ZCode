@@ -1,7 +1,11 @@
 import {
   TID_LOGIN_API_KEY_CONTINUE_BUTTON,
   TID_LOGIN_API_KEY_INPUT,
+  TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON,
+  TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON,
+  TID_MODEL_PROVIDER_TEMPLATE_ITEM,
   TID_OAUTH_LOGIN_BUTTON,
+  TID_SETTINGS_BACK_BUTTON,
   TID_SETTINGS_SECTION_NAV,
   testId,
 } from "@zcode/shared/test-ids";
@@ -23,8 +27,15 @@ describe("GF-01 通用版首次启动", () => {
     expect(await browser.$(sel(testId(TID_SETTINGS_SECTION_NAV, "shares"))).isExisting()).toBe(
       false,
     );
+    await clickTestIdByDom(TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON);
+    await waitForTestIdByDom(testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, "custom"));
+    expect(await browser.$('[data-provider-template-group="zhipu"]').isExisting()).toBe(false);
+    await clickTestIdByDom(TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON);
+    await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "personalization"));
+    await waitForTestIdByDom("system-prompt-editor");
+    expect(await browser.$(sel("project-prompt-editor")).isExisting()).toBe(false);
 
-    await browser.refresh();
+    await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON);
     await waitForTestIdByDom("generic-provider-setup");
     await browser.$(sel("generic-provider-name")).setValue("GF-01 local API");
     await browser.$(sel("generic-provider-base-url")).setValue("http://127.0.0.1:18080/v1");
@@ -45,5 +56,10 @@ describe("GF-01 通用版首次启动", () => {
     await browser.refresh();
     await waitForTestIdByDom("workspace-sidebar-more-trigger");
     expect(await browser.$(sel("generic-provider-setup")).isExisting()).toBe(false);
+    expect(
+      await browser
+        .$('[aria-label="Mobile remote control"], [aria-label="移动端远程控制"]')
+        .isExisting(),
+    ).toBe(false);
   });
 });

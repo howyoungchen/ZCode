@@ -18,18 +18,19 @@ flowchart LR
 
 - Provider Registry 管理 `providerId`、协议、凭据引用、端点、模型与启用状态。引导表单和设置页通过既有 API 保存自定义供应商。
 - 用户可手填名称、HTTP(S) Base URL、密钥和模型 ID。首次引导在一次 Provider Registry 写入中保存供应商和启用的首个模型。凭据继续走 Provider 存储与现有验证规则。
-- `Root` 的启动状态只在 Registry 完成读取时决定引导。打开设置结束该次引导；下一次启动仍按已保存配置判定。已有家庭设置和协议字段继续可读。
+- 模型设置的模板选择保留自定义和第三方 API 入口。官方模板组随账号体系关闭，现有手动配置继续从 Registry 加载。
+- `Root` 的启动状态只在 Registry 完成读取时决定引导。用户直接打开模型设置时，暂停首次工作区恢复，避免启动时的工作区激活覆盖设置。退出设置后按当前模型可用性进入工作区或回到引导。已有家庭设置和协议字段继续可读。
 - 职业问卷按需从设置打开，首次添加模型和进入设置使用各自的页面入口。
 - 通用版关闭 OAuth 恢复、过期重登、账号家族迁移。独立 Web 直连已有 Host 连接与 Provider 配置方式继续使用原服务。
 
 ## 挂钩和配置
 
-| 调用点 | 行为 |
-| --- | --- |
-| `Root.tsx`、`useRootOAuthEffects.ts`、`useProviderAvailabilityLoginEntryGuard.ts`、`providerFamilyDomainMigration.ts` | 账号策略与 Registry 工作区准入 |
-| `WelcomeScreen.tsx`、`LoginApiKeyForm.tsx`、`ModelProviderSection.tsx` | 通用引导、沿用自定义 Provider 编辑器和 Registry 写入 |
-| 根商业 Providers、侧栏、设置与对话工具栏 | 隐藏账号、套餐、邀请、营销、分享、高速卡、错峰任务和云端工单入口 |
-| `dynamic-workflow-feature.ts`、Host、UI availability loader | 既有动态工作流设置与通用版本地默认值，配置来源见 [本地策略](05-remove-restrictions.md) |
+| 调用点                                                                                                                | 行为                                                                                   |
+| --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `Root.tsx`、`useRootOAuthEffects.ts`、`useProviderAvailabilityLoginEntryGuard.ts`、`providerFamilyDomainMigration.ts` | 账号策略与 Registry 工作区准入                                                         |
+| `WelcomeScreen.tsx`、`LoginApiKeyForm.tsx`、`ModelProviderSection.tsx`                                                | 通用引导、沿用自定义 Provider 编辑器和 Registry 写入                                   |
+| 根商业 Providers、侧栏、设置与对话工具栏                                                                              | 隐藏账号、套餐、邀请、营销、分享、高速卡、错峰任务和云端工单入口                       |
+| `dynamic-workflow-feature.ts`、Host、UI availability loader                                                           | 既有动态工作流设置与通用版本地默认值，配置来源见 [本地策略](05-remove-restrictions.md) |
 
 本地用量统计与模型协议保持可用。用户创建的兼容供应商不受官方家族或模型名称匹配的影响。官方账号类连接、套餐 CTA、分享导入深链在各自的入口应用发行策略。
 

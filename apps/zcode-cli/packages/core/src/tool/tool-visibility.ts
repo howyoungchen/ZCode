@@ -2,7 +2,10 @@ import { LOCAL_TOOL_SEARCH_NAME, TOOL_SEARCH_NAME } from "@zcode/contracts";
 import type { SessionId } from "@zcode/contracts";
 import { BUILTIN_TOOL_DENYLIST_ENTRY } from "@zcode/shared";
 
-export function buildBuiltinToolDenylistEntry(sessionID: SessionId, tools: readonly string[] | undefined) {
+export function buildBuiltinToolDenylistEntry(
+  sessionID: SessionId,
+  tools: readonly string[] | undefined,
+) {
   if (!tools?.length) return undefined;
   const now = Date.now();
   return {

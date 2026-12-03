@@ -737,6 +737,7 @@ export function App({
   }, [platform]);
 
   useEffect(() => {
+    if (!forkFeatures.cloudFeedback) return;
     // 内置反馈中心合并了"提交反馈 / 我的反馈"两个 Tab，
     // 老的 OpenTicketsPanel IPC 仍然兼容（直接打开列表），未来如果还需要单独入口可以复用。
     const disposeFeedbackDialog = platform.onOpenFeedbackDialog?.(() => {

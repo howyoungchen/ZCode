@@ -27,5 +27,6 @@ flowchart LR
 ## 验证
 
 - GF-02 在桌面进程和 Host 层跟踪客户端配置请求，核对启动、灰度、工作流模式及无账号运行。
+- 本地帮助链接使用应用内置配置，确认打开帮助菜单时无需取回远端客户端配置。
 - GF-05 使用临时测试脚本模拟 `adb`，覆盖 PATH、显式相对／绝对路径、带引号的复合命令、前后台与失败返回。执行 CLI Bash、执行 adapter、Android 插件和相邻权限回归。
 - 运行 `pnpm architecture:check --changed`、`pnpm typecheck`、`pnpm lint` 并复核 React Hooks 诊断。
