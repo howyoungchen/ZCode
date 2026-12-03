@@ -121,18 +121,32 @@ export const parseGlobalArgs = (argv: string[]) =>
 /** 入口与命令路由复用同一参数定义，不能把 prompt/cwd 的值误当成协议命令。 */
 export function isProtocolServerInvocation(argv: string[]): boolean {
   try {
-    const parsed = parseGlobalArgs(argv);
-    return (
-      parsed.values.prompt === undefined &&
-      parsed.values.target === undefined &&
-      !parsed.values.help &&
-      !parsed.values.version &&
-      (parsed.positionals[0] === "app-server" || parsed.positionals[0] === "agent-server")
-    );
+    return isParsedProtocolServerInvocation(parseGlobalArgs(argv));
   } catch {
     // 无效参数由 run 格式化；明确的协议命令仍保护 stdout。
     return argv[0] === "app-server" || argv[0] === "agent-server";
   }
+}
+
+export function isProtocolInspectionInvocation(argv: readonly string[]): boolean {
+  if (!argv.some((arg) => arg === "--inspect" || arg.startsWith("--inspect="))) return false;
+  try {
+    const parsed = parseGlobalArgs(extractDisallowedToolsArgs(argv).args);
+    return isParsedProtocolServerInvocation(parsed) && parsed.values.inspect !== undefined;
+  } catch {
+    // 无效参数由命令入口统一诊断。
+    return false;
+  }
+}
+
+function isParsedProtocolServerInvocation(parsed: ReturnType<typeof parseGlobalArgs>): boolean {
+  return (
+    parsed.values.prompt === undefined &&
+    parsed.values.target === undefined &&
+    !parsed.values.help &&
+    !parsed.values.version &&
+    (parsed.positionals[0] === "app-server" || parsed.positionals[0] === "agent-server")
+  );
 }
 
 const DISALLOWED_TOOLS_FLAGS = new Set(["--disallowedTools", "--disallowed-tools"]);

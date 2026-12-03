@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
   ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV,
@@ -174,6 +176,36 @@ test("inspects the packaged Agent without standalone provider assets", async () 
       argv: ["app-server", "--stdio", "--", "--inspect=system-prompt"],
     }),
   );
+});
+
+test("completes a one-shot inspection with closed stdin", async () => {
+  const root = await temporaryDirectory();
+  const entrypoint = fileURLToPath(new URL("../src/main.ts", import.meta.url));
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      "tsx",
+      entrypoint,
+      "app-server",
+      "--stdio",
+      "--cwd",
+      root,
+      "--inspect",
+      "system-prompt",
+    ],
+    {
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
+      env: { ...process.env, ZCODE_DATA_BASE_DIR: root },
+      input: "",
+      stdio: ["pipe", "pipe", "pipe"],
+      encoding: "utf8",
+      timeout: 20_000,
+    },
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /You are ZCode/, result.stderr);
 });
 
 async function temporaryDirectory(): Promise<string> {

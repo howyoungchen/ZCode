@@ -1446,7 +1446,7 @@ MCP 动态 tool 还需要额外确认：
 
 ## 通用版内置工具目录与禁用选项
 
-CLI 目录从 `builtInTools` 生成，携带 canonical 名称、用途、分类、加载条件和只读标记。`app-server --inspect built-in-tools` 跳过 Provider 初始化，直接输出目录。Host 使用当前设置投影有效状态，通过运行时偏好应答的 `toolDenylist` 交给新会话。Core 仍用 `runtimeConfig.toolDisallowlist` 过滤，动态分支刷新、ToolSearch 和子代理继承同一约束。增强搜索关闭时回到独立 `Glob`、`Grep` 工具分支。运行时内部工具由 CLI 端校验与保护。验收见 [内置工具规格](../../../../../../docs/fork/02-builtin-tools-visibility.md)。
+CLI 目录从 `builtInTools` 生成，携带 canonical 名称、用途、分类、加载条件和只读标记。`app-server --inspect built-in-tools` 是单次查询，跳过 Provider 初始化，标准输入关闭时仍会输出结果。Host 使用当前设置投影有效状态，通过运行时偏好应答的 `toolDenylist` 交给新会话。Core 仍用 `runtimeConfig.toolDisallowlist` 过滤，动态分支刷新、ToolSearch 和子代理继承同一约束。增强搜索关闭时回到独立 `Glob`、`Grep` 工具分支。运行时内部工具由 CLI 端校验与保护。验收见 [内置工具规格](../../../../../../docs/fork/02-builtin-tools-visibility.md)。
 
 ## 大内容兜底要求
 

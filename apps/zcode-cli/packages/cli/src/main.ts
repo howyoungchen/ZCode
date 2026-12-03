@@ -11,7 +11,7 @@ import { scheduleCliExitWatchdog } from "./shutdown.js";
 import { installCliProcessErrorBoundary } from "./process-errors.js";
 import { installProtocolStderrBoundary } from "./protocol-stderr.js";
 import { createProtocolProcessLifecycle } from "./protocol-lifecycle.js";
-import { isProtocolServerInvocation } from "./arguments.js";
+import { isProtocolInspectionInvocation, isProtocolServerInvocation } from "./arguments.js";
 
 void main();
 
@@ -29,7 +29,9 @@ async function main(): Promise<void> {
   // 真实 zcode CLI 进程里仍可能有少量路径直接读取 process.env。
   // 入口先清洗用户 shell 注入的 NODE_ENV、代理和证书变量；网络变量只封存给后续 Bash/tool 子进程恢复。
   applyCliRuntimeEnvSanitization(process.env);
-  const isProtocol = argv[0] === STORAGE_MIGRATION_COMMAND || isProtocolServerInvocation(argv);
+  const isInspection = isProtocolInspectionInvocation(argv);
+  const isProtocol =
+    isInspection || argv[0] === STORAGE_MIGRATION_COMMAND || isProtocolServerInvocation(argv);
   const isTui = isTuiInvocation(argv);
   mintStandaloneCuaCredentialsIfEligible({
     isProtocol,
@@ -37,8 +39,12 @@ async function main(): Promise<void> {
     platform: process.platform,
   });
   if (isProtocol) installProtocolStderrBoundary(process.stderr);
+  // 单次查询不消费 stdin。给它安装协议会话生命周期会在 stdin 关闭时提前中断异步预览。
   const lifecycle =
-    isProtocol && argv[0] !== STORAGE_MIGRATION_COMMAND && !argv.includes("--prepare-storage")
+    isProtocol &&
+    !isInspection &&
+    argv[0] !== STORAGE_MIGRATION_COMMAND &&
+    !argv.includes("--prepare-storage")
       ? createProtocolProcessLifecycle()
       : undefined;
   // app-server/agent-server 的 stdout 是严格的 ZCode Protocol 帧通道，三方 SDK 的

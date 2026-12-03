@@ -13,7 +13,7 @@ import {
   type ZCodeBuiltinRefreshEvent,
 } from "@zcode/provider-node";
 import { resolveRuntimeZCodeEndpointOrigin, ZCODE_VERSION } from "@zcode/shared";
-import { extractDisallowedToolsArgs, parseGlobalArgs } from "./arguments.js";
+import { isProtocolInspectionInvocation } from "./arguments.js";
 import type { CliEnv } from "./env.js";
 
 export const SEA_ZCODE_BUILTIN_PROVIDER_CONFIG_ASSET_KEY = "zcode-provider/zcode-builtin.json";
@@ -107,27 +107,8 @@ function requiresProviderRuntime(argv: readonly string[]): boolean {
   if (argv.some((arg) => arg === "--help" || arg === "-h" || arg === "--version" || arg === "-v")) {
     return false;
   }
-  if (argv.some((arg) => arg === "--inspect" || arg.startsWith("--inspect="))) {
-    try {
-      const { args } = extractDisallowedToolsArgs(argv);
-      const {
-        values,
-        positionals: [command],
-      } = parseGlobalArgs(args);
-      // 修复原因：打包态 Provider 资源由 Host 注入，独立查询进程没有该路径。
-      // 只读查询由 CLI 自行组装，进入查询前无需加载模型配置。
-      if (
-        values.inspect !== undefined &&
-        values.prompt === undefined &&
-        values.target === undefined &&
-        (command === "app-server" || command === "agent-server")
-      ) {
-        return false;
-      }
-    } catch {
-      // 无效参数沿用后续命令解析的诊断路径。
-    }
-  }
+  // 打包态 Provider 资源由 Host 注入，独立查询进程没有该路径。
+  if (isProtocolInspectionInvocation(argv)) return false;
   if (
     argv.some(
       (arg) =>

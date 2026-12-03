@@ -31,7 +31,7 @@ sequenceDiagram
 
 - `settingsPageConfig.ts`、`SettingsPage.tsx`、设置导航和 UI hooks 接入目录分区。使用语义色和 `text-ui-*`，提供中英文文案。
 - `packages/shared/src/validationAppSettings.ts` 声明并校验设置字段。`packages/shared/src/zcode-protocol/index.ts` 使用既有 `toolDenylist` 会话字段并声明目录接口。
-- `packages/services/src/zcode-agent` 通过同一 CLI 入口的 `app-server --inspect built-in-tools` 读取静态目录。CLI 在查询模式跳过 Provider 初始化，打包后的查询可以直接读取目录。创建会话或冷恢复沿用 CLI 到 Host 的 `session/requestRuntimePreferences`，用户选择以 `toolDenylist` 回传，CLI 合并已有调用方与结构性限制。
+- `packages/services/src/zcode-agent` 通过同一 CLI 入口的 `app-server --inspect built-in-tools` 读取静态目录。查询以单次命令运行，跳过 Provider 初始化，并在标准输入关闭时照常输出 JSON。创建会话或冷恢复沿用 CLI 到 Host 的 `session/requestRuntimePreferences`，用户选择以 `toolDenylist` 回传，CLI 合并已有调用方与结构性限制。
 - 会话首次保存写 `runtime/builtin_tool_denylist` entry，复用既有会话存储。设置更改和恢复默认不改写已有会话记录。
 
 ## 验证
