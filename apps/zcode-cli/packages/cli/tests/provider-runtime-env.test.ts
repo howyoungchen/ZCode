@@ -152,6 +152,30 @@ test("does not resolve provider assets for commands that do not run Core", async
   }
 });
 
+test("inspects the packaged Agent without standalone provider assets", async () => {
+  const root = await temporaryDirectory();
+  const entrypoint = join(root, "resources", "glm", "zcode.cjs");
+  await mkdir(dirname(entrypoint), { recursive: true });
+  await writeFile(entrypoint, "");
+  const options = { entrypoint, dataBaseDir: root, env: {} };
+
+  for (const argv of [
+    ["app-server", "--stdio", "--inspect", "built-in-tools"],
+    ["agent-server", "--surface", "desktop", "--inspect=system-prompt"],
+  ]) {
+    assert.deepEqual(await prepareCliProviderRuntimeEnv({ ...options, argv }), {});
+  }
+  await assert.rejects(
+    prepareCliProviderRuntimeEnv({ ...options, argv: ["app-server", "--stdio"] }),
+  );
+  await assert.rejects(
+    prepareCliProviderRuntimeEnv({
+      ...options,
+      argv: ["app-server", "--stdio", "--", "--inspect=system-prompt"],
+    }),
+  );
+});
+
 async function temporaryDirectory(): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), "zcode-cli-provider-runtime-"));
   temporaryDirectories.push(directory);
