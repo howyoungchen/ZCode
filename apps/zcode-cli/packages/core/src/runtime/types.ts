@@ -181,6 +181,8 @@ export interface AgentRuntimeConfig {
   };
   toolAllowlist?: readonly string[];
   toolDisallowlist?: readonly string[];
+  /** 应用设置在创建时的选择，作为冷恢复和 fork 的固定种子。 */
+  builtinToolDenylist?: readonly string[];
   /**
    * Defaults to main. Explore child runtimes use the explore toolset to opt into
    * 只读探索工具白名单；是否包含 direct Glob/Grep 由 embedded search branch 决定。

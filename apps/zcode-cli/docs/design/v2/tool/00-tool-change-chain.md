@@ -1444,6 +1444,10 @@ MCP 动态 tool 还需要额外确认：
   规则及回归见 [Bash spec](04-bash.md#android-adb-commands) 和
   [插件兼容](../plugin-compat.md#android-shell-and-configured-sdk-014)。
 
+## 通用版内置工具目录与禁用选项
+
+CLI 目录从 `builtInTools` 生成，携带 canonical 名称、用途、分类、加载条件和只读标记。`app-server --inspect built-in-tools` 只输出目录。Host 使用当前设置投影有效状态，通过运行时偏好应答的 `toolDenylist` 交给新会话。Core 仍用 `runtimeConfig.toolDisallowlist` 过滤，动态分支刷新、ToolSearch 和子代理继承同一约束。增强搜索关闭时回到独立 `Glob`、`Grep` 工具分支。运行时内部工具由 CLI 端校验与保护。验收见 [内置工具规格](../../../../../../docs/fork/02-builtin-tools-visibility.md)。
+
 ## 大内容兜底要求
 
 大内容 tool 需要在自身语义层先限制结果，再让 executor 的 `resultBudget` 作为最后保险。

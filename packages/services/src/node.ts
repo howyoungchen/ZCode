@@ -2667,6 +2667,9 @@ export function createLocalServices(options: {
               askUserQuestionAutoResolutionEnabled:
                 settings.askUserQuestionAutoResolutionEnabled !== false,
               nativeSearchEnhancementsEnabled: settings.nativeSearchEnhancementsEnabled !== false,
+              ...(scope === "runtime-materialization" && settings.builtinToolDenylist?.length
+                ? { toolDenylist: settings.builtinToolDenylist }
+                : {}),
               toolSearchMode: settings.toolSearchMode ?? DEFAULT_APP_TOOL_SEARCH_MODE,
               totalTokensReminderEnabled: settings.totalTokensReminderEnabled === true,
               agentAlwaysBackgroundEnabled: settings.agentAlwaysBackgroundEnabled !== false,

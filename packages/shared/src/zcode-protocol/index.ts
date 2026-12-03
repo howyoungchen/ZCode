@@ -2207,6 +2207,7 @@ export const zcodeSessionRuntimePreferencesResultSchema = z
   .object({
     additionalDirectories: z.array(nonEmptyString).max(256).optional(),
     nativeSearchEnhancementsEnabled: z.boolean(),
+    toolDenylist: z.array(nonEmptyString).optional(),
     toolSearchMode: appToolSearchModeSchema.default("off"),
     // 旧 Host 缺席即关闭；CLI 只在创建或冷恢复 runtime 时读取。
     totalTokensReminderEnabled: z.boolean().default(false),
@@ -2227,6 +2228,40 @@ export const zcodeSessionRuntimePreferencesResultSchema = z
 export type ZCodeSessionRuntimePreferencesResult = z.infer<
   typeof zcodeSessionRuntimePreferencesResultSchema
 >;
+
+export const zcodeBuiltinToolDefinitionSchema = z
+  .object({
+    name: nonEmptyString,
+    category: z.enum([
+      "files",
+      "search",
+      "web",
+      "planning",
+      "interaction",
+      "agents",
+      "skills",
+      "sessions",
+      "automation",
+      "workflow",
+      "code",
+      "plugins",
+      "runtime",
+    ]),
+    description: nonEmptyString,
+    shouldDefer: z.boolean(),
+    internal: z.boolean(),
+    condition: z.enum(["always", "nativeSearch", "workflow", "offPeak", "runtime"]),
+  })
+  .strict();
+
+export const zcodeBuiltinToolDefinitionsSchema = z.array(zcodeBuiltinToolDefinitionSchema);
+export type ZCodeBuiltinToolDefinition = z.infer<typeof zcodeBuiltinToolDefinitionSchema>;
+export type ZCodeBuiltinToolCatalogItem = ZCodeBuiltinToolDefinition & {
+  /** 用户设置中的开关状态。 */
+  configuredEnabled: boolean;
+  /** 叠加发行与搜索策略后，符合会话条件时可用。 */
+  enabled: boolean;
+};
 
 /**
  * App 在提交 prompt 前只读采集的 IAB 可见状态。该字段只用于 provider-visible

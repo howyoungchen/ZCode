@@ -1,4 +1,19 @@
 import { LOCAL_TOOL_SEARCH_NAME, TOOL_SEARCH_NAME } from "@zcode/contracts";
+import type { SessionId } from "@zcode/contracts";
+import { BUILTIN_TOOL_DENYLIST_ENTRY } from "@zcode/shared";
+
+export function buildBuiltinToolDenylistEntry(sessionID: SessionId, tools: readonly string[] | undefined) {
+  if (!tools?.length) return undefined;
+  const now = Date.now();
+  return {
+    id: `${sessionID}:runtime-builtin-tool-denylist`,
+    sessionID,
+    type: BUILTIN_TOOL_DENYLIST_ENTRY,
+    touchSession: false,
+    time: { created: now, updated: now },
+    data: [...tools],
+  };
+}
 
 export function normalizeToolNameAlias(toolName: string): string {
   if (toolName === LOCAL_TOOL_SEARCH_NAME) return TOOL_SEARCH_NAME;

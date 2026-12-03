@@ -1932,6 +1932,17 @@ modules:
       ui: .
     layerOrder: [contract, adapters, ui]
     owner: desktop
+  # 内置工具目录与设置（docs/fork/02-builtin-tools-visibility.md）。
+  - id: builtin-tool-settings
+    roots: [packages/ui/src/builtin-tool-settings]
+    managed: true
+    requires: [services, shared, ui]
+    publicEntrypoints:
+      - packages/ui/src/builtin-tool-settings/index.ts
+      - packages/ui/src/builtin-tool-settings/contract.ts
+    layers: {ui: .}
+    owner: settings
+
   # settings-search：由 architecture:adopt 登记
   - id: settings-search
     roots:

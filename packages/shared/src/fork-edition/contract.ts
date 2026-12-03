@@ -4,6 +4,7 @@ export const forkFeatures = Object.freeze({
   codingPlan: false,
   rewards: false,
   marketing: false,
+  automaticOccupationOnboarding: false,
   conversationSharing: false,
   highspeed: false,
   offPeak: false,

@@ -22,3 +22,19 @@ export const appRuntimePreferencesChangedBroadcastPayloadSchema = z
 export type AppRuntimePreferencesChangedBroadcastPayload = z.infer<
   typeof appRuntimePreferencesChangedBroadcastPayloadSchema
 >;
+export const builtinToolNameSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z][A-Za-z0-9_]*$/);
+export const builtinToolDenylistSchema = z.array(builtinToolNameSchema);
+
+export const INTERNAL_BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "ToolSearch",
+  "DeferredToolCall",
+  "WaitForMcpServers",
+  "RespondToCoordinator",
+  "submit_result",
+  "escalate",
+]);
+
+export const BUILTIN_TOOL_DENYLIST_ENTRY = "runtime/builtin_tool_denylist";

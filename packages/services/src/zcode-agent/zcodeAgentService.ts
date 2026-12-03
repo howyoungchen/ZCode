@@ -6,6 +6,7 @@ import {
   type V4SessionDeletionPreviewBatchItem,
 } from "@zcode/shared/zcode-protocol-v4";
 import { sessionLifecycleSnapshotSchema, type SessionLifecycleSnapshot } from "@zcode/shared";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { credentialCipherRequestSchema } from "@zcode/shared";
 import {
   executeCredentialCipherRequest,
@@ -187,6 +188,8 @@ import {
   zcodeSessionRequestRuntimePreferencesParamsSchema,
   zcodeRuntimeCapabilitiesSchema,
   zcodeSessionRuntimePreferencesResultSchema,
+  zcodeBuiltinToolDefinitionsSchema,
+  type ZCodeBuiltinToolDefinition,
   zcodeSessionStateSnapshotSchema,
   zcodeSessionSubscribeResultSchema,
   zcodeStateUpdatedNotificationSchema,
@@ -1735,6 +1738,7 @@ export function createZCodeAgentService(
   const modelSelectionReadinessSource = options?.modelSelectionReadinessSource;
   const sessionRuntimePreferencesAuthority = options?.sessionRuntimePreferencesAuthority ?? "local";
   const resolveSessionRuntimePreferences = options?.resolveSessionRuntimePreferences;
+  let builtinToolDefinitions: Promise<ZCodeBuiltinToolDefinition[]> | undefined;
 
   function invalidateWorkspaceClient(workspaceKey: string, client: ZCodeProtocolClient): void {
     for (const [key, pending] of pendingPermissions) {
@@ -4709,6 +4713,33 @@ export function createZCodeAgentService(
     },
 
     getDynamicWorkflowClientConfig,
+
+    async getBuiltinToolCatalog() {
+      builtinToolDefinitions ??= processManager
+        .inspectInstallation("built-in-tools", process.cwd())
+        .then((result) => zcodeBuiltinToolDefinitionsSchema.parse(result))
+        .catch((error) => {
+          builtinToolDefinitions = undefined;
+          throw error;
+        });
+      const [tools, preferences, workflow] = await Promise.all([
+        builtinToolDefinitions,
+        resolveSessionRuntimePreferences?.("runtime-materialization"),
+        getDynamicWorkflowClientConfig(),
+      ]);
+      const denylist = new Set(preferences?.toolDenylist);
+      const embeddedSearch =
+        preferences?.nativeSearchEnhancementsEnabled !== false && !denylist.has("Bash");
+      return tools.map((tool) => {
+        const configuredEnabled = tool.internal || !denylist.has(tool.name);
+        const enabled =
+          configuredEnabled &&
+          (tool.condition !== "nativeSearch" || !embeddedSearch) &&
+          (tool.condition !== "workflow" || workflow.enabled) &&
+          (tool.condition !== "offPeak" || forkFeatures.offPeak);
+        return { ...tool, configuredEnabled, enabled };
+      });
+    },
 
     async syncDynamicWorkflowUserMode(params: { mode?: DynamicWorkflowMode }): Promise<void> {
       // launch.md「The user's choice」：本机有设置权威时传入值只是变更信号，以设置文件为准；

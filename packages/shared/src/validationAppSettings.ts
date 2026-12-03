@@ -2,6 +2,7 @@
 import { z } from "zod";
 import {
   appToolSearchModeSchema,
+  builtinToolDenylistSchema,
   DEFAULT_APP_TOOL_SEARCH_MODE,
 } from "./app-runtime-preferences.js";
 import { SUPPORTED_LOCALES, type AppSettings } from "./protocol.js";
@@ -583,6 +584,7 @@ const appSettingsObjectSchema = z.object({
   providerFamilyDomainUpdatedAt: z.number().int().nonnegative().optional(),
   providerFamilyDomainMigrated: z.boolean().default(false),
   nativeSearchEnhancementsEnabled: z.boolean().default(true),
+  builtinToolDenylist: builtinToolDenylistSchema.optional().catch(undefined),
   toolSearchMode: appToolSearchModeSchema.default(DEFAULT_APP_TOOL_SEARCH_MODE),
   totalTokensReminderEnabled: z.boolean().default(false),
   agentAlwaysBackgroundEnabled: z.boolean().default(true),
@@ -686,6 +688,7 @@ export const appSettingsPatchSchema = z.object({
   providerFamilyDomainUpdatedAt: z.number().int().nonnegative().optional(),
   providerFamilyDomainMigrated: z.boolean().optional(),
   nativeSearchEnhancementsEnabled: z.boolean().optional(),
+  builtinToolDenylist: builtinToolDenylistSchema.optional(),
   toolSearchMode: appToolSearchModeSchema.optional(),
   totalTokensReminderEnabled: z.boolean().optional(),
   agentAlwaysBackgroundEnabled: z.boolean().optional(),

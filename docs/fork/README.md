@@ -22,6 +22,7 @@
 | `codingPlan` | 关闭 | 编程套餐、套餐配额和升级 |
 | `rewards` | 关闭 | 邀请奖励 |
 | `marketing` | 关闭 | 营销触达 |
+| `automaticOccupationOnboarding` | 关闭 | 首次启动自动弹出职业问卷 |
 | `conversationSharing` | 关闭 | 会话分享、管理和导入 |
 | `highspeed` | 关闭 | 高速卡交互和专有模型标识 |
 | `offPeak` | 关闭 | 云端错峰任务 |

@@ -84,6 +84,7 @@ export const parseGlobalArgs = (argv: string[]) =>
         type: "boolean",
       },
       "prepare-storage": { type: "boolean" },
+      inspect: { type: "string" },
       stdio: {
         type: "boolean",
       },

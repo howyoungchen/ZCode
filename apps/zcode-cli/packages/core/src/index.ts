@@ -19,7 +19,12 @@ export { ToolScheduler, defaultToolScheduler, READ_ONLY_TOOLS } from "./tool/sch
 export type { ToolSchedule, ToolScheduleItem, ToolDependency } from "./tool/scheduler.js";
 export { createToolRegistry, ToolRegistry, ToolRegistryImpl } from "./tool/registry.js";
 export { createToolExecutor, ToolExecutor, ToolExecutorImpl } from "./tool/executor.js";
-export { builtInTools, registerBuiltInTools } from "./tool/handlers/index.js";
+export {
+  builtInTools,
+  describeBuiltInTools,
+  registerBuiltInTools,
+  resolveBuiltinToolDenylist,
+} from "./tool/handlers/index.js";
 export {
   supportsBackgroundTaskWaiter,
   supportsBashBackgroundLifecycle,

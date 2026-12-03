@@ -3,8 +3,28 @@ import { createSessionId } from "@zcode/contracts";
 import { createTestAgentRuntime } from "./test-agent-runtime.js";
 import { createTestSessionEventStore } from "./test-event-store.js";
 import { createTestModelFactory } from "./test-runtime-model.js";
+import { builtInTools, describeBuiltInTools, resolveBuiltinToolDenylist } from "../src/tool/handlers/index.js";
 
 describe("main agent tool pool", () => {
+  it("describes every registered built-in definition and protects mechanism tools", () => {
+    const catalog = describeBuiltInTools();
+    expect(catalog.map((tool) => tool.name)).toEqual(builtInTools.map((tool) => tool.metadata.name));
+    expect(new Set(catalog.map((tool) => tool.name)).size).toBeGreaterThan(40);
+    const internalTools = ["ToolSearch", "DeferredToolCall", "WaitForMcpServers", "RespondToCoordinator", "submit_result", "escalate"];
+    expect(catalog.filter((tool) => tool.internal).map((tool) => tool.name)).toEqual(expect.arrayContaining(internalTools));
+    expect(resolveBuiltinToolDenylist([...internalTools, "Glob", "WebFetch", "unknown"]))
+      .toEqual(["Glob", "WebFetch"]);
+  });
+
+  it("permits independent Glob and Grep visibility when enhanced Bash search is off", () => {
+    const runtime = createTestAgentRuntime(createSessionId("direct-search-preferences"), {
+      nativeSearchEnhancementsEnabled: false,
+      toolDisallowlist: ["Grep"],
+    }, { eventStore: createTestSessionEventStore() });
+    expect(runtime.getToolRegistry().has("Glob")).toBe(true);
+    expect(runtime.getToolRegistry().has("Grep")).toBe(false);
+    expect(runtime.getToolRegistry().has("Bash")).toBe(true);
+  });
   it("does not expose subagent tools when subagents are disabled", () => {
     const runtime = createTestAgentRuntime(
       createSessionId("runtime-without-model-factory"),

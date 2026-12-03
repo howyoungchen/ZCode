@@ -27,7 +27,11 @@ import type { RemoteConversationTelemetryEvent } from "@zcode/shared/conversatio
 import type { Event, IDisposable } from "@zcode/rpc";
 import { ServiceChannels } from "@zcode/shared";
 import type { AppUsageRange, AppUsageSnapshot, ZCodeTaskTokenUsageResult } from "@zcode/shared";
-import type { DynamicWorkflowClientConfig, DynamicWorkflowMode } from "@zcode/shared";
+import type {
+  DynamicWorkflowClientConfig,
+  DynamicWorkflowMode,
+  ZCodeBuiltinToolCatalogItem,
+} from "@zcode/shared";
 import type { ZCodeAutomation, ZCodeAutomationRun } from "@zcode/shared";
 import type {
   ZCodeStorageStartupState,
@@ -721,6 +725,7 @@ export interface IZCodeAgentService {
    */
   syncDynamicWorkflowUserMode(params: { mode?: DynamicWorkflowMode }): Promise<void>;
   getDynamicWorkflowClientConfig(): Promise<DynamicWorkflowClientConfig>;
+  getBuiltinToolCatalog(): Promise<ZCodeBuiltinToolCatalogItem[]>;
   getWorkspaceRuntimeIdentity(
     params: ZCodeAgentWorkspaceTarget,
   ): Promise<ZCodeAgentWorkspaceRuntimeIdentity>;

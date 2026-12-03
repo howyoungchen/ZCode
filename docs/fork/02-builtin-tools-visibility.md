@@ -23,15 +23,16 @@ sequenceDiagram
 
 - CLI 负责 canonical 名称、分类、简介、内部工具和延迟标记。优先从真实注册定义生成目录，专用运行时角色共用同一目录契约。内置工具范围包括文件、Bash、搜索、Web、规划、用户交互、子代理、后台任务、技能、会话控制、自动化、动态工作流、`js` 和插件发现。
 - `ToolSearch`、`DeferredToolCall`、`WaitForMcpServers`、`RespondToCoordinator`、`submit_result`、`escalate` 等内部工具只读，UI 保存路径不接受这些名称。CLI 已有独立权限与作用域规则继续裁决。
-- `Glob`、`Grep` 的注册前置条件由已有 `nativeSearchEnhancementsEnabled` 持有。目录展示该条件与本项禁用状态。切换单项仅写入内置工具禁用清单，原生搜索总开关保留。
+- `Glob`、`Grep` 的注册条件由既有 `nativeSearchEnhancementsEnabled` 和 Bash 可用性裁决。增强搜索开启且 Bash 可用时走 Bash 的搜索分支；关闭增强搜索后，启用的独立 `Glob`、`Grep` 可用。切换单项只写内置工具禁用清单。
 - `ISettingService` 中的用户禁用清单是唯一持久化状态。保存以 canonical tool name 为单位。恢复默认清空该清单。会话配置合并原有调用者的 `toolDenylist`，拒绝优先；子运行时继承会话约束。
-- 设置页的启用状态描述新会话配置。仍需满足工具既有模式、环境和动态注册条件。已经运行的会话保留既有工具配置。
+- 设置页的启用状态描述新会话配置。工具仍须满足既有模式、环境和动态注册条件。CLI 在首次持久化会话时记录用户的禁用选择，冷恢复继续用原选择。旧会话缺少该记录时使用旧默认值。Fork 继承父会话的选择。
 
 ## 挂钩与存储
 
 - `settingsPageConfig.ts`、`SettingsPage.tsx`、设置导航和 UI hooks 接入目录分区。使用语义色和 `text-ui-*`，提供中英文文案。
 - `packages/shared/src/validationAppSettings.ts` 声明并校验设置字段。`packages/shared/src/zcode-protocol/index.ts` 使用既有 `toolDenylist` 会话字段并声明目录接口。
-- `packages/services/src/zcode-agent` 在 Host 侧取得目录与设置，在新建会话时合并。CLI 保留现有 `runtimeConfig.toolDisallowlist` 及 ToolSearch 过滤链路。
+- `packages/services/src/zcode-agent` 通过同一 CLI 入口的 `app-server --inspect built-in-tools` 读取静态目录。此查询可在账号与 Provider 都未配置时工作。创建会话或冷恢复沿用 CLI 到 Host 的 `session/requestRuntimePreferences`，用户选择以 `toolDenylist` 回传，CLI 合并已有调用方与结构性限制。
+- 会话首次保存写 `runtime/builtin_tool_denylist` entry，复用既有会话存储。设置更改和恢复默认不改写已有会话记录。
 
 ## 验证
 

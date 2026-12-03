@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { buildExecutionStateEntry, readRuntimeExecutionState } from "../execution-state.js";
 import { copyPromptSnapshotToFork } from "../helpers/prompt-snapshot.js";
+import { buildBuiltinToolDenylistEntry } from "../../tool/tool-visibility.js";
 import {
   CoreErrorType,
   RewindStrategy,
@@ -152,6 +153,8 @@ export async function createForkedSession(
   await runtime.sessionStore.saveSessionEntry?.(
     buildExecutionStateEntry(forkedSessionId, readRuntimeExecutionState(runtime)),
   );
+  const tools = buildBuiltinToolDenylistEntry(forkedSessionId, runtime.config.builtinToolDenylist);
+  if (tools) await runtime.sessionStore.saveSessionEntry?.(tools);
   // 修复原因：legacy fork（session/fork、/fork、/rewind fork）原来只建 child、不复制 prompt 快照，
   // child 第一个请求按当前代码重新渲染并记录 system；父会话的快照来自旧版本时，child 用不上父会话的
   // 前缀缓存。与原子 fork 一样复制父会话当前的快照（三条 legacy 路径都经过这里建 child）。

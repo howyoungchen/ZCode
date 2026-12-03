@@ -3887,6 +3887,7 @@ describe("ZCodeProtocolAgentServer", () => {
     });
     const preferenceRequests = attachSessionRuntimePreferencesResponder(server, () => ({
       nativeSearchEnhancementsEnabled: nativeSearchEnabled,
+      toolDenylist: nativeSearchEnabled ? ["Bash"] : ["WebFetch", "ToolSearch"],
       toolSearchMode,
       totalTokensReminderEnabled,
       agentAlwaysBackgroundEnabled,
@@ -3922,6 +3923,8 @@ describe("ZCodeProtocolAgentServer", () => {
       preferenceRequests.map((request) => (request.params as { scope: string }).scope),
     ).toEqual(["runtime-materialization", "runtime-materialization"]);
     expect(createdAppOptions).toHaveLength(2);
+    expect(createdAppOptions[0]?.runtimeConfig?.toolDisallowlist).toEqual(["WebFetch"]);
+    expect(createdAppOptions[1]?.runtimeConfig?.toolDisallowlist).toEqual(["Bash"]);
     expect(createdAppOptions[0]?.runtimeConfig?.toolSearch).toEqual({ mode: "off" });
     expect(createdAppOptions[1]?.runtimeConfig?.toolSearch).toEqual({ mode: "local" });
     expect(createdAppOptions[0]?.runtimeConfig?.totalTokensReminder).toEqual({ enabled: false });

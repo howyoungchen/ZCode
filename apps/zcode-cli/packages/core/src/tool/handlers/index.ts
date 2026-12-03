@@ -82,6 +82,7 @@ import { getWorkflowRunToolEntry } from "./get-workflow-run.js";
 import { resumeWorkflowRunToolEntry } from "./resume-workflow-run.js";
 // import { workflowToolEntry } from "./workflow.js";
 import { createToolRuleNameSet } from "../tool-visibility.js";
+import { INTERNAL_BUILTIN_TOOL_NAMES, type ZCodeBuiltinToolDefinition } from "@zcode/shared";
 
 // direct 分支保留 Glob/Grep 工具实现；embedded search 分支由 registerBuiltInTools
 // 统一隐藏 Glob/Grep，并通过 Bash find/grep 接管搜索。
@@ -191,6 +192,59 @@ const DYNAMIC_WORKFLOW_TOOL_NAMES: ReadonlySet<string> = new Set([
 /** 十个受灰度门管的工作流工具之一？冷恢复按历史判定激活时用（launch.md「On demand: activation」）。 */
 export function isDynamicWorkflowToolName(toolName: string): boolean {
   return DYNAMIC_WORKFLOW_TOOL_NAMES.has(toolName);
+}
+
+const TOOL_CATEGORIES = {
+  files: ["Read", "Write", "Edit", "Bash"],
+  search: ["Glob", "Grep"],
+  web: ["WebFetch", "WebSearch"],
+  planning: ["TodoRead", "TodoWrite", "EnterPlanMode", "ExitPlanMode"],
+  interaction: ["AskUserQuestion"],
+  agents: ["Agent", "Task", "SendMessage", "TaskOutput", "TaskStop"],
+  skills: ["Skill"],
+  automation: ["CronCreate", "CronList", "CronUpdate", "CronDelete", "CronPauseSelf", "OffPeakCreate", "OffPeakList"],
+  workflow: [...DYNAMIC_WORKFLOW_TOOL_NAMES, LIST_MODELS_TOOL_NAME],
+  code: ["js"],
+  plugins: ["SearchPlugins", "SuggestPluginInstall"],
+} as const satisfies Partial<Record<ZCodeBuiltinToolDefinition["category"], readonly string[]>>;
+
+const TOOL_CATEGORY_BY_NAME = new Map<string, ZCodeBuiltinToolDefinition["category"]>(
+  Object.entries(TOOL_CATEGORIES).flatMap(([category, tools]) =>
+    tools.map((name) => [name, category as keyof typeof TOOL_CATEGORIES]),
+  ),
+);
+
+export function describeBuiltInTools(): ZCodeBuiltinToolDefinition[] {
+  return builtInTools.map(({ capability, metadata }) => {
+    const { name } = metadata;
+    const internal = INTERNAL_BUILTIN_TOOL_NAMES.has(name);
+    const category = internal ? "runtime" : (TOOL_CATEGORY_BY_NAME.get(name) ?? "sessions");
+    let condition: ZCodeBuiltinToolDefinition["condition"] = "runtime";
+    if (category === "files" || category === "web" || category === "planning" || category === "interaction") {
+      condition = "always";
+    } else if (category === "search") {
+      condition = "nativeSearch";
+    } else if (isDynamicWorkflowToolName(name)) {
+      condition = "workflow";
+    } else if (name === "OffPeakCreate" || name === "OffPeakList") {
+      condition = "offPeak";
+    }
+    return {
+      name,
+      description: capability || metadata.description?.split("\n").find((line) => line.trim()) || name,
+      category,
+      shouldDefer: metadata.shouldDefer === true,
+      internal,
+      condition,
+    };
+  });
+}
+
+export function resolveBuiltinToolDenylist(tools: readonly string[] | undefined): string[] {
+  const requested = new Set(tools);
+  return builtInTools.map((entry) => entry.metadata.name).filter(
+    (name) => requested.has(name) && !INTERNAL_BUILTIN_TOOL_NAMES.has(name),
+  );
 }
 
 interface RegisterBuiltInToolsOptions {

@@ -1,3 +1,4 @@
+import { builtinToolNameSchema, INTERNAL_BUILTIN_TOOL_NAMES } from "@zcode/shared";
 import { readFile, mkdir, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
@@ -428,6 +429,26 @@ export function createSettingServiceWithMigrations(dependencies: SettingServiceD
       }
 
       await this.update({ dataBaseDir: newDir });
+    },
+
+    async updateBuiltinToolPreference(change) {
+      const name = "name" in change ? builtinToolNameSchema.parse(change.name) : undefined;
+      if (name && INTERNAL_BUILTIN_TOOL_NAMES.has(name))
+        throw new Error("Internal tool preference");
+      if ("enabled" in change && typeof change.enabled !== "boolean")
+        throw new Error("Invalid tool preference");
+      await enqueueSettingsWrite(async (shouldCommit, enterCommitPhase) => {
+        const settings = await readSettings();
+        const denylist = new Set(settings.builtinToolDenylist);
+        if (name && "enabled" in change) {
+          if (change.enabled) denylist.delete(name);
+          else denylist.add(name);
+        } else {
+          denylist.clear();
+        }
+        settings.builtinToolDenylist = [...denylist];
+        await writeSettings(settings, shouldCommit, enterCommitPhase);
+      });
     },
 
     async getUserInstructions(): Promise<{ content: string; filePath: string }> {

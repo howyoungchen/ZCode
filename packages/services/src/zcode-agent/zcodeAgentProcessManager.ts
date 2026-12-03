@@ -5,11 +5,12 @@ import { localRuntimeNetworkCapture } from "#src/zcode-agent/localRuntimeNetwork
 import { resolveZCodeAgentSpawnCwd } from "#src/zcode-agent/zcodeAgentSpawnCwd.js";
 import type { ZCodeAgentStorageStartupSnapshot } from "#src/zcode-agent/zcodeAgent.js";
 /* eslint-disable max-lines -- zcodeAgentProcessManager 集中维护 agent 子进程启动、复用、超时回收和 runtime identity，拆分会扩大进程生命周期状态同步面 */
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { promisify } from "node:util";
 import { Emitter } from "@zcode/rpc";
 import { GEN_UI_OUTPUT_DIRECTORY, GEN_UI_OUTPUT_ROOT_ENV } from "@zcode/shared/node";
 import { getAppConfigDir, getZCodeDataRootDir } from "#src/paths.js";
@@ -64,6 +65,8 @@ export interface ZCodeAgentCommandResolverContext {
   workspaceIdentity?: string;
   workspaceKey: string;
 }
+
+const execFileAsync = promisify(execFile);
 
 export type ZCodeAgentCommandResolver = (
   context: ZCodeAgentCommandResolverContext,
@@ -1714,6 +1717,23 @@ export class ZCodeAgentProcessManager {
       throw new Error("ZCode agent runtime identity is unavailable.");
     }
     return { ...managed.runtimeIdentity, workspaceKey: resolveWorkspaceKey(params) };
+  }
+
+  async inspectInstallation(target: "built-in-tools", workspacePath: string): Promise<unknown> {
+    const command = await this.commandResolver({ workspacePath, workspaceKey: workspacePath });
+    if (!command) throw new Error("ZCode agent server command is not configured.");
+    const { stdout } = await execFileAsync(
+      command.command,
+      [...(command.args ?? []), "--inspect", target],
+      {
+        cwd: command.cwd ?? workspacePath,
+        env: { ...process.env, ...command.env },
+        timeout: 10_000,
+        maxBuffer: 1024 * 1024,
+        windowsHide: true,
+      },
+    );
+    return JSON.parse(stdout);
   }
 
   async canStart(params: {

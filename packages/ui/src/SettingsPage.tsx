@@ -1,4 +1,5 @@
 import { forkFeatures } from "@zcode/shared/fork-edition";
+import { BuiltinToolsSection } from "@/builtin-tool-settings/index.js";
 import { useSetInterfaceModeWithTelemetry } from "@/lib/appTelemetry.js";
 import { DataSyncSection } from "@/data-sync/index.js";
 import { getWorkspaceSourceServerId } from "@/conversation-workspace-target/sourceIdentity.js";
@@ -2119,6 +2120,10 @@ export function SettingsPage({
                                   setPendingModelProviderTarget(undefined)
                                 }
                               />
+                            </ServiceProvider>
+                          ) : activeSection === "builtinTools" ? (
+                            <ServiceProvider services={localHostServices}>
+                              <BuiltinToolsSection />
                             </ServiceProvider>
                           ) : activeSection === "personalization" ? (
                             // 个性化指令编辑的是本机 ~/.zcode/AGENTS.md（Agent 实际读取的文件）。

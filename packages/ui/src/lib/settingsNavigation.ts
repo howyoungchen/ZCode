@@ -12,6 +12,7 @@ export type SettingsSectionId =
   | "remoteDevices"
   | "dataSync"
   | "personalization"
+  | "builtinTools"
   | "memory"
   | "plugin"
   | "mcp"
@@ -83,6 +84,7 @@ function isSettingsSectionId(value: string): value is SettingsSectionId {
     value === "remoteDevices" ||
     value === "dataSync" ||
     value === "personalization" ||
+    value === "builtinTools" ||
     value === "memory" ||
     value === "plugin" ||
     value === "mcp" ||

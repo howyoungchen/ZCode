@@ -13,7 +13,12 @@ describe("GF-01 通用版首次启动", () => {
     await waitForTestIdByDom("generic-provider-setup");
     expect(await browser.$(sel(TID_OAUTH_LOGIN_BUTTON)).isExisting()).toBe(false);
     await clickTestIdByDom("generic-provider-open-settings");
-    await waitForTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "modelProvider"));
+    try {
+      await waitForTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "modelProvider"));
+    } catch (error) {
+      const body = await browser.execute(() => document.body.innerText.slice(0, 500));
+      throw new Error(`Model settings did not open. Visible text: ${body}`, { cause: error });
+    }
     expect(await browser.$(sel("generic-provider-setup")).isExisting()).toBe(false);
     expect(await browser.$(sel(testId(TID_SETTINGS_SECTION_NAV, "shares"))).isExisting()).toBe(
       false,

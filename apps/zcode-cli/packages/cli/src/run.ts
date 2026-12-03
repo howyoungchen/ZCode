@@ -5,7 +5,7 @@ import {
 } from "@zcode/shared/sqlite-migrations";
 import { extractDisallowedToolsArgs, parseGlobalArgs } from "./arguments.js";
 import { createNodeLoggerFactory } from "@zcode/adapters";
-import { getRuntimeInfo, type PresentationSurface } from "@zcode/core";
+import { describeBuiltInTools, getRuntimeInfo, type PresentationSurface } from "@zcode/core";
 import { color, formatJson, supportsColor } from "@zcode/core";
 import { getZCodeCopy, isUiLocale, type UiLocale } from "@zcode/i18n";
 import type { RunContext, GlobalOptions, GlobalOutputFormat } from "@zcode/shared-types";
@@ -681,6 +681,14 @@ export const run = async (ctx: RunContext, deps: RunDependencies = {}): Promise<
       return 0;
     case "agent-server":
     case "app-server":
+      if (parsed.values.inspect === "built-in-tools") {
+        ctx.stdout.write(JSON.stringify(describeBuiltInTools()) + "\n");
+        return 0;
+      }
+      if (parsed.values.inspect !== undefined) {
+        ctx.stderr.write("Unknown app-server inspection target.\n");
+        return 1;
+      }
       return await runZCodeProtocolCommand(
         ctx,
         options,

@@ -1,5 +1,9 @@
 # CLI 工具可见性 Denylist Implementation Plan
 
+## 应用设置入口
+
+通用版通过 `session/requestRuntimePreferences` 的 `toolDenylist` 下发用户选择，`session/create` 和 V4 创建共用这一条链。按内置工具目录校验名称，内部工具由运行时控制。创建期的用户选择与调用方已有 denylist 合并，仍使用现有 `toolDisallowlist`。首轮持久化把应用设置选择写入会话 entry，恢复采用该会话的值。CLI 命令行参数继续采用本次运行的作用域。详见 [内置工具规格](../../../../../../docs/fork/02-builtin-tools-visibility.md)。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 本文同时作为 `--disallowedTools` 的初始设计 spec；实现前若语义变化，先更新本文再改代码。
 
 **Goal:** 为 `zcode` CLI 增加 `--disallowedTools` / `--disallowed-tools <tools...>`，让用户在单次运行中把指定工具规则从 runtime tool pool 中移除，而不是只改变审批权限。
