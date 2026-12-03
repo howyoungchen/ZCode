@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { ZCODE_PREINSTALLED_TOOLS_AVAILABLE_ENV } from "@zcode/shared/preinstalled-tools";
 import {
   createRemoteProjectService,
@@ -79,6 +80,7 @@ import {
   OAUTH_LINKED_BIGMODEL_KEY,
   OAUTH_SESSION_REVISION_KEY,
   type DynamicWorkflowMode,
+  resolveLocalDynamicWorkflowOffer,
   type ProviderProvisioningSourceTrigger,
   toBearerAuthorization,
   ZCODE_CLIENT_LANGUAGE_ENV,
@@ -1559,11 +1561,11 @@ export function createLocalServices(options: {
       });
     },
   });
-  const loadOAuthAccountMaterial = (family: ProviderFamilyDomain) =>
-    oauthCredentialRepo.loadFamilyMaterial(family);
+  const loadOAuthAccountMaterial = async (family: ProviderFamilyDomain) =>
+    forkFeatures.officialAccount ? oauthCredentialRepo.loadFamilyMaterial(family) : null;
   // Start 与付费套餐分开取材料：国内无关联账号只有 Start 材料（ZCode 主体与共享 JWT）。
-  const loadStartPlanMaterial = (family: ProviderFamilyDomain) =>
-    oauthCredentialRepo.loadStartPlanMaterial(family);
+  const loadStartPlanMaterial = async (family: ProviderFamilyDomain) =>
+    forkFeatures.codingPlan ? oauthCredentialRepo.loadStartPlanMaterial(family) : null;
   const loadOAuthFamilyTokenSet = async (providerId: string) => {
     if (providerId !== ZAI_PROVIDER_ID && providerId !== BIGMODEL_PROVIDER_ID) return null;
     const account = await loadOAuthAccountMaterial(providerId);
@@ -1658,27 +1660,29 @@ export function createLocalServices(options: {
   const clientConfigPlatform = resolveClientConfigPlatform();
   const providerConfigRuntime = createProviderConfigRuntime({
     zcodeBuiltinFilePath: options.zcodeBuiltinProviderConfigFilePath,
-    zcodeBuiltinEnvironment: {
-      environmentConfigRoot: resolveAppConfigDir(),
-      platform: clientConfigPlatform,
-      appVersion: ZCODE_VERSION,
-      resolveEndpointOrigin: resolveCurrentZCodeEndpointOrigin,
-      onRefreshResult: (event) => {
-        if (event.result === "updated")
-          providerConfigLog.info(undefined, "ZCode Built-in CDN 配置已更新", event);
-        else providerConfigLog.debug(undefined, "ZCode Built-in 刷新检查", event);
-      },
-      fetchRelease: (endpointOrigin, signal, { reuseUrl }) =>
-        fetchZCodeBuiltinRemoteRelease({
-          apiClient,
-          resolveZcodeJwtToken: () => credentialService.load("zcodejwttoken"),
-          endpointOrigin,
-          signal,
-          appVersion: ZCODE_VERSION,
+    zcodeBuiltinEnvironment: forkFeatures.remoteFeatureRollouts
+      ? {
+          environmentConfigRoot: resolveAppConfigDir(),
           platform: clientConfigPlatform,
-          reuseUrl,
-        }),
-    },
+          appVersion: ZCODE_VERSION,
+          resolveEndpointOrigin: resolveCurrentZCodeEndpointOrigin,
+          onRefreshResult: (event) => {
+            if (event.result === "updated")
+              providerConfigLog.info(undefined, "ZCode Built-in CDN 配置已更新", event);
+            else providerConfigLog.debug(undefined, "ZCode Built-in 刷新检查", event);
+          },
+          fetchRelease: (endpointOrigin, signal, { reuseUrl }) =>
+            fetchZCodeBuiltinRemoteRelease({
+              apiClient,
+              resolveZcodeJwtToken: () => credentialService.load("zcodejwttoken"),
+              endpointOrigin,
+              signal,
+              appVersion: ZCODE_VERSION,
+              platform: clientConfigPlatform,
+              reuseUrl,
+            }),
+        }
+      : undefined,
     onZCodeBuiltinRefreshError: (error) => {
       providerConfigLog.warn(undefined, "ZCode Built-in Config 远端刷新失败", { error });
     },
@@ -2299,7 +2303,7 @@ export function createLocalServices(options: {
   let offPeakTaskServiceForAgent: OffPeakTaskService | undefined;
   // desktop-attached-remote 装配不暴露 Off-Peak 工具面（远程不在支持范围）。
   const offPeakToolWiring =
-    options?.serviceAuthorityMode === "desktop-attached-remote"
+    !forkFeatures.offPeak || options?.serviceAuthorityMode === "desktop-attached-remote"
       ? {}
       : {
           resolveOffPeakClientConfig: () => codingPlanSubscriptionService.getOffPeakClientConfig(),
@@ -2460,8 +2464,10 @@ export function createLocalServices(options: {
     // 动态工作流灰度：与 Off-Peak 不同，
     // 这里不按 serviceAuthorityMode 裁剪——SSH/WSL/Docker 的 desktop-attached-remote Host
     // 是它自己那些 workspace 的唯一裁决者，灰度开启时远程 workspace 同样提供工作流。
-    resolveDynamicWorkflowClientConfig: () =>
-      codingPlanSubscriptionService.getDynamicWorkflowClientConfig(),
+    resolveDynamicWorkflowClientConfig: async () =>
+      forkFeatures.remoteFeatureRollouts
+        ? codingPlanSubscriptionService.getDynamicWorkflowClientConfig()
+        : resolveLocalDynamicWorkflowOffer(process.env),
     ...(resolveDynamicWorkflowUserMode ? { resolveDynamicWorkflowUserMode } : {}),
     forwardDynamicWorkflowUserMode: options?.forwardDynamicWorkflowUserMode,
     commandResolver: options?.zcodeAgentCommandResolver,
@@ -3169,7 +3175,7 @@ export function createLocalServices(options: {
             void originResolver.close().catch(() => undefined);
           },
         });
-        offPeakTaskService.startSync();
+        if (forkFeatures.offPeak) offPeakTaskService.startSync();
         // 回写前向引用，供 zcodeAgentService 的 offPeak/create、offPeak/list 协议 handler 调用。
         offPeakTaskServiceForAgent = offPeakTaskService;
         return offPeakTaskService;

@@ -1,4 +1,5 @@
 import { buildStartPlanEntitlementOptions } from "@/lib/startPlanEntitlementOptions.js";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { ProviderSettingsView } from "@zcode/services";
 import {
@@ -80,8 +81,8 @@ function useProviderFamilyEntitlements(params: {
   const codingFingerprint = registryFingerprint
     ? JSON.stringify([registryFingerprint, entitlementAccess])
     : "";
-  const codingEnabled = Boolean(codingFingerprint);
-  const startEnabled = Boolean(startProviderFingerprint);
+  const codingEnabled = forkFeatures.codingPlan && Boolean(codingFingerprint);
+  const startEnabled = forkFeatures.codingPlan && Boolean(startProviderFingerprint);
   const coding = useUsageEntitlement({
     enabled: codingEnabled,
     refreshOnMount: false,
@@ -96,7 +97,7 @@ function useProviderFamilyEntitlements(params: {
       providerFingerprint: codingFingerprint,
     }),
   });
-  const start = useUsageEntitlement(startOptions);
+  const start = useUsageEntitlement({ ...startOptions, enabled: startEnabled });
 
   return useMemo(
     () => ({

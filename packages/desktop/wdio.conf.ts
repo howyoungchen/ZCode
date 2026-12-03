@@ -3801,6 +3801,7 @@ function runGitE2ECommand(cwd: string, args: string[]) {
 
 function seedE2EStartupState(specs: string[] = []) {
   mkdirSync(E2E_APP_CONFIG_DIR, { recursive: true });
+  if (workerSpecsContain(specs, "generic-fork-welcome.test.ts")) return;
   const useFreshConversationWorkspace = specs.some((spec) =>
     spec.includes("conversation-session-conversation-workspace.test.ts"),
   );
@@ -4738,7 +4739,11 @@ This child must fail before sending a provider request when the Team scope is un
 }
 
 async function seedUpstreamE2EModelConfig(specs: string[] = []) {
-  if (isOAuthCredentialRecoverySpec(specs) || usesProviderReadinessColdStartFixture(specs)) {
+  if (
+    isOAuthCredentialRecoverySpec(specs) ||
+    usesProviderReadinessColdStartFixture(specs) ||
+    workerSpecsContain(specs, "generic-fork-welcome.test.ts")
+  ) {
     // Bugfix: OAuth 凭据恢复及 provider-readiness 冷启动 fixture 必须保持
     // 无可用本地模型配置，避免默认 上游 回放 provider 绕过登录/执行门禁。
     return;

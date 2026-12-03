@@ -1,3 +1,5 @@
+import { forkFeatures } from "./fork-edition/index.js";
+
 // ============================================================
 // Dynamic Workflow 灰度：服务端 feature key 的取值域与客户端快照
 // ============================================================
@@ -84,6 +86,15 @@ export function createDynamicWorkflowClientConfig(
     source,
     offeredMode,
   };
+}
+
+export function resolveLocalDynamicWorkflowOffer(
+  env: Record<string, string | undefined>,
+): DynamicWorkflowClientConfig {
+  const override = normalizeDynamicWorkflowMode(env[ZCODE_DYNAMIC_WORKFLOW_MODE_ENV]);
+  return override
+    ? createDynamicWorkflowClientConfig(override, "override")
+    : createDynamicWorkflowClientConfig(forkFeatures.dynamicWorkflowDefaultMode, "default");
 }
 
 /**

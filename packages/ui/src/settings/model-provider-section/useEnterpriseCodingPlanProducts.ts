@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getModelProviderFamilySpec,
@@ -86,7 +87,7 @@ function tagEnterpriseProductsFamily(
  * 缺省 family 时保持 bigmodel，向后兼容既有调用点。
  */
 export function useEnterpriseCodingPlanProducts({
-  enabled,
+  enabled: requested,
   authenticated,
   family = "bigmodel",
   staticOnly = false,
@@ -97,6 +98,7 @@ export function useEnterpriseCodingPlanProducts({
   authenticated: boolean;
   family?: ProviderFamilyDomain;
 }) {
+  const enabled = forkFeatures.codingPlan && requested;
   const services = useOptionalServices();
   const service = services?.codingPlanSubscriptionService;
   const authScope = useZCodeStoreWithDefault(

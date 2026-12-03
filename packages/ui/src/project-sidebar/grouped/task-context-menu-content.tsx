@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { SidebarNativeTooltip } from "@/ControlHintTooltip.js";
 import type { ProjectTask as ZCodeTaskMeta } from "@/project-sidebar/contract.js";
 
@@ -212,9 +213,11 @@ export function GroupedTaskContextMenuContent({
         </span>
       </ContextMenuItem>
       <ContextMenuSeparator />
-      <ContextMenuItem onSelect={onOpenTaskFeedback}>
-        {intl.formatMessage({ id: "taskList.feedback" })}
-      </ContextMenuItem>
+      {forkFeatures.cloudFeedback ? (
+        <ContextMenuItem onSelect={onOpenTaskFeedback}>
+          {intl.formatMessage({ id: "taskList.feedback" })}
+        </ContextMenuItem>
+      ) : null}
     </ContextMenuContent>
   );
 }

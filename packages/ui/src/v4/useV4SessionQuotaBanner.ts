@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { useProviderSettingsView } from "@/hooks/useProviderSettingsView.js";
 import { buildStartPlanEntitlementOptions } from "@/lib/startPlanEntitlementOptions.js";
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
@@ -57,8 +58,9 @@ export function useV4SessionQuotaBanner(params: {
    */
   mcpUnavailableNotice?: McpUnavailableNotice | null;
 }) {
-  const activeProviderId = params.providerId?.trim() || null;
+  const activeProviderId = forkFeatures.codingPlan ? params.providerId?.trim() || null : null;
   const modelId = params.modelId?.trim() || null;
+  const mcpUnavailableNotice = forkFeatures.codingPlan ? params.mcpUnavailableNotice : null;
   const isStartPlanProvider = Boolean(
     activeProviderId && isStartPlanModelProviderId(activeProviderId),
   );
@@ -113,13 +115,13 @@ export function useV4SessionQuotaBanner(params: {
               ),
             }
           : {}),
-        ...(providerLimitedCode ? { serverProviderLimitedBusinessCode: providerLimitedCode } : {}),
+        ...(serverProviderLimited
+          ? { serverProviderLimitedBusinessCode: providerLimitedCode }
+          : {}),
         ...(serverProviderLimited
           ? { serverProviderLimitedMessage: params.error?.message ?? null }
           : {}),
-        ...(params.mcpUnavailableNotice
-          ? { mcpUnavailableNotice: params.mcpUnavailableNotice }
-          : {}),
+        ...(mcpUnavailableNotice ? { mcpUnavailableNotice } : {}),
       }),
     [
       activeProviderId,
@@ -129,7 +131,7 @@ export function useV4SessionQuotaBanner(params: {
       entitlement.snapshot,
       modelId,
       params.error?.message,
-      params.mcpUnavailableNotice,
+      mcpUnavailableNotice,
       providerLimitedCode,
       serverConcurrentLimited,
       serverProviderLimited,

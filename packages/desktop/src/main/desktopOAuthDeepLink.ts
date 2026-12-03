@@ -1,4 +1,5 @@
 /* oxlint-disable eslint(max-lines) -- Deep Link 路由必须在同一模块内保持协议校验和投递原子性。 */
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { app, BrowserWindow, dialog } from "electron";
@@ -316,6 +317,7 @@ export function handleDeepLink(
   }
 
   if (isShareImportUrl(parsedUrl)) {
+    if (!forkFeatures.conversationSharing) return false;
     const shareCode = extractShareImportCode(parsedUrl);
     if (!shareCode) {
       logger.warn("[deep-link] share import code 无效，已忽略", {
@@ -352,7 +354,7 @@ export function handleDeepLink(
     return false;
   }
 
-  if (!isOAuthCallbackUrl(parsedUrl)) {
+  if (!forkFeatures.officialAccount || !isOAuthCallbackUrl(parsedUrl)) {
     return false;
   }
 

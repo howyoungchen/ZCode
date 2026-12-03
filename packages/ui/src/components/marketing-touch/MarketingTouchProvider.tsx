@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import {
   prepareRequestVerificationClaim,
   useRequestVerificationPrewarm,
@@ -52,7 +53,11 @@ const Context = createContext<MarketingTouchController | null>(null);
 // 导出给左下角活动仲裁层（SidebarBottomActivity）读取 Banner 可见性；控制器仍是唯一 owner。
 export { Context as MarketingTouchContext };
 
-export function MarketingTouchProvider({
+export function MarketingTouchProvider(props: { children: ReactNode; desktop: boolean }) {
+  return forkFeatures.marketing ? <MarketingTouchProviderContent {...props} /> : props.children;
+}
+
+function MarketingTouchProviderContent({
   children,
   desktop,
 }: {

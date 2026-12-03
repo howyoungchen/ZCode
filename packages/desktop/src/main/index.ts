@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { resolvePreinstalledToolsRelease } from "@zcode/shared/preinstalled-tools";
 import {
   spawnPreinstalledToolsProcess,
@@ -131,6 +132,8 @@ import { createRendererActionTraceBroker } from "./rendererActionTraceBroker.js"
 import { createRendererActionTraceExporter } from "./rendererActionTraceExporter.js";
 import { registerRendererActionTraceIpc } from "./rendererActionTraceIpc.js";
 import { createRendererActionTraceRollout } from "./rendererActionTraceRollout.js";
+import { createLocalFeatureRollout } from "./singleFeatureRollout.js";
+import { DISABLED_RENDERER_ACTION_TRACE_CONFIG } from "@zcode/shared";
 import {
   resolveAppShutdownPolicy,
   selectAppShutdownPolicy,
@@ -336,7 +339,8 @@ const fallbackEnabled = enablePrivateFileKeyFallback({
     }),
   onReset: ({ status, ...event }) => {
     const detail = { ...event, platform: process.platform };
-    if (status === "reset") logger.info("[credential] 凭据密钥不可用，已备份并重置凭据存储", detail);
+    if (status === "reset")
+      logger.info("[credential] 凭据密钥不可用，已备份并重置凭据存储", detail);
     else if (status === "failed") logger.warn("[credential] 凭据存储自动重置失败", detail);
     else logger.info("[credential] 凭据存储自动重置已放弃（锁内复核不再满足）", detail);
   },
@@ -977,21 +981,24 @@ const readHelpConfig = createDesktopHelpConfigReader({
 });
 // 同一个 /api/v1/client/configs fetcher 供两个灰度 rollout 共用（请求参数与鉴权完全一致，
 // 各自独立缓存/去重，服务端按 data.configs.<key> 区分功能）。
-const electronClientConfigsFetcher = createElectronDesktopContextPromptConfigFetcher({
-  resolveZcodeJwtToken: () => autoUpdateCredentialService.load("zcodejwttoken"),
-  appVersion: ZCODE_VERSION || app.getVersion(),
-  deviceMid,
-  getClientLanguage: () => currentApplicationLocale,
-  resolveEndpointOrigin: resolveCurrentZCodeEndpointOrigin,
-});
-desktopContextPromptRollout = createDesktopContextPromptRollout({
-  fetchConfig: electronClientConfigsFetcher,
-  logger,
-});
-const rendererActionTraceRollout = createRendererActionTraceRollout({
-  fetchConfig: electronClientConfigsFetcher,
-  logger,
-});
+const electronClientConfigsFetcher = forkFeatures.remoteFeatureRollouts
+  ? createElectronDesktopContextPromptConfigFetcher({
+      resolveZcodeJwtToken: () => autoUpdateCredentialService.load("zcodejwttoken"),
+      appVersion: ZCODE_VERSION || app.getVersion(),
+      deviceMid,
+      getClientLanguage: () => currentApplicationLocale,
+      resolveEndpointOrigin: resolveCurrentZCodeEndpointOrigin,
+    })
+  : undefined;
+if (electronClientConfigsFetcher) {
+  desktopContextPromptRollout = createDesktopContextPromptRollout({
+    fetchConfig: electronClientConfigsFetcher,
+    logger,
+  });
+}
+const rendererActionTraceRollout = electronClientConfigsFetcher
+  ? createRendererActionTraceRollout({ fetchConfig: electronClientConfigsFetcher, logger })
+  : createLocalFeatureRollout(DISABLED_RENDERER_ACTION_TRACE_CONFIG);
 const localTtftExporter = createLocalTtftExporter({
   env: { ...hostProcessLocalEnv, ...process.env },
   version: ZCODE_VERSION || app.getVersion(),
@@ -1106,7 +1113,7 @@ const webRemoteControlManager = createWebRemoteControlManager({
       });
     },
   },
-  featureGate: createWebRemoteControlFeatureGate(),
+  featureGate: createWebRemoteControlFeatureGate(forkFeatures.relayRemoteControl),
   logger,
   relayMessageLogger: webRemoteControlRelayLogger,
   platformHandlers: {
@@ -1166,27 +1173,31 @@ const webRemoteControlManager = createWebRemoteControlManager({
     webRemoteControlSharedHostAttachments.disposeRemoteSession(remoteSessionId),
 });
 webRemoteControlManagerRef.current = webRemoteControlManager;
-webRemoteControlManager.startNotifications();
-broadcastHub.onMobilePushRun = (run) => webRemoteControlManager.observeNotificationRun(run);
-// owner 必须在事件到达时同步确认；开关与 locale 由 MobilePushConnection 在确认后再异步读取。
-broadcastHub.onMobilePushEvent = (event) =>
-  webRemoteControlManager.sendNotification(event, () =>
-    mainSettingService.get().then(
-      (settings) => ({
-        enabled: settings.mobilePushEnabled !== false,
-        // 手机推送契约只有中英两套文案，非中文界面语言推英文。
-        locale: toZhOrEnLocale(settings.locale),
-      }),
-      () => {
-        logger.warn("[mobile-push] notification settings unavailable");
-        throw new Error("settings_unavailable");
-      },
-    ),
-  );
-app
-  .whenReady()
-  .then(() => powerMonitor.on("resume", () => void webRemoteControlManager.refreshNotifications()));
-app.on("will-quit", () => webRemoteControlManager.disposeNotifications());
+if (forkFeatures.relayRemoteControl) {
+  webRemoteControlManager.startNotifications();
+  broadcastHub.onMobilePushRun = (run) => webRemoteControlManager.observeNotificationRun(run);
+  // owner 必须在事件到达时同步确认；开关与 locale 由 MobilePushConnection 在确认后再异步读取。
+  broadcastHub.onMobilePushEvent = (event) =>
+    webRemoteControlManager.sendNotification(event, () =>
+      mainSettingService.get().then(
+        (settings) => ({
+          enabled: settings.mobilePushEnabled !== false,
+          // 手机推送契约只有中英两套文案，非中文界面语言推英文。
+          locale: toZhOrEnLocale(settings.locale),
+        }),
+        () => {
+          logger.warn("[mobile-push] notification settings unavailable");
+          throw new Error("settings_unavailable");
+        },
+      ),
+    );
+  app
+    .whenReady()
+    .then(() =>
+      powerMonitor.on("resume", () => void webRemoteControlManager.refreshNotifications()),
+    );
+  app.on("will-quit", () => webRemoteControlManager.disposeNotifications());
+}
 
 let forceUpdateMainWindowCreationBlocked = false;
 
@@ -2690,6 +2701,7 @@ app.whenReady().then(async () => {
       runningAgentSessionCount: getRunningAgentSessionCount(),
     }),
     syncWebRemoteControlWorkspaces: (windowId, workspaces) => {
+      if (!forkFeatures.relayRemoteControl) return;
       webRemoteControlManager.syncAvailableWorkspaces(windowId, workspaces);
       void webRemoteControlManager.restorePreviouslyEnabled(windowId, workspaces);
     },
@@ -2832,7 +2844,9 @@ app.whenReady().then(async () => {
   // gate 照常生效，对真实用户零影响。
   const skipForceUpdateForLocalDevRuntime = !app.isPackaged;
   const forceUpdateGuardResult =
-    ZCODE_PRODUCT_FLAVOR === "production" && !skipForceUpdateForLocalDevRuntime
+    forkFeatures.forceUpdate &&
+    ZCODE_PRODUCT_FLAVOR === "production" &&
+    !skipForceUpdateForLocalDevRuntime
       ? await maybeBlockStartupForForceUpdate({
           resolveZcodeJwtToken: () => autoUpdateCredentialService.load("zcodejwttoken"),
           locale: currentApplicationLocale,
@@ -2843,7 +2857,9 @@ app.whenReady().then(async () => {
           },
         })
       : { blocked: false };
-  if (ZCODE_PRODUCT_FLAVOR !== "production") {
+  if (!forkFeatures.forceUpdate) {
+    logger.info("[force-update] 当前发行版使用本地启动策略");
+  } else if (ZCODE_PRODUCT_FLAVOR !== "production") {
     logger.info("[force-update] Preview 跳过远端强制升级检查");
   } else if (skipForceUpdateForLocalDevRuntime) {
     logger.info("[force-update] 本地 dev 构建（未打包）跳过远端强制升级检查");

@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { buildEditCodeViewerSource } from "@/ToolCallBlocks/renderers/edit.js";
 import { CollapsedChangeSummary } from "@/ToolCallBlocks/renderers.js";
 import { SummaryGroupBoundaryContext } from "@/v4/conversationRowContext.js";
@@ -1238,7 +1239,9 @@ function ConversationTurnGroupImpl({
   const highspeedTurn = getHighspeedTurnByCommandId(sourceCommandId);
   // Bug 根因：历史标识过去只依赖 Renderer 内存；卡过期或冷恢复后记录不可用，
   // 即使 transcript 已持久化 highspeed metadata，也会把 accelerated output 渲染成普通工时。
-  const isHighspeed = highspeedTurn !== null || visibleUserRows.some((row) => row.highspeed);
+  const isHighspeed =
+    forkFeatures.highspeed &&
+    (highspeedTurn !== null || visibleUserRows.some((row) => row.highspeed));
   const highspeedExpiresAt = Math.max(
     highspeedTurn?.card.expiresAt ?? Number.NEGATIVE_INFINITY,
     ...visibleUserRows.flatMap((row) => (row.highspeed ? [row.highspeed.expiresAt] : [])),
@@ -1401,7 +1404,10 @@ function ConversationTurnGroupImpl({
     [unit.header, unit.isRunning, workflowRunByRunId],
   );
   const offPeakTurnCards = useMemo(
-    () => (unit.isRunning ? [] : resolveOffPeakTurnCards(unit.assistantWorkRows)),
+    () =>
+      !forkFeatures.offPeak || unit.isRunning
+        ? []
+        : resolveOffPeakTurnCards(unit.assistantWorkRows),
     [unit.assistantWorkRows, unit.isRunning],
   );
   const canRenderAssistantActions =

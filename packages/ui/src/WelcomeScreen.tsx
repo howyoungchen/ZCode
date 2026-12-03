@@ -5,6 +5,7 @@
  * 通过 useOAuth hook 驱动 OAuth 流程。
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { LoaderCircle, TriangleAlertIcon } from "lucide-react";
 import {
   type OAuthProviderMeta,
@@ -26,7 +27,7 @@ import { ZCodeAboutLogo } from "@/components/ui/ZCodeAboutLogo.js";
 import { useOAuth } from "./hooks/useOAuth.js";
 import { usePlatform } from "./hooks/usePlatform.js";
 import { useZCodeIntl } from "./i18n/IntlProvider.js";
-import { LoginApiKeyForm } from "./login/LoginApiKeyForm.js";
+import { GenericApiKeyForm, LoginApiKeyForm } from "./login/LoginApiKeyForm.js";
 import { ThemeHeroVisual } from "./openWorkspacePageThemeHero.js";
 import { useZCodeStore } from "./store/StoreProvider.js";
 import { DesktopOverlayWindowControls } from "@/DesktopOverlayWindowControls.js";
@@ -133,6 +134,7 @@ const LOGIN_PRIVACY_URL = "https://zcode.z.ai/privacy";
 
 interface WelcomeScreenProps {
   onComplete: (reason: LoginCompleteReason) => void | Promise<void>;
+  onOpenProviderSettings: () => void;
 }
 
 export type LoginCompleteReason = "oauth" | "apiKey" | "skip";
@@ -145,7 +147,7 @@ export function resolveLoginRegionForLocale(locale: string): SingleLoginRegion {
   return locale === "en-US" ? "global" : "domestic";
 }
 
-export function WelcomeScreen({ onComplete }: WelcomeScreenProps) {
+export function WelcomeScreen({ onComplete, onOpenProviderSettings }: WelcomeScreenProps) {
   const { intl } = useZCodeIntl();
   const platform = usePlatform();
   return (
@@ -158,34 +160,43 @@ export function WelcomeScreen({ onComplete }: WelcomeScreenProps) {
       <div className="relative z-10 flex h-dvh flex-col items-center overflow-y-auto px-4 pb-6 pt-14 sm:px-6">
         <div className="flex w-full flex-1 shrink-0 items-center justify-center py-6">
           <section className="flex w-full max-w-sm shrink-0 flex-col gap-7 rounded-2xl bg-background p-8 text-ui-base/relaxed shadow-md sm:p-10">
-            <LoginPanel active onComplete={onComplete} />
+            {forkFeatures.officialAccount ? (
+              <LoginPanel active onComplete={onComplete} />
+            ) : (
+              <GenericApiKeyForm
+                onSaved={() => onComplete("apiKey")}
+                onOpenProviderSettings={onOpenProviderSettings}
+              />
+            )}
           </section>
         </div>
-        <footer className="pointer-events-none flex shrink-0 flex-col items-center gap-2 text-center text-ui-xs text-foreground-subtle">
-          <p className="flex flex-wrap items-center justify-center gap-x-1">
-            <span>{intl.formatMessage({ id: "login.agreement.prefix" })}</span>
-            <button
-              type="button"
-              className="pointer-events-auto rounded-sm underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={() => {
-                void platform.openExternal(LOGIN_TERMS_URL);
-              }}
-            >
-              {intl.formatMessage({ id: "login.agreement.terms" })}
-            </button>
-            <span>{intl.formatMessage({ id: "login.agreement.conjunction" })}</span>
-            <button
-              type="button"
-              className="pointer-events-auto rounded-sm underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={() => {
-                void platform.openExternal(LOGIN_PRIVACY_URL);
-              }}
-            >
-              {intl.formatMessage({ id: "login.agreement.privacy" })}
-            </button>
-          </p>
-          <p>{intl.formatMessage({ id: "login.copyright" })}</p>
-        </footer>
+        {forkFeatures.officialAccount ? (
+          <footer className="pointer-events-none flex shrink-0 flex-col items-center gap-2 text-center text-ui-xs text-foreground-subtle">
+            <p className="flex flex-wrap items-center justify-center gap-x-1">
+              <span>{intl.formatMessage({ id: "login.agreement.prefix" })}</span>
+              <button
+                type="button"
+                className="pointer-events-auto rounded-sm underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => {
+                  void platform.openExternal(LOGIN_TERMS_URL);
+                }}
+              >
+                {intl.formatMessage({ id: "login.agreement.terms" })}
+              </button>
+              <span>{intl.formatMessage({ id: "login.agreement.conjunction" })}</span>
+              <button
+                type="button"
+                className="pointer-events-auto rounded-sm underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => {
+                  void platform.openExternal(LOGIN_PRIVACY_URL);
+                }}
+              >
+                {intl.formatMessage({ id: "login.agreement.privacy" })}
+              </button>
+            </p>
+            <p>{intl.formatMessage({ id: "login.copyright" })}</p>
+          </footer>
+        ) : null}
       </div>
     </main>
   );

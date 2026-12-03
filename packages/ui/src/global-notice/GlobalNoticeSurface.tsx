@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import {
   browserGlobalNoticeStore,
   type GlobalNoticeStore,
@@ -30,12 +31,9 @@ export function GlobalNoticeSurface({
 
   if (!notice) return null;
 
-  if (notice.type === "highspeed-share" && notice.schemaVersion === 1) {
+  if (forkFeatures.highspeed && notice.type === "highspeed-share" && notice.schemaVersion === 1) {
     return (
-      <HighspeedShareNoticeCard
-        notice={notice}
-        onDismiss={() => store?.dismiss(notice.noticeId)}
-      />
+      <HighspeedShareNoticeCard notice={notice} onDismiss={() => store?.dismiss(notice.noticeId)} />
     );
   }
 

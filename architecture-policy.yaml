@@ -283,6 +283,7 @@ modules:
       - packages/ui/src/project-sidebar
     managed: true
     requires:
+      - fork-edition
       - resource-manager
       - services
       - shared

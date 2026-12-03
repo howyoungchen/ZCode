@@ -57,6 +57,7 @@ export interface CreatePersonalProviderInput {
   readonly providerName?: string;
   readonly locale?: ProviderTemplateLocale;
   readonly initialConfig?: ProviderConfig;
+  readonly initialModelId?: ModelId;
 }
 
 /** Facade 提供的 Host 内部成员事实；不得接受 Renderer 自报的模型名单。 */
@@ -226,6 +227,8 @@ export class ProviderConfigService implements ProviderSource<ProviderConfigSnaps
     const zcodeBuiltin = await this.#zcodeBuiltinSource.read();
     const templateId = input.templateId?.trim();
     const template = templateId ? zcodeBuiltin.providerTemplates?.get(templateId) : undefined;
+    const initialModelId =
+      input.initialModelId === undefined ? undefined : normalizeId("modelId", input.initialModelId);
     if (templateId && !template) throw new Error(`Provider Template 不存在: ${templateId}`);
     if (input.initialConfig?.group !== undefined) {
       throw new Error("initialConfig 不能包含 group");
@@ -247,20 +250,25 @@ export class ProviderConfigService implements ProviderSource<ProviderConfigSnaps
         effectiveProviders,
       );
       const initial = input.initialConfig ?? new ProviderConfigValue();
+      // 首次引导需要一次可用的配置提交，供应商与首个模型共享 Personal 写入事务。
+      const config = new ProviderConfigValue({
+        group: "standard-personal",
+        access: templateId ? undefined : new ApiKeyAccessConfig(),
+        personalModelIds: [],
+        modelOrder: [],
+      }).overlay(initial);
+      const modelIds = initialModelId ? [initialModelId] : undefined;
       const providers = current.providers.setRule({
         providerId,
         ...(templateId ? { templateId } : {}),
         providerName: label,
-        config: new ProviderConfigValue({
-          group: "standard-personal",
-          access: templateId ? undefined : new ApiKeyAccessConfig(),
-          personalModelIds: [],
-          modelOrder: [],
-        }).overlay(initial),
+        config: modelIds ? config.withPersonalModelIds(modelIds).withModelOrder(modelIds) : config,
       });
       return {
         providers,
-        models: current.models,
+        models: initialModelId
+          ? current.models.setExact(providerId, initialModelId, new ModelConfig({ enabled: true }))
+          : current.models,
         providerOrder: appendCurrentProviderOrder(
           zcodeBuiltin.providers,
           providers,

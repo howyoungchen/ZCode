@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { buildRewardsUrl, resolveRewardsOrigin, ZCODE_ENV } from "@zcode/shared";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useZCodeStore } from "@/store/StoreProvider.js";
@@ -17,13 +18,11 @@ import { logger } from "@/logger.js";
 
 const RewardsContext = createContext<(() => Promise<void>) | null>(null);
 export const useOpenRewards = () => useContext(RewardsContext);
-export function RewardsProvider({
-  children,
-  desktop,
-}: {
-  children: ReactNode;
-  desktop: boolean;
-}) {
+export function RewardsProvider(props: { children: ReactNode; desktop: boolean }) {
+  return forkFeatures.rewards ? <RewardsProviderContent {...props} /> : props.children;
+}
+
+function RewardsProviderContent({ children, desktop }: { children: ReactNode; desktop: boolean }) {
   const [opened, setOpened] = useState(false);
   const platform = usePlatform();
   const { locale } = useZCodeIntl();

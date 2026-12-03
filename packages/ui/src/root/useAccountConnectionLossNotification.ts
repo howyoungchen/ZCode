@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import type { IServiceAccessor } from "@zcode/services";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { toast, dismissToast } from "@/components/ui/toast.js";
@@ -29,6 +30,7 @@ export function useAccountConnectionLossNotification(
     noticeRef.current = null;
   }, [intentKey]);
   useEffect(() => {
+    if (!forkFeatures.officialAccount) return;
     const observer = createAccountConnectionRefreshObserver(async (event) => {
       let suggestion: Awaited<ReturnType<typeof prepareAccountConnectionSwitch>> = null;
       try {

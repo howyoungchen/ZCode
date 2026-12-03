@@ -1,5 +1,6 @@
 /* eslint-disable max-lines -- OAuth lifecycle effects intentionally share one coordination point. */
 import { useEffect, useRef } from "react";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import type {
   IPlatformService,
   OAuthProviderId,
@@ -106,6 +107,7 @@ export function useRootOAuthEffects({
   const oauthLoginSuccessOwnerRef = useRef<"polling" | "deep-link" | null>(null);
 
   useEffect(() => {
+    if (!forkFeatures.officialAccount) return;
     let disposed = false;
     async function restoreOAuthSessionInBackground() {
       logger.info("[Root] 后台启动 OAuth 本地会话恢复");
@@ -189,6 +191,7 @@ export function useRootOAuthEffects({
   ]);
 
   useEffect(() => {
+    if (!forkFeatures.officialAccount) return;
     let disposed = false;
     let promptPending = false;
     const disposable = services.broadcastService.onMessage((message) => {
@@ -223,7 +226,7 @@ export function useRootOAuthEffects({
   }, [intl, onReauthenticationRequired, requestAlert, services.broadcastService, setUser]);
 
   useEffect(() => {
-    if (!oauthPollingActive) {
+    if (!forkFeatures.officialAccount || !oauthPollingActive) {
       return;
     }
     oauthLoginSucceededRef.current = false;
@@ -302,6 +305,7 @@ export function useRootOAuthEffects({
   ]);
 
   useEffect(() => {
+    if (!forkFeatures.officialAccount) return;
     const disposeOAuth = platform.onOAuthCallback(async (url) => {
       try {
         const result = await services.oauthService.handleCallback(url);

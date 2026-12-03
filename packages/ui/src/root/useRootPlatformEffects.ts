@@ -1,4 +1,5 @@
 /* oxlint-disable eslint(max-lines) -- 平台事件和分享导入共用同一生命周期。 */
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { getConversationShareErrorDetails } from "@/lib/conversationShareError.js";
 import { useEffect, useRef, useState } from "react";
 import { useZCodeSessionStore } from "@/store/zcodeSessionStore.js";
@@ -234,37 +235,38 @@ export function useRootPlatformEffects({
           openWorkspacePath(path);
         })
       : () => {};
-    const disposeShareImport = platform.onShareImport
-      ? platform.onShareImport((payload) => {
-          const current = pendingShareImportRef.current ?? activeShareImportRef.current;
-          if (current && isShareImportIntentSame(current, payload)) {
-            logger.info("[Root] 忽略重复的 share import deep link", {
+    const disposeShareImport =
+      forkFeatures.conversationSharing && platform.onShareImport
+        ? platform.onShareImport((payload) => {
+            const current = pendingShareImportRef.current ?? activeShareImportRef.current;
+            if (current && isShareImportIntentSame(current, payload)) {
+              logger.info("[Root] 忽略重复的 share import deep link", {
+                shareCodeLength: payload.shareCode.length,
+              });
+              return;
+            }
+            const activeTab = tabs.find(
+              (tab): tab is Extract<WindowTabState, { kind: "workspace" }> =>
+                tab.kind === "workspace" &&
+                tab.workspacePath === activeWorkspacePath &&
+                (activeWorkspaceIdentity
+                  ? tab.workspaceIdentity === activeWorkspaceIdentity
+                  : !tab.workspaceIdentity),
+            );
+            pendingShareImportRef.current = createShareImportIntent(payload.shareCode, undefined, {
+              ...(activeWorkspacePath ? { targetWorkspacePath: activeWorkspacePath } : {}),
+              ...(activeWorkspaceIdentity
+                ? { targetWorkspaceIdentity: activeWorkspaceIdentity }
+                : {}),
+              targetWorkspaceKind:
+                activeTab?.remoteSessionId || activeTab?.remoteTarget ? "remote" : "local",
+            });
+            setShareImportRevision((revision) => revision + 1);
+            logger.info("[Root] 收到 share import deep link", {
               shareCodeLength: payload.shareCode.length,
             });
-            return;
-          }
-          const activeTab = tabs.find(
-            (tab): tab is Extract<WindowTabState, { kind: "workspace" }> =>
-              tab.kind === "workspace" &&
-              tab.workspacePath === activeWorkspacePath &&
-              (activeWorkspaceIdentity
-                ? tab.workspaceIdentity === activeWorkspaceIdentity
-                : !tab.workspaceIdentity),
-          );
-          pendingShareImportRef.current = createShareImportIntent(payload.shareCode, undefined, {
-            ...(activeWorkspacePath ? { targetWorkspacePath: activeWorkspacePath } : {}),
-            ...(activeWorkspaceIdentity
-              ? { targetWorkspaceIdentity: activeWorkspaceIdentity }
-              : {}),
-            targetWorkspaceKind:
-              activeTab?.remoteSessionId || activeTab?.remoteTarget ? "remote" : "local",
-          });
-          setShareImportRevision((revision) => revision + 1);
-          logger.info("[Root] 收到 share import deep link", {
-            shareCodeLength: payload.shareCode.length,
-          });
-        })
-      : () => {};
+          })
+        : () => {};
     const disposeNotificationClick = platform.onTaskNotificationClick((taskId: string) => {
       logger.info("[Root] onTaskNotificationClick:", taskId);
       // 遍历所有 workspace 找到 taskId 所属的 workspace，然后激活对应 tab 并切换任务

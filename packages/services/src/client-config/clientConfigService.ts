@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import {
   buildZCodeEndpointUrls,
   clientConfigReadOptionsSchema,
@@ -122,6 +123,8 @@ export function createClientConfigService(dependencies: {
   return {
     async getSnapshot(options = {}) {
       const { forceRefresh } = clientConfigReadOptionsSchema.parse(options);
+      if (!forkFeatures.remoteFeatureRollouts)
+        return parseClientConfigResponse({ code: 0 }).snapshot;
       const context = await dependencies.resolveRequestContext();
       const authorization = await resolveOptionalZCodeAuthorization(
         dependencies.resolveZcodeJwtToken,

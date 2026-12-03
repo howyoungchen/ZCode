@@ -17,7 +17,7 @@ flowchart LR
 ```
 
 - Provider Registry 管理 `providerId`、协议、凭据引用、端点、模型与启用状态。引导表单和设置页通过既有 API 保存自定义供应商。
-- 用户可手填名称、HTTP(S) Base URL、密钥和模型 ID。空密钥可留给无需鉴权的本地服务，新增的有效模型可直接参与选择。凭据继续走 Provider 存储。
+- 用户可手填名称、HTTP(S) Base URL、密钥和模型 ID。首次引导在一次 Provider Registry 写入中保存供应商和启用的首个模型。凭据继续走 Provider 存储与现有验证规则。
 - `Root` 的启动状态只在 Registry 完成读取时决定引导。打开设置结束该次引导；下一次启动仍按已保存配置判定。已有家庭设置和协议字段继续可读。
 - 通用版关闭 OAuth 恢复、过期重登、账号家族迁移。独立 Web 直连已有 Host 连接与 Provider 配置方式继续使用原服务。
 
@@ -34,6 +34,6 @@ flowchart LR
 
 ## 验证
 
-- GF-01 用全新数据目录打开欢迎页，分别覆盖 OpenAI 兼容和 Anthropic 兼容配置与进入设置。保存后在工作区选中相应模型，用回环兼容服务验证首个请求。
+- GF-01 用全新数据目录打开欢迎页，分别覆盖 OpenAI 兼容和 Anthropic 兼容配置与进入设置。保存后在工作区选中相应模型，用回环兼容服务验证首个请求。`auth-config/login/manual-review/pending/generic-fork-welcome.test.ts` 验证无账号时的引导与配置落盘。
 - GF-02 重启含自定义配置但无账号和家族域的实例。检查欢迎页跳过，以及侧栏、设置搜索与导航、会话头部、对话配额和任务菜单。
 - 使用无云服务的用户数据启动，检查工作流模式切换、`/workflow` 入口，以及定时自动化保留。

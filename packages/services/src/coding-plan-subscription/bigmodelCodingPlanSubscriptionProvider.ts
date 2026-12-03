@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import {
   isSameOAuthAccountMaterial,
   type OAuthAccountMaterial,
@@ -839,6 +840,7 @@ export class BigModelCodingPlanSubscriptionProvider {
   }
 
   private async getClientConfigs(): Promise<ZCodeClientConfigEnvelope> {
+    if (!forkFeatures.remoteFeatureRollouts) return { code: 0, data: { configs: {} } };
     const authorization = await resolveOptionalZCodeAuthorization(() =>
       this.credentialService.load(ZCODE_JWT_TOKEN_KEY),
     );

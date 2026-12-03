@@ -27,7 +27,7 @@ import type { RemoteConversationTelemetryEvent } from "@zcode/shared/conversatio
 import type { Event, IDisposable } from "@zcode/rpc";
 import { ServiceChannels } from "@zcode/shared";
 import type { AppUsageRange, AppUsageSnapshot, ZCodeTaskTokenUsageResult } from "@zcode/shared";
-import type { DynamicWorkflowMode } from "@zcode/shared";
+import type { DynamicWorkflowClientConfig, DynamicWorkflowMode } from "@zcode/shared";
 import type { ZCodeAutomation, ZCodeAutomationRun } from "@zcode/shared";
 import type {
   ZCodeStorageStartupState,
@@ -720,6 +720,7 @@ export interface IZCodeAgentService {
    * Host 记下选择即返回，不等 CLI 应答；返回后重读的可用性快照已是新模式。
    */
   syncDynamicWorkflowUserMode(params: { mode?: DynamicWorkflowMode }): Promise<void>;
+  getDynamicWorkflowClientConfig(): Promise<DynamicWorkflowClientConfig>;
   getWorkspaceRuntimeIdentity(
     params: ZCodeAgentWorkspaceTarget,
   ): Promise<ZCodeAgentWorkspaceRuntimeIdentity>;

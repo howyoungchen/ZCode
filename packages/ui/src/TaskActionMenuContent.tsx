@@ -1,3 +1,5 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
+
 interface TaskActionMenuItemProps {
   children: React.ReactNode;
   "data-testid"?: string;
@@ -221,7 +223,7 @@ export function TaskActionMenuContent({
           </Item>
         </>
       ) : null}
-      {onOpenTaskFeedback ? (
+      {forkFeatures.cloudFeedback && onOpenTaskFeedback ? (
         <>
           <Separator />
           <Item disabled={taskTargetActionsDisabled} onSelect={onOpenTaskFeedback}>

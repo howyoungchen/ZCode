@@ -15,6 +15,7 @@
  * 提交时由宿主（SessionPane）把冻结选择随 Submission 一起发送。
  * 三件套不能全部门控在 config!==null 上——草稿态会整体不渲染。
  */
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlarmClockIcon } from "lucide-react";
 import { cn } from "@/components/lib/utils.js";
@@ -1313,7 +1314,7 @@ function V4ComposerModelControlsImpl({
         />
       ) : null}
       {/* 加速轮的模型由本次卡决定，选型菜单此时不可用，所以指示器优先于选型加载态。 */}
-      {highspeedPresented && highspeedModel ? (
+      {forkFeatures.highspeed && highspeedPresented && highspeedModel ? (
         <HighspeedModelIndicator
           model={highspeedModel}
           originalModel={modelTriggerDisplay.fullLabel}
@@ -1403,7 +1404,7 @@ function V4ComposerModelControlsImpl({
           providerSubmenuClassName={providerSubmenuClassName}
         />
       ) : null}
-      {highspeedPresented && highspeedExpiresAt !== undefined ? (
+      {forkFeatures.highspeed && highspeedPresented && highspeedExpiresAt !== undefined ? (
         <HighspeedCountdown expiresAt={highspeedExpiresAt} />
       ) : null}
       {thoughtOption && (modelLocked || highspeedPresented) ? (

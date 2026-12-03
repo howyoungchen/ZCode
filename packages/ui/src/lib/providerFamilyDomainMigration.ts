@@ -1,4 +1,5 @@
 import type { IServiceAccessor } from "@zcode/services";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import {
   type ProviderFamilyDomain,
   resolveModelProviderFamilyIdByProviderId,
@@ -26,6 +27,7 @@ function inferProviderFamilyDomainFromSelection(
 export async function ensureProviderFamilyDomainMigration(
   services: Pick<IServiceAccessor, "settingService" | "oauthService" | "modelSelectionService">,
 ): Promise<void> {
+  if (!forkFeatures.officialAccount) return;
   const settings = await services.settingService.get();
   if (settings.providerFamilyDomain || settings.providerFamilyDomainMigrated) {
     return;

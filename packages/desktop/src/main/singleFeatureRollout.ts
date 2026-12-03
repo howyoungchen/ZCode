@@ -51,6 +51,13 @@ export interface CreateSingleFeatureRolloutOptions<T extends SingleFeatureRollou
   cacheTtlMs?: number;
 }
 
+export function createLocalFeatureRollout<T extends SingleFeatureRolloutConfig>(
+  config: T,
+): SingleFeatureRollout<T> {
+  const read = async () => config;
+  return { refresh: read, getSnapshot: () => config, awaitFirstDecision: read };
+}
+
 export function createSingleFeatureRollout<T extends SingleFeatureRolloutConfig>(
   options: CreateSingleFeatureRolloutOptions<T>,
 ): SingleFeatureRollout<T> {

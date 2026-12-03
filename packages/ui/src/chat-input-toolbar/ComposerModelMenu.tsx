@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { useRef, useState, type ReactNode } from "react";
 import { CircleXIcon, SearchIcon } from "lucide-react";
 import { Input } from "@/components/ui/input.js";
@@ -63,7 +64,7 @@ export function getComposerThoughtDisplay(options: ComposerModelOptions) {
 
 export function isGlmHighspeedModel(name: string) {
   // GLM FlashX 与 Highspeed 共用视觉；只按显示名称判定，避免误命中其他品牌。
-  return /glm/i.test(name) && /highspeed|flashx/i.test(name);
+  return forkFeatures.highspeed && /glm/i.test(name) && /highspeed|flashx/i.test(name);
 }
 
 export function ComposerThoughtIndicator({

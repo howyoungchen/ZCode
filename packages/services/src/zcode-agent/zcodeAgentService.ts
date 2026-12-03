@@ -4515,12 +4515,18 @@ export function createZCodeAgentService(
    * resolveDynamicWorkflowOffer），resolver 没给值时按缺省 disabled，再套用户选择。
    * 没装配 resolver 的 Host 不接这个功能，选择不生效。
    */
-  async function resolveDynamicWorkflowGate(): Promise<DynamicWorkflowMode> {
-    if (!options?.resolveDynamicWorkflowClientConfig) return "disabled";
+  async function getDynamicWorkflowClientConfig(): Promise<DynamicWorkflowClientConfig> {
+    if (!options?.resolveDynamicWorkflowClientConfig) {
+      return createDynamicWorkflowClientConfig(DEFAULT_DYNAMIC_WORKFLOW_MODE, "default");
+    }
     const offer =
       (await resolveDynamicWorkflowOffer()) ??
       createDynamicWorkflowClientConfig(DEFAULT_DYNAMIC_WORKFLOW_MODE, "default");
-    return applyDynamicWorkflowUserMode(offer, await resolveDynamicWorkflowUserMode()).mode;
+    return applyDynamicWorkflowUserMode(offer, await resolveDynamicWorkflowUserMode());
+  }
+
+  async function resolveDynamicWorkflowGate(): Promise<DynamicWorkflowMode> {
+    return (await getDynamicWorkflowClientConfig()).mode;
   }
 
   /**
@@ -4701,6 +4707,8 @@ export function createZCodeAgentService(
         };
       }
     },
+
+    getDynamicWorkflowClientConfig,
 
     async syncDynamicWorkflowUserMode(params: { mode?: DynamicWorkflowMode }): Promise<void> {
       // launch.md「The user's choice」：本机有设置权威时传入值只是变更信号，以设置文件为准；

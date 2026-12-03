@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { GitBranchActionsHost } from "@/GitBranchSwitcher.js";
 import { completeNewModelSelection } from "@zcode/provider";
 import { useSubagents } from "@/hooks/useSubagents.js";
@@ -1283,6 +1284,7 @@ export function SessionPane({
     generation: 0,
   });
   useEffect(() => {
+    if (!forkFeatures.highspeed) return;
     let generation = 0;
     let disposed = false;
     const refresh = (changed = false) => {
@@ -3844,6 +3846,7 @@ export function SessionPane({
         taskId: string,
         submissionSelection?: ModelSelection,
       ): Promise<HighspeedPrepareTurnResult | null> => {
+        if (!forkFeatures.highspeed) return null;
         // 规则 15：prepare 的选择与本次提交同源——用户刚切换的模型必须在首次发送就驱动
         // admission。曾按会话投影旧组合抽卡，抽中后把用户切到非 Coding Plan 模型的提交
         // 覆盖成卡模型，表现为"选了别的模型还是抽中加速"。
@@ -6272,6 +6275,7 @@ export function SessionPane({
   // subagent 右侧 child tab 是观察视图；复用普通 SessionPane 时
   // 若仍创建 composer，会让用户误以为可以直接向 child session 继续输入。
   const showQuotaBanner =
+    forkFeatures.codingPlan &&
     quotaBanner.state.visible &&
     !quotaBanner.dismissed &&
     (!projectedComposerError || quotaBanner.takesOverError || quotaBanner.state.blocksSubmit);
@@ -6859,6 +6863,7 @@ export function SessionPane({
                     headerSlot={
                       // unsupportedRowCount 也要开这个门：整份副本的行都被本 build 跳过时
                       // rows 为空，但只读块必须留下来显示「需要更新 ZCode」，不能整块消失。
+                      forkFeatures.conversationSharing &&
                       importedShare &&
                       (importedShare.rows.length > 0 || importedShare.unsupportedRowCount > 0) ? (
                         <ConversationShareImportNotice

@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { useCodingPlanEntryGate } from "@/settings/CodingPlanEntryButton.js";
 /* eslint-disable max-lines -- 定时任务主视图集中维护列表、创建/编辑整页路由与启停/删除操作，集中更利于交互一致。 */
 import {
@@ -632,7 +633,7 @@ export function AutomationsSection({
   });
   const currentWorkspaceIsRemote = isRemoteAutomationWorkspace(activeWorkspaceTab);
   // 灰度中途翻转：只藏创建入口；有非终态存量仍展示并跑到终态。
-  const offPeakGrayEnabled = offPeakGrayConfig?.enabled === true;
+  const offPeakGrayEnabled = forkFeatures.offPeak && offPeakGrayConfig?.enabled === true;
   const offPeakCreationEnabled = offPeakGrayEnabled && !currentWorkspaceIsRemote;
   // 扫描全部 provider 会把未选中的 Coding Plan 当成当前执行凭证。
   // mock 演示字段仍可覆盖；真实路径只接受与当前 family/selectedKey 一致的脱敏 resolver 快照。
@@ -642,7 +643,9 @@ export function AutomationsSection({
       !offPeakStoreLoading &&
       !isCurrentOffPeakCodingPlanSupported(offPeakCodingPlanSupport, sharedSettings));
   const offPeakVisible =
-    !currentWorkspaceIsRemote && (offPeakGrayEnabled || offPeakTasks.length > 0);
+    forkFeatures.offPeak &&
+    !currentWorkspaceIsRemote &&
+    (offPeakGrayEnabled || offPeakTasks.length > 0);
   const hasAnyTasks = automations.length > 0 || offPeakTasks.length > 0;
   const visibleTabs = resolveVisibleAutomationTabs({
     hasAnyTasks,
@@ -802,7 +805,7 @@ export function AutomationsSection({
 
   // 位次/状态轮询刷新（host offPeakTaskSync 写库，renderer 每 10s 读快照；无任务不轮）。
   useEffect(() => {
-    if (view.mode !== "list" || offPeakTasks.length === 0) return;
+    if (!forkFeatures.offPeak || view.mode !== "list" || offPeakTasks.length === 0) return;
     const timer = setInterval(() => {
       void offPeakRefresh(offPeakTaskService);
     }, 10_000);
@@ -814,7 +817,7 @@ export function AutomationsSection({
     try {
       await Promise.all([
         refresh(zcodeAgentService),
-        offPeakRefresh(offPeakTaskService),
+        ...(forkFeatures.offPeak ? [offPeakRefresh(offPeakTaskService)] : []),
         ...(offPeakGrayEnabled ? [offPeakRefreshCodingPlanSupport(offPeakTaskService)] : []),
       ]);
       setNow(Date.now());
@@ -905,7 +908,7 @@ export function AutomationsSection({
     error: string | null;
   }>({ id: null, error: null });
   useEffect(() => {
-    if (!isOffPeakDetailNavigationId(openAutomationId)) return;
+    if (!forkFeatures.offPeak || !isOffPeakDetailNavigationId(openAutomationId)) return;
     let disposed = false;
     void offPeakRefresh(offPeakTaskService).finally(() => {
       if (disposed) return;

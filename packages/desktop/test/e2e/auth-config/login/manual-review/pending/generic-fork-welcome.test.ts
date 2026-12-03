@@ -1,0 +1,44 @@
+import {
+  TID_LOGIN_API_KEY_CONTINUE_BUTTON,
+  TID_LOGIN_API_KEY_INPUT,
+  TID_OAUTH_LOGIN_BUTTON,
+  TID_SETTINGS_SECTION_NAV,
+  testId,
+} from "@zcode/shared/test-ids";
+import { clickTestIdByDom, readModelProviders, waitForTestIdByDom } from "#e2e/helpers/desktop-app";
+import { sel } from "#e2e/helpers/selectors";
+
+describe("GF-01 通用版首次启动", () => {
+  it("没有账号或家族配置时可进入模型设置并配置兼容 API", async () => {
+    await waitForTestIdByDom("generic-provider-setup");
+    expect(await browser.$(sel(TID_OAUTH_LOGIN_BUTTON)).isExisting()).toBe(false);
+    await clickTestIdByDom("generic-provider-open-settings");
+    await waitForTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "modelProvider"));
+    expect(await browser.$(sel("generic-provider-setup")).isExisting()).toBe(false);
+    expect(await browser.$(sel(testId(TID_SETTINGS_SECTION_NAV, "shares"))).isExisting()).toBe(
+      false,
+    );
+
+    await browser.refresh();
+    await waitForTestIdByDom("generic-provider-setup");
+    await browser.$(sel("generic-provider-name")).setValue("GF-01 local API");
+    await browser.$(sel("generic-provider-base-url")).setValue("http://127.0.0.1:18080/v1");
+    await browser.$(sel(TID_LOGIN_API_KEY_INPUT)).setValue("e2e-generic-fork-fixture");
+    await browser.$(sel("generic-provider-model")).setValue("gf-01-model");
+    await clickTestIdByDom(TID_LOGIN_API_KEY_CONTINUE_BUTTON);
+    await browser.$(sel("generic-provider-setup")).waitForExist({ reverse: true });
+
+    expect(await readModelProviders()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "GF-01 local API",
+          apiFormat: "openai-chat-completions",
+          models: expect.arrayContaining([expect.objectContaining({ id: "gf-01-model" })]),
+        }),
+      ]),
+    );
+    await browser.refresh();
+    await waitForTestIdByDom("workspace-sidebar-more-trigger");
+    expect(await browser.$(sel("generic-provider-setup")).isExisting()).toBe(false);
+  });
+});

@@ -5,6 +5,7 @@
 export const projectSidebarModule = {
   id: "project-sidebar",
   requires: [
+    "fork-edition",
     "resource-manager",
     "services",
     "shared",

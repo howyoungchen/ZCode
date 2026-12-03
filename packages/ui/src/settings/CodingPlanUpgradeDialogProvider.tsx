@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import {
   CodingPlanUpgradeDialog,
   type CodingPlanUpgradeDialogTarget,
@@ -32,7 +33,20 @@ const CodingPlanUpgradeDialogContext = createContext<CodingPlanUpgradeDialogCont
   null,
 );
 
+const disabledUpgrade: CodingPlanUpgradeDialogContextValue = {
+  inventory: { status: "ready", entryPlanList: "", retry: () => {} },
+  openCodingPlanUpgrade: () => false,
+};
+
 export function CodingPlanUpgradeDialogProvider({ children }: { children: ReactNode }) {
+  return forkFeatures.codingPlan ? (
+    <CodingPlanUpgradeDialogProviderContent>{children}</CodingPlanUpgradeDialogProviderContent>
+  ) : (
+    children
+  );
+}
+
+function CodingPlanUpgradeDialogProviderContent({ children }: { children: ReactNode }) {
   const platform = usePlatform();
   const inventory = useCodingPlanEntryPlanList();
   const inventoryRef = useRef(inventory);
@@ -108,6 +122,7 @@ export function CodingPlanUpgradeDialogProvider({ children }: { children: ReactN
 
 export function useCodingPlanUpgradeDialog() {
   const context = useContext(CodingPlanUpgradeDialogContext);
+  if (!forkFeatures.codingPlan) return disabledUpgrade;
   if (!context) {
     throw new Error(
       "useCodingPlanUpgradeDialog must be used within CodingPlanUpgradeDialogProvider",

@@ -51,6 +51,7 @@ export interface ProviderSettingsMutationTarget {
     readonly providerName?: string;
     readonly locale?: ProviderTemplateLocale;
     readonly initialConfig?: ProviderConfig;
+    readonly initialModelId?: ModelId;
   }): Promise<{ readonly providerId: ProviderId }>;
   savePersonalProviderOverlay(
     providerId: ProviderId,
@@ -306,12 +307,14 @@ export class ProviderSettingsFacade {
     readonly providerName?: string;
     readonly locale?: ProviderTemplateLocale;
     readonly initialConfig?: ProviderConfigObject;
+    readonly initialModelId?: ModelId;
   }): Promise<ProviderSettingsCreationResult> {
     return this.#mutateWithResult("create-provider", (target) =>
       target.createPersonalProvider({
         ...(input?.templateId ? { templateId: input.templateId } : {}),
         ...(input?.providerName ? { providerName: input.providerName } : {}),
         ...(input?.locale ? { locale: input.locale } : {}),
+        ...(input?.initialModelId !== undefined ? { initialModelId: input.initialModelId } : {}),
         ...(input?.initialConfig
           ? { initialConfig: parseProviderConfig(input.initialConfig) }
           : {}),

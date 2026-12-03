@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { useSetInterfaceModeWithTelemetry } from "@/lib/appTelemetry.js";
 import { DataSyncSection } from "@/data-sync/index.js";
 import { getWorkspaceSourceServerId } from "@/conversation-workspace-target/sourceIdentity.js";
@@ -505,6 +506,7 @@ export function SettingsPage({
   );
   const usageZaiEntitlement = useUsageEntitlement({
     enabled:
+      forkFeatures.codingPlan &&
       activeSection === "usage" &&
       !usageProviderSettingsLoading &&
       Boolean(usageZaiProviderFingerprint),
@@ -524,6 +526,7 @@ export function SettingsPage({
   });
   const usageBigmodelEntitlement = useUsageEntitlement({
     enabled:
+      forkFeatures.codingPlan &&
       activeSection === "usage" &&
       !usageProviderSettingsLoading &&
       Boolean(usageBigmodelProviderFingerprint),
@@ -653,7 +656,7 @@ export function SettingsPage({
       : resolveSettingsUsageCodingPlanSourceId(usageActiveTab);
   const selectedUsageCodingPlanSource =
     usageCodingPlanSources.find((source) => source.id === selectedUsageCodingPlanSourceId) ?? null;
-  const showUsageCodingPlanTab = usageCodingPlanSources.length > 0;
+  const showUsageCodingPlanTab = forkFeatures.codingPlan && usageCodingPlanSources.length > 0;
   const checkingUsageZaiCodingPlanTab = Boolean(
     usageZaiProviderFingerprint &&
     (usageZaiEntitlement.loading || (!usageZaiEntitlement.snapshot && !usageZaiEntitlement.error)),
@@ -1813,7 +1816,7 @@ export function SettingsPage({
                                     })}
                                   </span>
                                 ) : null}
-                                {activeSection === "usage" ? (
+                                {forkFeatures.codingPlan && activeSection === "usage" ? (
                                   <SettingsUsageProviderTabs
                                     activeTab={usageActiveTab}
                                     codingPlanSources={usageCodingPlanSources}
