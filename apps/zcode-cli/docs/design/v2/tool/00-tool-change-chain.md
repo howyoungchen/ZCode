@@ -2028,6 +2028,9 @@ history。重点检查：
   WebSearch 不采用这条路径。
 - 如果 provider-native tool 只服务 side request，外层 client-side tool 仍必须完整经过
   ToolExecutor、permission、hook、scheduler、事件和 resultBudget。
+- WebSearch handler 收集内部流的成功 `web_search` 结果，从 `provider_tool_result` 提取标题和 URL。
+  CLI 回归检查摘要不含链接时，外层 `WebSearch` 工具结果仍把来源写到主模型的下一次请求。
+  事件顺序见 [WebSearch](13-websearch.md#流式搜索结果回传)。
 - 恢复或新增直接暴露的 provider-native tool 时，必须确认它没有被 built-in registry
   注册成同名 client-side tool，否则 `ToolRegistry.toContracts()` 会优先生成普通
   function tool，adapter 不会进入 provider-native helper 分支。

@@ -79,6 +79,33 @@ domain 只接受 hostname，不接受 protocol、path 或 wildcard。
   `web_search` tool choice（1210）；当前依靠单工具请求和 prompt 触发 provider-native 搜索。
 - metadata.querySource: `web_search_tool`
 
+### 流式搜索结果回传
+
+内部请求使用 `streamText`，以兼容 BigModel 返回的服务端搜索结果。供应商可以把标题和 URL 放在
+结构化结果里，摘要只返回文字。流式收集器漏接 `provider_tool_result` 时，这种响应会被误报为
+`No links found.`。
+
+每次 `WebSearch` 调用的 handler 持有该内部请求的收集状态。Adapter 把服务端工具结果转换成
+`provider_tool_result`，收集器将成功的 `web_search` 结果连同调用 ID、名称和输入交给现有的
+`buildWebSearchOutput`。错误结果不参加来源提取，流错误仍沿工具执行链传播。`buildWebSearchOutput`
+从结构化结果和摘要提取来源，按 URL 去重。外层 `WebSearch` 通过既有结果预算和历史链路向主模型回传摘要和
+Markdown 链接。已持久化的历史结果按原记录回放。
+
+```mermaid
+sequenceDiagram
+    participant Runtime as 主会话运行时
+    participant Search as WebSearch handler
+    participant Adapter as 模型 adapter
+    Runtime->>Search: 执行 WebSearch
+    Search->>Adapter: streamText (web_search)
+    Adapter-->>Search: tool_call
+    Adapter-->>Search: provider_tool_result 和 text_delta
+    Adapter-->>Search: finish (usage)
+    Search->>Search: 提取来源并按 URL 去重
+    Search-->>Runtime: WebSearch 结果
+    Runtime->>Runtime: 写入 tool result 并发起下一轮模型请求
+```
+
 ## Provider 映射
 
 core 不 import `@ai-sdk/anthropic` 或 `@ai-sdk/openai`。adapter 是唯一把
@@ -176,6 +203,8 @@ Core：
 - handler 发起的内部 request 只包含 provider-native `web_search`，不设置
   `toolChoice`。
 - `WebSearch` 作为只读并发安全 tool 进入 permission、scheduler 和 lifecycle event。
+- 摘要不含链接时，`provider_tool_result` 中的标题和 URL 仍出现在下一轮主模型请求的
+  `WebSearch` 工具结果里。摘要中的 Markdown 链接也可作为来源。
 
 Adapters：
 
@@ -202,8 +231,5 @@ Trajectory：
 
 ## 剩余风险
 
-- 当前先不实现 streaming progress；内部 request 使用 `generateText`，只保证
-  request shape、tool lifecycle 和 tool result 符合本文契约。
-- 不同 provider 对 citations、sources、providerExecuted tool result 的暴露不完全一致；
-  handler 需要同时兼容 provider `sources`、typed tool result output 和 source-like
-  result payload。
+- 独立的 SDK `source` 事件记录于 Model I/O。内部流式 handler 的来源来自
+  `provider_tool_result` 中的结构化结果及摘要中的 Markdown 链接。

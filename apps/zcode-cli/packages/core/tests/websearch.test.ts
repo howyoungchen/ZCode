@@ -9,6 +9,7 @@ import {
   WebSearchInputSchema,
   WEB_SEARCH_BUDGET_EXHAUSTED_ERROR_CODE,
   createSessionId,
+  type ModelRequest,
   type ModelSelection,
   type WebSearchBudgetCharge,
 } from "@zcode/contracts";
@@ -230,11 +231,11 @@ describe("provider-visible WebSearch wrapper", () => {
     ).toBe(true);
   });
 
-  it("runs an internal streaming provider-native web_search request from the WebSearch handler", async () => {
+  it("forwards structured links from the internal streaming web_search to the main model", async () => {
     const sessionId = createSessionId("runtime-websearch-handler-side-request");
     const eventStore = createTestSessionEventStore();
-    const requests: any[] = [];
-    let mainRequestCount = 0;
+    const mainRequests: ModelRequest[] = [];
+    const searchRequests: ModelRequest[] = [];
     const runtime = createTestAgentRuntime(
       sessionId,
       { modelSelection: createTestModelSelection(modelSelection) },
@@ -242,13 +243,13 @@ describe("provider-visible WebSearch wrapper", () => {
         eventStore,
         modelFactory: createTestModelFactory({
           properties: { supportsNativeWebSearch: true },
-          async generateText(request: any, observation) {
+          async generateText(request, observation) {
             if (observation.invocationContext?.metadata?.querySource === "web_search_tool") {
               throw new Error("WebSearch side request must use streamText");
             }
 
-            mainRequestCount++;
-            if (mainRequestCount === 1) {
+            mainRequests.push(request);
+            if (mainRequests.length === 1) {
               return {
                 finishReason: "tool-calls",
                 providerMetadata: undefined,
@@ -274,17 +275,33 @@ describe("provider-visible WebSearch wrapper", () => {
               usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
             };
           },
-          async *streamText(request: any, observation) {
-            requests.push({ observation, request });
+          async *streamText(request, observation) {
             if (observation.invocationContext?.metadata?.querySource !== "web_search_tool") {
               throw new Error("Unexpected streaming request");
             }
 
+            searchRequests.push(request);
             yield { type: "start" };
+            yield {
+              type: "tool_call",
+              toolCall: {
+                id: "server_web_search",
+                name: "web_search",
+                input: { query: "latest zcode" },
+                providerExecuted: true,
+              },
+            };
+            yield {
+              type: "provider_tool_result",
+              toolCallId: "server_web_search",
+              toolName: "web_search",
+              output: [{ type: "web_search_result", title: "Example", url: "https://example.com" }],
+              isError: false,
+            };
             yield { id: "text_1", type: "text_start" };
             yield {
               id: "text_1",
-              text: "Search summary from [Example](https://example.com)",
+              text: "Search summary without inline links",
               type: "text_delta",
             };
             yield { id: "text_1", type: "text_end" };
@@ -300,16 +317,15 @@ describe("provider-visible WebSearch wrapper", () => {
               },
             };
           },
-        } as never),
+        }),
       },
     );
 
     await runtime.executeTurn("Search current ZCode info");
 
-    const innerRequest = requests.find(
-      ({ observation }) =>
-        observation.invocationContext?.metadata?.querySource === "web_search_tool",
-    )?.request;
+    expect(searchRequests).toHaveLength(1);
+    const [innerRequest] = searchRequests;
+    const [nativeTool] = innerRequest.tools ?? [];
     expect(innerRequest.messages).toEqual([
       {
         content: "You are an assistant for performing a web search tool use.",
@@ -317,8 +333,8 @@ describe("provider-visible WebSearch wrapper", () => {
       },
       { content: "Perform a web search for the query: latest zcode", role: "user" },
     ]);
-    expect(innerRequest.tools.map((tool: any) => tool.name)).toEqual(["web_search"]);
-    expect(innerRequest.tools[0]).toMatchObject({
+    expect(innerRequest.tools?.map((tool) => tool.name)).toEqual(["web_search"]);
+    expect(nativeTool).toMatchObject({
       executionMode: "providerNative",
       providerNative: expect.objectContaining({
         args: expect.objectContaining({
@@ -329,12 +345,19 @@ describe("provider-visible WebSearch wrapper", () => {
         providerToolName: "web_search",
       }),
     });
-    expect(innerRequest.tools[0].providerNative.args).not.toHaveProperty("searchContextSize");
+    expect(nativeTool.providerNative?.args).not.toHaveProperty("searchContextSize");
     expect(innerRequest.toolChoice).toBeUndefined();
     expect(innerRequest.options).toEqual({
       maxOutputTokens: 4_096,
       reasoningLevel: "low",
     });
+
+    const toolResult = mainRequests[1]?.messages.find(
+      (message) => message.role === "tool" && message.toolCallId === "call_websearch",
+    );
+    expect(toolResult?.content).toContain("Search summary without inline links");
+    expect(toolResult?.content).toContain("- [Example](https://example.com)");
+    expect(toolResult?.content).not.toContain("No links found.");
 
     const storedEvents = await eventStore.getEvents(sessionId);
     expect(

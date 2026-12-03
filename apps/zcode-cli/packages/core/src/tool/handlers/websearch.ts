@@ -17,6 +17,7 @@ import {
   type ModelStreamEvent,
   type ModelTextResult,
   type ModelToolCall,
+  type ModelToolResult,
   type ModelUsage,
   type ModelToolContract,
   type WebSearchInput,
@@ -208,6 +209,7 @@ async function collectWebSearchStreamResult(input: {
   let providerMetadata: Record<string, unknown> | undefined;
   let usage: ModelUsage = {};
   const toolCalls: ModelToolCall[] = [];
+  const toolResults: ModelToolResult[] = [];
 
   for await (const event of input.events) {
     switch (event.type) {
@@ -216,6 +218,17 @@ async function collectWebSearchStreamResult(input: {
         break;
       case "tool_call":
         toolCalls.push(event.toolCall);
+        break;
+      case "provider_tool_result":
+        if (event.isError || event.toolName !== PROVIDER_WEBSEARCH_TOOL_NAME) break;
+        // 供应商可能仅在结构化结果中返回标题和 URL。漏收该事件会让纯文本摘要丢失来源。
+        toolResults.push({
+          id: event.toolCallId,
+          name: event.toolName,
+          input: toolCalls.find((call) => call.id === event.toolCallId)?.input,
+          output: event.output,
+          providerExecuted: true,
+        });
         break;
       case "finish":
         finishReason = event.finishReason;
@@ -232,6 +245,7 @@ async function collectWebSearchStreamResult(input: {
     providerMetadata,
     text,
     toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+    toolResults,
     usage,
   };
 }
