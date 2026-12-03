@@ -30,7 +30,7 @@
         "kind": "main",
         "timingPolicy": "controlled-stream",
         "source": "synthetic",
-        "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+        "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
       },
       "maxMatches": 1,
       "match": {
@@ -56,7 +56,7 @@
         "kind": "main",
         "timingPolicy": "controlled-stream",
         "source": "synthetic",
-        "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+        "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
       },
       "maxMatches": 1,
       "match": {
@@ -82,7 +82,7 @@
         "kind": "main",
         "timingPolicy": "controlled-stream",
         "source": "synthetic",
-        "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+        "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
       },
       "maxMatches": 1,
       "match": {
@@ -108,7 +108,7 @@
         "kind": "main",
         "timingPolicy": "controlled-stream",
         "source": "synthetic",
-        "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+        "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
       },
       "maxMatches": 1,
       "match": {
@@ -131,7 +131,7 @@
         "kind": "main",
         "timingPolicy": "controlled-stream",
         "source": "synthetic",
-        "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+        "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
       },
       "maxMatches": 1,
       "match": {
@@ -156,7 +156,7 @@
         "kind": "main",
         "timingPolicy": "controlled-stream",
         "source": "synthetic",
-        "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+        "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
       },
       "maxMatches": 1,
       "match": {
@@ -179,7 +179,7 @@
         "kind": "main",
         "timingPolicy": "controlled-stream",
         "source": "synthetic",
-        "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+        "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
       },
       "maxMatches": 1,
       "match": {
@@ -206,7 +206,7 @@
         "kind": "main",
         "timingPolicy": "controlled-stream",
         "source": "synthetic",
-        "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+        "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
       },
       "maxMatches": 1,
       "match": {
@@ -231,7 +231,7 @@
         "kind": "main",
         "timingPolicy": "controlled-stream",
         "source": "synthetic",
-        "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+        "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
       },
       "maxMatches": 1,
       "match": {
@@ -259,7 +259,7 @@
         "kind": "main",
         "timingPolicy": "controlled-stream",
         "source": "synthetic",
-        "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+        "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
       },
       "maxMatches": 1,
       "match": {
@@ -285,7 +285,7 @@
         "kind": "main",
         "timingPolicy": "controlled-stream",
         "source": "synthetic",
-        "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+        "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
       },
       "maxMatches": 1,
       "match": {

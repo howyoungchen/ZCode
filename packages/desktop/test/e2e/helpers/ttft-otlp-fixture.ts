@@ -1,8 +1,7 @@
-import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { fileURLToPath } from "node:url";
+import { createServer } from "node:http";
 
-/** 真实 OTLP 出口的隔离接收器；不拦截应用埋点，也不与其他 worker 共用固定端口。 */
+/** 启动前注入旧 OTLP 配置，并在隔离端口计数真实请求。 */
 export async function prepareTtftOtlpFixture(
   specs: string[],
 ): Promise<(() => Promise<void>) | null> {
@@ -11,26 +10,23 @@ export async function prepareTtftOtlpFixture(
   ) {
     return null;
   }
-  const child = spawn(
-    process.execPath,
-    [fileURLToPath(new URL("../../../scripts/ttft-otlp-receiver.mjs", import.meta.url)), "0"],
-    { stdio: ["ignore", "pipe", "pipe"] },
-  );
-  let stderr = "";
-  child.stderr.on("data", (chunk) => {
-    stderr = (stderr + String(chunk)).slice(-4000);
+  let requestCount = 0;
+  const server = createServer((request, response) => {
+    if (request.method === "GET" && request.url === "/request-count") {
+      response.setHeader("Content-Type", "application/json");
+      response.end(JSON.stringify(requestCount));
+      return;
+    }
+    requestCount++;
+    request.resume();
+    response.writeHead(204).end();
   });
-  const endpoint = await new Promise<string>((resolve, reject) => {
-    let output = "";
-    child.once("error", reject);
-    child.once("exit", (code) => reject(new Error(`OTLP receiver exited (${code}): ${stderr}`)));
-    child.stdout.on("data", (chunk) => {
-      output += String(chunk);
-      const port = /OTLP receiver ready:(\d+)/.exec(output)?.[1];
-      if (port) resolve(`http://127.0.0.1:${port}`);
-    });
-  });
-  // signal 专属 endpoint/headers 优先于公共值，全部覆盖才能保证真实导出留在隔离接收器。
+  const listening = once(server, "listening");
+  server.listen(0, "127.0.0.1");
+  await listening;
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("隔离 OTLP 接收器未绑定端口");
+  const endpoint = `http://127.0.0.1:${address.port}`;
   const patch = {
     ZCODE_LOCAL_TTFT_ENABLED: "1",
     OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
@@ -47,15 +43,16 @@ export async function prepareTtftOtlpFixture(
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-    if (child.exitCode !== null || child.signalCode !== null) return;
-    const exited = once(child, "exit");
-    child.kill("SIGTERM");
-    await exited;
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
   };
 }
 
-export function ttftReceiverUrl(path: "/records" | "/reset"): string {
+export async function readTtftOtlpRequestCount(): Promise<number> {
   const endpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
   if (!endpoint) throw new Error("TTFT worker 未启动隔离 OTLP 接收器");
-  return `${endpoint}${path}`;
+  const response = await fetch(`${endpoint}/request-count`);
+  if (!response.ok) throw new Error(`OTLP receiver HTTP ${response.status}`);
+  return response.json() as Promise<number>;
 }

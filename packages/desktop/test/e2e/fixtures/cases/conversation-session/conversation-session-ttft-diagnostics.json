@@ -31,77 +31,77 @@
       "kind": "main",
       "timingPolicy": "controlled-stream",
       "source": "synthetic",
-      "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+      "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
     },
     {
       "id": "ttft-diag-queue",
       "kind": "main",
       "timingPolicy": "controlled-stream",
       "source": "synthetic",
-      "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+      "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
     },
     {
       "id": "ttft-diag-cancel",
       "kind": "main",
       "timingPolicy": "controlled-stream",
       "source": "synthetic",
-      "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+      "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
     },
     {
       "id": "ttft-diag-retry-failure",
       "kind": "main",
       "timingPolicy": "controlled-stream",
       "source": "synthetic",
-      "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+      "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
     },
     {
       "id": "ttft-diag-retry-success",
       "kind": "main",
       "timingPolicy": "controlled-stream",
       "source": "synthetic",
-      "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+      "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
     },
     {
       "id": "ttft-diag-fail",
       "kind": "main",
       "timingPolicy": "controlled-stream",
       "source": "synthetic",
-      "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+      "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
     },
     {
       "id": "ttft-diag-guide-read",
       "kind": "main",
       "timingPolicy": "controlled-stream",
       "source": "synthetic",
-      "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+      "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
     },
     {
       "id": "ttft-diag-guide-final",
       "kind": "main",
       "timingPolicy": "controlled-stream",
       "source": "synthetic",
-      "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+      "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
     },
     {
       "id": "ttft-diag-pause",
       "kind": "main",
       "timingPolicy": "controlled-stream",
       "source": "synthetic",
-      "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+      "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
     },
     {
       "id": "ttft-diag-held",
       "kind": "main",
       "timingPolicy": "controlled-stream",
       "source": "synthetic",
-      "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+      "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
     },
     {
       "id": "ttft-diag-confirm",
       "kind": "main",
       "timingPolicy": "controlled-stream",
       "source": "synthetic",
-      "syntheticReason": "固定首输出延迟，通过真实队列/取消/后台操作验证最终 OTLP。"
+      "syntheticReason": "固定模型回放，通过真实交互验证业务完成且旧端点收到零条 OTLP 请求。"
     }
   ]
 }

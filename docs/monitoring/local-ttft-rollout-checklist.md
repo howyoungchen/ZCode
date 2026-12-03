@@ -1,5 +1,7 @@
 # 本地 TTFT 上线与 ARMS 验收清单
 
+> 此文的外发遥测配置及验收属于上游历史记录。通用版当前行为见[外发遥测移除规格](../fork/06-remove-outbound-telemetry.md)。
+
 Status: in-progress
 
 [父合同](ttft-stage-telemetry.md) · [查询与诊断合同](local-ttft-queries.md) · [看板模板](dashboards/local-ttft.json) · [怎么读一条 Trace](local-ttft-trace-reading.md) · [平台验收证据](local-ttft-platform-evidence.json) · [Ticket 01](../issues/ttft-stage-telemetry/01-local-send-stage-observability.md) · [Ticket 02](../issues/ttft-stage-telemetry/02-queued-retry-and-failure-diagnostics.md)
@@ -71,7 +73,7 @@ Status: in-progress
 
 ## 本地复现入口
 
-不接真实 ARMS 时的本地出口验证走 [查询合同的本地复现](local-ttft-queries.md#本地复现)：先起 `packages/desktop/scripts/ttft-otlp-receiver.mjs`（仅监听 localhost:14318），再跑 `conversation-session-ttft-stages` / `conversation-session-ttft-diagnostics` 两个候选用例。这条路径只证明最终 OTLP 出口合同，不构成平台验收。
+当前通用版的日志和零外发验收见 [本地复现](local-ttft-queries.md#本地复现)。
 
 ## 未纳入本清单
 

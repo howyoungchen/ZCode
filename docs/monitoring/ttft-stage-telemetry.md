@@ -1,5 +1,7 @@
 # 桌面本地消息 TTFT 分阶段遥测
 
+> 通用版首字耗时写入本地日志。旧的 OTLP/ARMS 出口及灰度配置属于历史记录。现行范围见[外发遥测移除规格](../fork/06-remove-outbound-telemetry.md)。
+
 Status: ready-for-agent
 
 Issue-Tracker: local-markdown

@@ -2596,6 +2596,12 @@ exceptions:
     paths:
       - packages/ui/src/root/GlobalDatabaseStartupLoading.tsx
     reason: 启动失败页在现有复制诊断/重试/退出旁增加导出日志按钮（docs/desktop/database-migration-startup-gate-plan.md）。只扩展既有失败页交互，不新增文件、不改变启动状态 owner 或模块边界；接管 packages/ui/src/root 不在本次范围内。
+  - id: fork-local-diagnostics-existing-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/desktop/src/main/databaseStartupTelemetry.ts
+      - packages/desktop/src/main/desktopZCodeDataSizeTelemetry.ts
+    reason: 两个 Main 诊断文件已存在于分支基线。相对 origin/main 检查时仍被判为新增。遥测移除仅调整现有本地诊断出口，归属继续由 Desktop Main 管理（docs/fork/06-remove-outbound-telemetry.md）。
   - id: message-markdown-cjk-bare-url-unmanaged-new-file
     rule: unmanaged-new-file
     paths:

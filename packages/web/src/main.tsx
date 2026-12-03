@@ -8,9 +8,7 @@ import "core-js/stable/array/to-sorted";
 import "core-js/stable/array/to-reversed";
 import "core-js/stable/object/group-by";
 import { createWebPlatform } from "#src/platform/index.js";
-import { mobilePluginDiscoveryTelemetrySchema } from "@zcode/shared";
 import {
-  sessionCreateTelemetrySchema,
   WEB_REMOTE_CONTROL_WORKSPACE_RECONNECT_TIMEOUT_MS,
   createWebRemoteControlConnectionRecoveryTimeoutFailure,
   resolveWebRemoteControlRelayWsUrl,
@@ -1558,16 +1556,7 @@ async function bootstrapExternalRelayWebRemoteControl(
           <Root
             services={services}
             platform={createWebPlatform({
-              externalWebRemoteControlProxy: {
-                requestPlatformMethod,
-                reportTelemetryEvent: (event) => {
-                  const parsed = sessionCreateTelemetrySchema
-                    .or(mobilePluginDiscoveryTelemetrySchema)
-                    .safeParse(event);
-                  if (parsed.success)
-                    transport.sendPayload({ zcode_type: "telemetry-report", event: parsed.data });
-                },
-              },
+              externalWebRemoteControlProxy: { requestPlatformMethod },
             })}
             // Bug 原因：手机复用 Desktop Host 中已持久化的 Assistant row，但 Root 默认关闭
             // code-comment 投影，导致 replay hydration 暴露原始 directive。该开关只修正展示能力，
@@ -1691,16 +1680,7 @@ async function bootstrapExternalRelayWebRemoteControl(
             composerClientNamespace={`mobile:${relayParams.deviceMid ?? relayParams.deviceSid}`}
             services={createHomeOnlyWebRemoteControlServices()}
             platform={createWebPlatform({
-              externalWebRemoteControlProxy: {
-                requestPlatformMethod,
-                reportTelemetryEvent: (event) => {
-                  const parsed = sessionCreateTelemetrySchema
-                    .or(mobilePluginDiscoveryTelemetrySchema)
-                    .safeParse(event);
-                  if (parsed.success)
-                    transport.sendPayload({ zcode_type: "telemetry-report", event: parsed.data });
-                },
-              },
+              externalWebRemoteControlProxy: { requestPlatformMethod },
             })}
             initialWorkspaceAbsPath={workspaceKey}
             initialTaskId={taskId}

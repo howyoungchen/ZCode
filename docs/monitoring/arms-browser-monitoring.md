@@ -1,5 +1,7 @@
 # ARMS Electron 监控
 
+> 此文的外发遥测配置及验收属于上游历史记录。通用版当前行为见[外发遥测移除规格](../fork/06-remove-outbound-telemetry.md)。
+
 当前只在 Electron 桌面端接入 `@arms/rum-electron`。Web/手机远控端暂不接入 ARMS Browser SDK。ARMS SDK 只接在 main 进程入口，不进入 `packages/ui`。
 
 参考：[阿里云 ARMS Electron 接入文档](https://www.alibabacloud.com/help/zh/arms/user-experience-monitoring/integrating-with-an-electron-application)

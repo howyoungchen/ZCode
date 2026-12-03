@@ -1,10 +1,8 @@
 import { normalizeRemoteConnectionError } from "@zcode/shared";
 /* eslint-disable max-lines -- 远程连接、OAuth 回调、遥测和通知 IPC 共用窗口级上下文，集中注册避免跨文件状态漂移。 */
 import { app, BrowserWindow, ipcMain, shell, type WebContents } from "electron";
-import armsRum from "@arms/rum-electron";
 import {
   armsCustomEventPayloadSchema,
-  buildRemoteWorkspaceConnectResultTelemetry,
   classifyRemoteUsageError,
   formatZodError,
   hostRemoteWorkspaceConnectFailedResponseSchema,
@@ -14,14 +12,11 @@ import {
   isTrustedCodingPlanWebviewOrigin,
   PlatformChannels,
   remoteTargetSchema,
-  rendererTelemetryEventPayloadSchema,
-  telemetryRendererContextSchema,
   type ArmsRumEnv,
   type BindRemoteWorkspaceSessionContextIpcResult,
   type RemoteTarget,
   type WindowHostRemoteWorkspaceDescriptor,
   type BindRemoteWorkspaceSessionContextResult,
-  type TelemetryEventPayload,
 } from "@zcode/shared";
 import { dispatchExtensionNotification, dispatchTaskNotification } from "./desktopNotifications.js";
 import {
@@ -202,17 +197,6 @@ export function registerRemoteIpcHandlers(options: {
   };
   /** 系统默认打开可执行类文件前的用户确认（见 file-open-apps/executableOpenGuard）。 */
   confirmExecutableFileOpen: ConfirmExecutableFileOpen;
-  appTelemetryRuntime: {
-    onRendererReady(payload: { hasPendingOAuthCallback: boolean; rendererId: number }): void;
-    syncRendererContext(payload: { rendererId: number; context: unknown }): void;
-    onOAuthCallbackHandled(payload: { rendererId: number }): void;
-  };
-  /** OAuth 回调处理完成后的额外副作用（如刷新 ARMS user.id）；不影响既有 runtime 流程 */
-  onOAuthCallbackHandledSideEffect?: () => void;
-  appTelemetryCore: {
-    reportEvent(payload: unknown): Promise<void>;
-  };
-  reportRemoteUsageEvent: (rendererId: number, event: TelemetryEventPayload) => void;
   armsCustomContext: {
     deviceMid: string;
     platform: NodeJS.Platform;
@@ -266,18 +250,6 @@ export function registerRemoteIpcHandlers(options: {
   listAvailableDockerContainers: () => Promise<unknown[]>;
   listSSHConfigAliases: () => Promise<unknown[]>;
 }) {
-  function reportRemoteUsageEvent(rendererId: number, event: TelemetryEventPayload): void {
-    try {
-      options.reportRemoteUsageEvent(rendererId, event);
-    } catch (error) {
-      // 埋点是旁路能力，不能把已成功的远程连接改写成业务失败。
-      options.logger.warn("[remote-usage-telemetry] dispatch failed", {
-        elementName: event.elementName,
-        error,
-      });
-    }
-  }
-
   const finalArmsCustomEventE2E = options.finalArmsCustomEventE2EEnabled
     ? enableSharedFinalArmsCustomEventE2EController()
     : null;
@@ -285,8 +257,7 @@ export function registerRemoteIpcHandlers(options: {
   configureRemoteUsageArmsTelemetry({
     armsCustomContext: options.armsCustomContext,
     getRemoteConnectionStats: options.getRemoteConnectionStats,
-    sendCustom: (payload) =>
-      armsRum.sendCustom(payload as Parameters<typeof armsRum.sendCustom>[0]),
+    sendCustom: () => {},
     e2eController: finalArmsCustomEventE2E,
     logger: options.logger,
   });
@@ -334,7 +305,7 @@ export function registerRemoteIpcHandlers(options: {
   }
 
   registerWebRemoteControlIpcHandlers({
-    reportRemoteUsageEvent,
+    reportRemoteUsageEvent: () => {},
     webRemoteControlManager: options.webRemoteControlManager,
   });
 
@@ -395,36 +366,13 @@ export function registerRemoteIpcHandlers(options: {
   );
 
   ipcMain.on(PlatformChannels.RendererReady, (event) => {
-    const hasPendingOAuthCallback = deliverPendingDeepLink(event.sender);
-    options.appTelemetryRuntime.onRendererReady({
-      hasPendingOAuthCallback,
-      rendererId: event.sender.id,
-    });
+    deliverPendingDeepLink(event.sender);
   });
 
-  ipcMain.on(PlatformChannels.SyncTelemetryContext, (event, context: unknown) => {
-    const result = telemetryRendererContextSchema.safeParse(context);
-    if (!result.success) return;
-    options.appTelemetryRuntime.syncRendererContext({
-      rendererId: event.sender.id,
-      context: result.data,
-    });
-  });
-
-  ipcMain.handle(PlatformChannels.ReportTelemetryEvent, async (_event, payload: unknown) => {
-    const result = rendererTelemetryEventPayloadSchema.safeParse(payload);
-    if (!result.success) {
-      options.logger.warn(
-        "[report-telemetry-event] invalid payload:",
-        formatZodError(result.error),
-      );
-      return;
-    }
-
-    await options.appTelemetryCore.reportEvent(result.data);
-  });
+  ipcMain.handle(PlatformChannels.ReportTelemetryEvent, () => {});
 
   ipcMain.handle(PlatformChannels.ReportArmsCustomEvent, async (event, payload: unknown) => {
+    if (!finalArmsCustomEventE2E) return;
     const result = armsCustomEventPayloadSchema.safeParse(payload);
     if (!result.success) {
       options.logger.warn(
@@ -454,10 +402,7 @@ export function registerRemoteIpcHandlers(options: {
           rendererId: event.sender.id,
         },
         e2eController: finalArmsCustomEventE2E,
-        // FinalArmsCustomEventPayload 是 SDK RumCustomEvent 的收窄子集；SDK 额外要求
-        // BaseObject 索引签名，但这里不会动态追加未声明字段。
-        sendCustom: (payload) =>
-          armsRum.sendCustom(payload as Parameters<typeof armsRum.sendCustom>[0]),
+        sendCustom: () => {},
       });
     } catch (error) {
       options.logger.warn(
@@ -465,13 +410,6 @@ export function registerRemoteIpcHandlers(options: {
         normalizeUnknownError(error).message,
       );
     }
-  });
-
-  ipcMain.on(PlatformChannels.OAuthCallbackHandled, (event) => {
-    options.appTelemetryRuntime.onOAuthCallbackHandled({
-      rendererId: event.sender.id,
-    });
-    options.onOAuthCallbackHandledSideEffect?.();
   });
 
   ipcMain.on(PlatformChannels.ShowTaskNotification, (event, payload: unknown) => {
@@ -565,14 +503,6 @@ export function registerRemoteIpcHandlers(options: {
           },
         },
       );
-      reportRemoteUsageEvent(
-        event.sender.id,
-        buildRemoteWorkspaceConnectResultTelemetry({
-          result: "success",
-          remoteKind: result.data.kind,
-          connectTrigger,
-        }),
-      );
       reportRemoteConnectResultToArmsSafely({
         rendererId: event.sender.id,
         result: "success",
@@ -596,15 +526,6 @@ export function registerRemoteIpcHandlers(options: {
         code: normalizedError.code,
         stack: error instanceof Error ? error.stack : undefined,
       });
-      reportRemoteUsageEvent(
-        event.sender.id,
-        buildRemoteWorkspaceConnectResultTelemetry({
-          result: "failure",
-          remoteKind: result.data.kind,
-          connectTrigger,
-          errorCategory,
-        }),
-      );
       reportRemoteConnectResultToArmsSafely({
         rendererId: event.sender.id,
         result: "failure",

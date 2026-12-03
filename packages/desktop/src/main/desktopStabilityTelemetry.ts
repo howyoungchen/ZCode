@@ -1,9 +1,7 @@
 /* eslint-disable max-lines -- 稳定性上报集中单模块，拆分反而增加跨文件状态同步 */
 import { randomUUID } from "node:crypto";
-import armsRum from "@arms/rum-electron";
 import { BrowserWindow, type WebContents } from "electron";
 import {
-  mapZCodeEnvToArmsRumEnv,
   type HostAgentProcessErrorResponse,
   type HostAgentProcessExceptionResponse,
   type HostAgentProcessExitedResponse,
@@ -24,7 +22,6 @@ import { getResourceManagerWindowId } from "./resourceManagerWindow.js";
 export const STABILITY_ANR_THRESHOLD_MS = 5_000;
 /** 挂死：未恢复且未 crash 的更长无响应阈值 */
 export const STABILITY_FREEZE_THRESHOLD_MS = 30_000;
-export const STABILITY_TELEMETRY_SCHEMA_VERSION = 2;
 const WINDOWS_CONTROLLED_TERMINATION_EXIT_CODE = 0x40010004;
 const AGENT_EXCEPTION_DEDUP_CAPACITY = 1024;
 const reportedAgentExceptions = new Set<string>();
@@ -78,13 +75,6 @@ interface StabilityLogger {
   debug?: (...args: unknown[]) => void;
 }
 
-interface StabilityGlobalContext {
-  deviceMid: string;
-  platform: NodeJS.Platform;
-  appVersion: string;
-  armsEnv: ReturnType<typeof mapZCodeEnvToArmsRumEnv>;
-}
-
 interface UnresponsiveWatchState {
   windowId: number;
   webContentsId: number;
@@ -111,60 +101,12 @@ export interface ChildProcessGoneInput {
   name: string;
 }
 
-let globalContext: StabilityGlobalContext | null = null;
 let lifecycleScene: StabilityLifecycleScene = "runtime";
 // 修复原因：WebContents.getType() 对所有 BrowserWindow 都返回 window，无法区分主业务窗和
 // Resource Manager / 更新 / About。只登记 createWindowInstance 创建的业务窗口，避免辅助窗污染 Crash 率。
 const mainWindowIds = new Set<number>();
 let perfAppStartReported = false;
 const unresponsiveByWebContentsId = new Map<number, UnresponsiveWatchState>();
-
-function normalizeOsCategory(platform: NodeJS.Platform): string {
-  switch (platform) {
-    case "darwin":
-      return "macos";
-    case "win32":
-      return "windows";
-    default:
-      return "linux";
-  }
-}
-
-function stringifyProperties(
-  properties: Record<string, string | number | boolean | undefined>,
-): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const [key, value] of Object.entries(properties)) {
-    if (value === undefined) {
-      continue;
-    }
-    result[key] = String(value);
-  }
-  return result;
-}
-
-function resolveStabilityMetricValue(
-  name: string,
-  properties: Record<string, string | number | boolean | undefined>,
-): number {
-  switch (name) {
-    case "perf_anr":
-    case "perf_freeze": {
-      const duration = Number(properties.duration_ms);
-      return Number.isFinite(duration) ? duration : 0;
-    }
-    case "perf_app_exit":
-    case "perf_process_exit": {
-      const exitCode = Number(properties.exit_code);
-      return Number.isFinite(exitCode) ? exitCode : 0;
-    }
-    case "perf_crash":
-      return 1;
-    case "perf_app_start":
-    default:
-      return 1;
-  }
-}
 
 function classifyAgentCrashPhase(runtimeReady: boolean | undefined): AgentCrashPhase {
   if (runtimeReady === true) {
@@ -189,52 +131,10 @@ function classifyAgentTermination(event: HostAgentProcessExitedResponse): AgentT
   return "unknown";
 }
 
-function reportStabilityCustom(
-  name: string,
-  properties: Record<string, string | number | boolean | undefined>,
-  windowScene?: StabilityWindowScene,
-  lifecycleSceneOverride?: StabilityLifecycleScene,
-): void {
-  if (!globalContext) {
-    return;
-  }
-
-  const metricValue = resolveStabilityMetricValue(name, properties);
-
-  const payload = stringifyProperties({
-    event_name: name,
-    platform: normalizeOsCategory(globalContext.platform),
-    app_version: globalContext.appVersion,
-    arms_env: globalContext.armsEnv,
-    device_mid: globalContext.deviceMid,
-    telemetry_schema_version: STABILITY_TELEMETRY_SCHEMA_VERSION,
-    scene_lifecycle: lifecycleSceneOverride ?? lifecycleScene,
-    scene_window: windowScene ?? "main",
-    metric_value: metricValue,
-    ...properties,
-  });
-
-  try {
-    // ARMS 原始日志/控制台按 custom 类型展示；业务分组用 group
-    // value 填具体数值：ANR/挂死为 duration_ms，退出为 exit_code，计数类统一为 1
-    armsRum.sendCustom({
-      name,
-      type: "custom",
-      group: "stability",
-      value: metricValue,
-      properties: payload,
-    });
-  } catch (error) {
-    // 稳定性上报失败不应影响主流程
-    console.warn("[stability] sendCustom failed:", name, error);
-  }
-}
-
-export function reportAgentProcessExceptionToArms(
+export function logAgentProcessException(
   event: HostAgentProcessExceptionResponse,
   logger: StabilityLogger,
 ): void {
-  if (!globalContext) return;
   const key = `${event.runtimeInstanceId}:${event.diagnostic.errorId}`;
   if (reportedAgentExceptions.has(key)) return;
   const diagnostic = event.diagnostic;
@@ -244,80 +144,42 @@ export function reportAgentProcessExceptionToArms(
     diagnostic.stack === undefined
       ? undefined
       : sanitizeAgentCrashDetail(diagnostic.stack, event.workspacePath);
-  try {
-    // 根因：Electron collector 只监听自身进程，CLI 异常必须携带原始栈显式发送，
-    // 不能先转成 console.error 包装字符串，也不能等待进程退出后再上报。
-    armsRum.sendEvent({
-      event_type: "exception",
-      type: "error",
-      source: diagnostic.kind,
+  logger.error("[stability] Agent process exception", {
+    name,
+    kind: diagnostic.kind,
+    origin: diagnostic.origin,
+    errorId: diagnostic.errorId,
+    runtimeInstanceId: event.runtimeInstanceId,
+    runtimeGeneration: event.runtimeGeneration,
+    lane: event.lane,
+    errorFingerprint: createAgentCrashFingerprint([
       name,
       message,
-      ...(stack === undefined ? {} : { stack }),
-      timestamp: diagnostic.occurredAt,
-      properties: stringifyProperties({
-        process_role: "agent",
-        process_error_kind: diagnostic.kind,
-        process_error_origin: diagnostic.origin,
-        error_id: diagnostic.errorId,
-        runtime_instance_id: event.runtimeInstanceId,
-        runtime_generation: event.runtimeGeneration,
-        provider: event.provider,
-        lane: event.lane,
-        error_fingerprint: createAgentCrashFingerprint([
-          name,
-          message,
-          stack?.split(/\r?\n/).find((line) => line.trim().startsWith("at ")) ?? "",
-        ]),
-        app_version: globalContext.appVersion,
-        arms_env: globalContext.armsEnv,
-        device_mid: globalContext.deviceMid,
-        platform: normalizeOsCategory(globalContext.platform),
-      }),
-    });
-    reportedAgentExceptions.add(key);
-    if (reportedAgentExceptions.size > AGENT_EXCEPTION_DEDUP_CAPACITY) {
-      reportedAgentExceptions.delete(reportedAgentExceptions.values().next().value!);
-    }
-  } catch (error) {
-    // SDK 失败不能影响 Host 消息处理；未成功提交的事件不进入去重集合。
-    logger.warn("[stability] Agent exception report failed", error);
+      stack?.split(/\r?\n/).find((line) => line.trim().startsWith("at ")) ?? "",
+    ]),
+  });
+  reportedAgentExceptions.add(key);
+  if (reportedAgentExceptions.size > AGENT_EXCEPTION_DEDUP_CAPACITY) {
+    reportedAgentExceptions.delete(reportedAgentExceptions.values().next().value!);
   }
 }
 
-export function reportAgentProcessStartToArms(
+export function logAgentProcessStart(
   event: HostAgentProcessSpawnedResponse,
   logger: StabilityLogger,
 ): void {
-  reportStabilityCustom("perf_agent_start", {
-    process_role: "agent",
-    // mcp-status 与 plugin lane 进程共用 cwd/command，只有 lane 能区分事件来源。
-    ...(event.lane ? { lane: event.lane } : {}),
-    provider: event.provider,
-    runtime_generation: event.runtimeGeneration,
-    runtime_instance_id: event.runtimeInstanceId,
-  });
-  logger.info("[stability] perf_agent_start reported", {
+  logger.info("[stability] perf_agent_start", {
     pid: event.pid,
     runtimeGeneration: event.runtimeGeneration,
     runtimeInstanceId: event.runtimeInstanceId,
   });
 }
 
-export function reportAgentProcessReadyToArms(
+export function logAgentProcessReady(
   event: HostAgentProcessReadyResponse,
   logger: StabilityLogger,
 ): void {
-  reportStabilityCustom("perf_agent_ready", {
-    process_role: "agent",
-    // mcp-status 与 plugin lane 进程共用 cwd/command，只有 lane 能区分事件来源。
-    ...(event.lane ? { lane: event.lane } : {}),
-    provider: event.provider,
-    runtime_generation: event.runtimeGeneration,
-    runtime_instance_id: event.runtimeInstanceId,
-    startup_duration_ms: event.startupDurationMs,
-  });
-  logger.info("[stability] perf_agent_ready reported", {
+  logger.info("[stability] perf_agent_ready", {
     pid: event.pid,
     runtimeGeneration: event.runtimeGeneration,
     runtimeInstanceId: event.runtimeInstanceId,
@@ -325,7 +187,7 @@ export function reportAgentProcessReadyToArms(
   });
 }
 
-export function reportAgentProcessExitToArms(
+export function logAgentProcessExit(
   event: HostAgentProcessExitedResponse,
   logger: StabilityLogger,
 ): void {
@@ -359,33 +221,13 @@ export function reportAgentProcessExitToArms(
     return;
   }
   const diagnostic = parseAgentProcessExitDiagnostic(event);
-  reportStabilityCustom("perf_agent_crash", {
-    process_role: "agent",
-    // mcp-status 与 plugin lane 进程共用 cwd/command，只有 lane 能区分事件来源。
-    ...(event.lane ? { lane: event.lane } : {}),
-    incident_kind: "unexpected_exit",
-    provider: event.provider,
-    exit_code: event.exitCode ?? "",
-    signal: event.signal ?? "",
-    runtime_generation: event.runtimeGeneration,
-    runtime_instance_id: event.runtimeInstanceId,
-    uptime_ms: event.uptimeMs,
-    stderr_line_count: event.stderrLineCount,
-    crash_phase: classifyAgentCrashPhase(event.runtimeReady),
-    termination_class: classifyAgentTermination(event),
-    termination_reason: event.terminationReason,
-    diagnostic_class: diagnostic.diagnosticClass,
-    error_name: diagnostic.errorName,
-    error_code: diagnostic.errorCode,
-    error_message: diagnostic.errorMessage,
-    error_stack: diagnostic.errorStack,
-    error_fingerprint: diagnostic.errorFingerprint,
-  });
-  // 上报成功属于观测日志，error 会被 console collector 再生成一条伪 JS 异常。
-  logger.info("[stability] perf_agent_crash reported", {
+  logger.info("[stability] perf_agent_crash", {
     pid: event.pid,
     exitCode: event.exitCode,
     signal: event.signal,
+    crashPhase: classifyAgentCrashPhase(event.runtimeReady),
+    terminationClass: classifyAgentTermination(event),
+    terminationReason: event.terminationReason,
     runtimeGeneration: event.runtimeGeneration,
     errorName: diagnostic.errorName,
     errorCode: diagnostic.errorCode,
@@ -393,27 +235,12 @@ export function reportAgentProcessExitToArms(
   });
 }
 
-export function reportAgentProcessSpawnErrorToArms(
+export function logAgentProcessSpawnError(
   event: HostAgentProcessErrorResponse,
   logger: StabilityLogger,
 ): void {
   const diagnostic = parseAgentProcessSpawnDiagnostic(event);
-  reportStabilityCustom("perf_agent_spawn_error", {
-    process_role: "agent",
-    // mcp-status 与 plugin lane 进程共用 cwd/command，只有 lane 能区分事件来源。
-    ...(event.lane ? { lane: event.lane } : {}),
-    incident_kind: "spawn_error",
-    provider: event.provider,
-    runtime_generation: event.runtimeGeneration,
-    runtime_instance_id: event.runtimeInstanceId,
-    diagnostic_class: diagnostic.diagnosticClass,
-    error_name: diagnostic.errorName,
-    error_code: diagnostic.errorCode,
-    error_message: diagnostic.errorMessage,
-    error_stack: diagnostic.errorStack,
-    error_fingerprint: diagnostic.errorFingerprint,
-  });
-  logger.info("[stability] perf_agent_spawn_error reported", {
+  logger.info("[stability] perf_agent_spawn_error", {
     pid: event.pid,
     runtimeGeneration: event.runtimeGeneration,
     errorName: diagnostic.errorName,
@@ -583,37 +410,21 @@ function pollUnresponsiveState(state: UnresponsiveWatchState, logger: StabilityL
 
   if (shouldReportAnr(elapsedMs, state.anrReported)) {
     state.anrReported = true;
-    reportStabilityCustom(
-      "perf_anr",
-      {
-        duration_ms: elapsedMs,
-        window_id: state.windowId,
-        web_contents_id: state.webContentsId,
-      },
-      windowScene,
-    );
-    logger.warn("[stability] perf_anr reported", {
+    logger.warn("[stability] perf_anr", {
       windowId: state.windowId,
       webContentsId: state.webContentsId,
       durationMs: elapsedMs,
+      windowScene,
     });
   }
 
   if (shouldReportFreeze(elapsedMs, state.freezeReported, state.crashReported)) {
     state.freezeReported = true;
-    reportStabilityCustom(
-      "perf_freeze",
-      {
-        duration_ms: elapsedMs,
-        window_id: state.windowId,
-        web_contents_id: state.webContentsId,
-      },
-      windowScene,
-    );
-    logger.warn("[stability] perf_freeze reported", {
+    logger.warn("[stability] perf_freeze", {
       windowId: state.windowId,
       webContentsId: state.webContentsId,
       durationMs: elapsedMs,
+      windowScene,
     });
   }
 
@@ -664,34 +475,14 @@ function attachWebContentsStabilityWatch(
   });
 }
 
-export function configureDesktopStabilityTelemetry(context: StabilityGlobalContext): void {
-  globalContext = context;
-  armsRum.setConfig("properties", {
-    device_mid: context.deviceMid,
-    platform: normalizeOsCategory(context.platform),
-    app_version: context.appVersion,
-    arms_env: context.armsEnv,
-  });
-}
-
-/** 与 @arms/rum-electron pv-collector 的 initial_load 窗口对齐，避免早于首屏 PV 单独 flush */
-const PERF_APP_START_AFTER_VIEW_MS = 3_200;
-
 export function reportPerfAppStart(logger: StabilityLogger): void {
   if (perfAppStartReported) {
     return;
   }
   perfAppStartReported = true;
-  // 延迟启动埋点可能晚于退出准备；只覆盖事件字段，不能把已确认的退出状态改回 runtime。
-  reportStabilityCustom("perf_app_start", {}, "main", "cold_start");
-  logger.info("[stability] perf_app_start reported");
+  logger.info("[stability] perf_app_start");
 }
 
-/**
- * 在主窗口首屏加载完成后再上报 perf_app_start。
- * 原因：过早 sendCustom 时 view 仍为 __default__，且可能与 renderer PV 分属不同上报批次；
- * ARMS 原始日志里常见只有 PV、看不到同 session 的 custom。
- */
 export function scheduleReportPerfAppStartAfterMainViewReady(
   webContents: WebContents,
   logger: StabilityLogger,
@@ -704,11 +495,7 @@ export function scheduleReportPerfAppStartAfterMainViewReady(
     if (perfAppStartReported || webContents.isDestroyed()) {
       return;
     }
-    setTimeout(() => {
-      if (!webContents.isDestroyed()) {
-        reportPerfAppStart(logger);
-      }
-    }, PERF_APP_START_AFTER_VIEW_MS);
+    reportPerfAppStart(logger);
   };
 
   if (webContents.isLoading()) {
@@ -746,11 +533,11 @@ export function notifyStabilityAppExit(
   // 因而丢失 app_quit/update_install 边界并被误计为 crash。退出流程一旦开始就不可逆，
   // lifecycle 必须保持到主进程终止。
   lifecycleScene = scene;
-  reportStabilityCustom("perf_app_exit", {
-    exit_code: options?.exitCode ?? 0,
-    exit_kind: options?.exitKind ?? "normal",
+  logger.info("[stability] perf_app_exit", {
+    scene,
+    exitCode: options?.exitCode ?? 0,
+    exitKind: options?.exitKind ?? "normal",
   });
-  logger.info("[stability] perf_app_exit reported", { scene, exitCode: options?.exitCode ?? 0 });
 }
 
 function reportPerfCrash(
@@ -769,8 +556,10 @@ function reportPerfCrash(
   };
   // Bugfix: 旧实现按 crash_kind 做五分钟去重，会吞掉同类但不同进程的真实事故。
   // Electron 的 gone 回调本身就是单次事故边界，这里每个回调只上报一次。
-  reportStabilityCustom("perf_crash", crashProperties, resolveWindowScene(win));
-  logger.error("[stability] perf_crash reported", crashProperties);
+  logger.error("[stability] perf_crash", {
+    ...crashProperties,
+    windowScene: resolveWindowScene(win),
+  });
 }
 
 function reportPerfProcessExit(
@@ -778,11 +567,12 @@ function reportPerfProcessExit(
   properties: Record<string, string | number | boolean | undefined>,
   win?: BrowserWindow | null,
 ): void {
-  reportStabilityCustom("perf_process_exit", properties, resolveWindowScene(win));
-  // Bug 原因：perf_process_exit 同时承载受控退出和可恢复的 helper 异常退出。
-  // 旧实现统一使用 error，导致正常生命周期被 ARMS console collector 误计为异常。
+  // 正常退出与可恢复的 helper 异常使用不同日志级别。
   const logLevel = properties.exit_kind === "normal" ? "info" : "warn";
-  logger[logLevel]("[stability] perf_process_exit reported", properties);
+  logger[logLevel]("[stability] perf_process_exit", {
+    ...properties,
+    windowScene: resolveWindowScene(win),
+  });
 }
 
 export function registerDesktopStabilityMonitors(

@@ -1,4 +1,3 @@
-import type { RendererTelemetryEventPayload } from "@zcode/shared";
 /* eslint-disable max-lines -- Web 远程控制 manager 承担外部 relay app payload 路由与 workspace bridge 编排。 */
 import type { MessagePortMain, UtilityProcess as ElectronUtilityProcess } from "electron";
 import { randomUUID } from "node:crypto";
@@ -211,7 +210,6 @@ interface WebRemoteControlManagerDependencies {
   ) => Promise<HostPreparedProjectWorkspace>;
   cancelProjectPreparation?: (windowId: number, requestId: string) => void;
   reportRemoteUsageEvent?: (windowId: number, event: TelemetryEventPayload) => void;
-  reportRendererTelemetryEvent?: (event: RendererTelemetryEventPayload) => void;
   onStatusChanged?: (windowId: number, status: WebRemoteControlStatus) => void;
   attachWorkspaceHost: (
     windowId: number,
@@ -1614,8 +1612,7 @@ export function createWebRemoteControlManager(dependencies: WebRemoteControlMana
         routeRpcTransportPayload(runtime, payload);
         break;
       case "telemetry-report":
-        // 手机已在创建边界构造事件；Main 只转发，不维护会话事实或干预 replayable 链路。
-        dependencies.reportRendererTelemetryEvent?.(payload.event);
+        // 兼容仍发送遥测帧的旧手机客户端。
         break;
       case "mobile-diagnostic":
         logMobileDiagnostic(runtime, payload);

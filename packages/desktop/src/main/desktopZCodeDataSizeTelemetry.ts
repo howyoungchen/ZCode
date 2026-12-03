@@ -1,4 +1,3 @@
-import armsRum from "@arms/rum-electron";
 import type { ArmsRumEnv, FinalArmsCustomEventPayload } from "@zcode/shared";
 
 import type { ZCodeDataSizeScanResult } from "./zcodeDataSizeScanner.js";
@@ -287,7 +286,7 @@ export function createZCodeDataSizeTelemetryScheduler(
       await persistSuccess(reportedAt);
       idleWaitingSince = null;
       dependencies.logger.info(
-        `[zcode-data-size] reported status=${result.status} bytes=${result.bytes}`,
+        `[zcode-data-size] sampled status=${result.status} bytes=${result.bytes}`,
       );
       schedule(
         timing.dailyIntervalMs +
@@ -409,16 +408,7 @@ export function registerDesktopZCodeDataSizeTelemetry(options: {
     isZCodeBusy: options.isZCodeBusy,
     logger: options.logger,
     readState: () => readZCodeDataSizeTelemetryState(options.stateFile),
-    report: (result) => {
-      const payload = buildZCodeDataSizeArmsPayload({ context: options.context, result });
-      armsRum.sendCustom({
-        group: payload.group,
-        name: payload.name,
-        properties: payload.properties,
-        type: payload.type,
-        value: payload.value,
-      });
-    },
+    report: () => {},
     scan: ({ signal }) =>
       scanZCodeDataDirectoryInWorker(
         {

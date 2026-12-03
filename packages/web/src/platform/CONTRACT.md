@@ -1,6 +1,6 @@
 # Web 平台适配
 
-`createWebPlatform` 是普通 Web 和手机远控共用的 IPlatformService 实现。平台代理仍只路由原有获准操作；文件保存始终发生在当前浏览器，不把远端文件路径传给桌面下载器。
+`createWebPlatform` 是普通 Web 和手机远控共用的 IPlatformService 实现。平台代理路由获准的业务操作，文件保存发生在当前浏览器。遥测调用在浏览器内结束处理。
 
 - `saveFile` 接收原始 ArrayBuffer 或 URL 读取结果，最多 50 MiB，允许空文件。
 - URL 内容按流读取并检查实际字节数；异常停止读取。只接受 HTTP、HTTPS、data、blob 来源。

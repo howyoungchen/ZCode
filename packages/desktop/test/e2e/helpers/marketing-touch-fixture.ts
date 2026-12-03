@@ -53,7 +53,7 @@ export async function createMarketingTouchFixture() {
         res.end(JSON.stringify(value));
       };
       const assetControl = assetGate.control(path);
-      if (await handleTelemetry(req, res)) return true;
+      if (handleTelemetry(req, res)) return true;
       if (assetControl) {
         json(assetControl);
         return true;

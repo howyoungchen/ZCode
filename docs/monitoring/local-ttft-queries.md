@@ -1,14 +1,14 @@
 # 本地 TTFT 查询与验收
 
-Status: in-progress
+历史云端查询合约。通用版通过本地日志诊断 TTFT，运行入口见下方。外发移除范围见 [通用版外发遥测移除](../fork/06-remove-outbound-telemetry.md)。
 
 [父合同](ttft-stage-telemetry.md) · [Grafana 看板模板](dashboards/local-ttft.json) · [怎么读一条 Trace](local-ttft-trace-reading.md) · [上线清单](local-ttft-rollout-checklist.md)
 
 本地 OTLP 数据验证与 ARMS 平台验收分别记录。北京 ARMS 项目可查询既有 zcode-cli-agent / zcode-desktop-renderer Trace 和自定义 Metric。2026-09-15 已完成新 service `zcode-local-ttft` 的平台验收：Trace 与 Metric 入库、分位数查询、瀑布关联与诊断口径均核对通过，见[平台验收证据](local-ttft-platform-evidence.json)。仍未完成：控制台界面瀑布目视确认、打包版编译注入写入路径、7 天 Trace / 30 天 Metric 保留及实际费用。
 
-## 接入
+## 历史接入
 
-沿用 `OTEL_EXPORTER_OTLP_ENDPOINT` 及各 signal 的 endpoint/headers；不要将写入密钥放进看板。灰度由既有 client configs 的 `rendererActionTrace.localTtftEnabled` 布尔值控制，缺省 false，旧 Trace 的 enabled/sampleRatio 不决定新 TTFT 采样。应用本地诊断可设置 `ZCODE_LOCAL_TTFT_ENABLED=1`；不改变旧 Renderer/Agent Trace 抽样。
+此前通过 OTLP endpoint、headers 和 `rendererActionTrace.localTtftEnabled` 灰度开关接入。以下查询针对当时记录的样本。
 
 专用 Metric：`zcode.local_ttft.duration`、`zcode.local_ttft.stage.duration`、`zcode.local_ttft.first_text.duration`，均为毫秒 Histogram，OTLP 使用 DELTA temporality。主样本标签为 provider、model、quality、app_version、os；stage Histogram 再增加固定 stage。provider/model 组合每个 exporter 最多保留 16 种，其余归入 other；每个 instrument 的聚合 cardinality 上限 256。高基数关联只进 Trace。默认体验看板选择 quality=complete，missing/clock_invalid 可单独查询，不能混入完整阶段分布。quality 语义：clock_invalid 只表示检测到时钟异常（负区间、休眠暂停、墙钟漂移超界）；校准缺失或过期只导致跨进程阶段缺失，记为 missing，同进程阶段与总 TTFT 仍可靠。
 
@@ -54,19 +54,16 @@ Trace service.name 为 `zcode-local-ttft`。以 `observation_id` 精确过滤得
 
 ## 本地复现
 
-TTFT E2E 的 worker 在启动 Electron 前自动启动隔离 OTLP 接收器，监听 loopback 随机端口，最多保留 512 批；当前 worker 的 App/Host/CLI 继承该出口与本地诊断开关，退出时关闭接收器并恢复环境。用例读取同一地址，不依赖预先运行的固定端口服务。执行命令：
+TTFT03 从实际生成的 App 和 CLI 日志读取观察记录，按请求 ID 核对首输出、正文投影和绘制估计。运行命令如下。
 
 ```sh
-ZCODE_E2E_MANUAL_REVIEW=1 \
-E2E_PROVIDER_REPLAY_FIXTURE_PATH=packages/desktop/test/e2e/fixtures/upstream/common.json,packages/desktop/test/e2e/fixtures/upstream/conversation-session/conversation-session-ttft-stages.json \
-pnpm --filter @zcode/desktop test:e2e -- --spec './test/e2e/conversation-session/telemetry/conversation-session-ttft-stages.test.ts'
+E2E_PROVIDER_REPLAY_FIXTURE_PATH="$PWD/packages/desktop/test/e2e/fixtures/upstream/common.json,$PWD/packages/desktop/test/e2e/fixtures/upstream/conversation-session/conversation-session-ttft-local-logs.json" \
+pnpm --filter @zcode/desktop test:e2e:serial --spec './test/e2e/conversation-session/telemetry/conversation-session-ttft-local-logs.test.ts'
 ```
 
-手工诊断仍可单独运行 `node packages/desktop/scripts/ttft-otlp-receiver.mjs`，默认监听 localhost:14318，再给手动启动的应用设置 `ZCODE_LOCAL_TTFT_ENABLED=1` 与 `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14318`。
+将 spec 和对应回放夹具换成 `conversation-session-ttft-stages` 或 `conversation-session-ttft-diagnostics` 可验证旧配置兼容。测试 worker 在 Electron 启动前自动设置旧 OTLP 环境端点，隔离监听器统计真实请求并验证总数为零。
 
-该候选用例操作真实 Composer，断言最后收到的 protobuf Trace/Metric。第二场景在唯一的公开 transport seam 注入 250ms 命令延迟与 7s ACK 延迟；模型 fixture 在 250ms 首思考、8s 首正文，检查 root 在 ACK/terminal 之前到达且已知延迟归因正确。fault seam 只在 E2E build 生效，不生成伪造事实。
-
-## 当前平台定位
+## 历史平台定位
 
 - region：`cn-beijing`
 - project：`arms-project-placeholder`
@@ -132,8 +129,8 @@ Renderer 点击总时钟和 CLI 阶段均为各自单调时钟；对齐仍是 RT
 
 只在本地 desktop-continuous attachment 暴露细分通知；remote identity、remoteSessionId 和 web-remote-replayable 无本地 TTFT。新增字段不改变无 ttft 上下文的业务命令与内容，CLI/Renderer 使用同一打包版本的严格遥测 schema；旧业务事件、RUM与 accepted input FIFO 不变。
 
-### 复验
+### 历史验收记录
 
-将上方命令中的 spec 和 case-local fixture 换为 `conversation-session-ttft-diagnostics`；仍复用同一个 `ttft-otlp-receiver.mjs`。候选包含真实 user-config Hook（300ms）、HTTP 503→成功回放、HTTP400、队列/确认/引导以及真实窗口最小化/恢复。性能文件在该 run 的 `ttft-diagnostics-performance.json`，只表示测试期间观测值，不是灰度关闭/开启的 A/B 开销结论。macOS受控进程测试使用真实 SIGSTOP/SIGCONT/SIGKILL；Windows跳过信号测试，须另补平台证据。
+当时的 `conversation-session-ttft-diagnostics` 覆盖用户配置中的 Hook、HTTP 503 重试、HTTP 400、队列、确认、引导以及真实窗口最小化和恢复。性能文件 `ttft-diagnostics-performance.json` 记录单次运行的观测值。macOS 受控进程测试使用真实 SIGSTOP/SIGCONT/SIGKILL。
 
 2026-09-15 平台验收：`conversation-session-ttft-stages`（2 次，各 3/3 通过）与 `conversation-session-ttft-diagnostics`（6/6 通过）共 12 次发送的样本写入北京 ARMS 并全部可查。`records` 按 kind 齐全，`excluded` 区分 cancelled/failed/guided，`attempt` 按 role+outcome 区分失败重试与首输出，`no_output.wait` 与 8 个 `preparation` 子阶段均有样本，默认体验过滤（`quality="complete",visibility="foreground"`）返回 idle 4 条、queued 1 条。明细与聚合在 run 结束时即可查（上界 <5s）。全部返回值见[平台验收证据](local-ttft-platform-evidence.json)。控制台界面瀑布目视、保留与费用配置仍未核验。

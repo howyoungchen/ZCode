@@ -61,7 +61,7 @@ Use these as prompts for pairwise coverage. Do not explode every axis; prune wit
 | mobile remote x permission/elicitation | If a phone reconnects after a gap, should pending blockers render from snapshot, stream replay, or both? |
 | replayable mirror x snapshot payload limit | Does a truncated snapshot cover the required watermark, or must UI wait for a fresher snapshot? |
 | rendering performance x large streaming tool input | Which client gets live preview, summary-only state, or final-only materialization? |
-| telemetry x streaming step volume | Is the event per chunk, per step, per message, or aggregated; and does it belong in ARMS or `/report`? |
+| local diagnostics x streaming step volume | Is the event per chunk, per step, per message, or aggregated? Which local log owns it? |
 | persistence x stale task index | When index and session snapshot disagree, which source wins and what UI should show before repair? |
 | theme/locale x mobile remote | Are desktop and phone preferences intentionally independent, and how should screenshots assert copy? |
 | MCP/platform x web/mobile | Does the path call `IPlatformService`, shared-host attachment, or unsupported fallback? |

@@ -1,5 +1,7 @@
 # 性能埋点事件字典
 
+> 此文的外发遥测配置及验收属于上游历史记录。通用版当前行为见[外发遥测移除规格](../fork/06-remove-outbound-telemetry.md)。
+
 > 跨通道速查清单，回答"性能相关埋点有哪些、各自上报什么"。
 > 详细口径与边界见 [performance-monitoring.md](./performance-monitoring.md)；本表只做索引与字段速查。
 > CLI Agent 模型 API OTel 统一观测见

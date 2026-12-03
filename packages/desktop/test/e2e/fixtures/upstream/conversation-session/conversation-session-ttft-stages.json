@@ -31,7 +31,7 @@
         "kind": "main",
         "timingPolicy": "controlled-stream",
         "source": "synthetic",
-        "syntheticReason": "固定正文首输出与模型等待，用最终 OTLP 验证阶段归因。"
+        "syntheticReason": "固定正文首输出与模型等待，验证发送完成且旧端点收到零条 OTLP 请求。"
       },
       "maxMatches": 1,
       "match": {
@@ -52,7 +52,7 @@
     },
     {
       "id": "ttft-stage-tool-call",
-      "description": "TDP08 真实 Read tool_use，验证工具 step、completion 汇总和 tool perf ARMS。",
+      "description": "真实 Read tool_use，验证只读工具能执行并完成回复。",
       "metadata": {
         "kind": "main",
         "timingPolicy": "fast-text",

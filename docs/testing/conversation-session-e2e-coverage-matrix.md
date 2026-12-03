@@ -4,6 +4,8 @@
 
 # Conversation Session E2E Coverage Matrix
 
+通用版移除了外发遥测。表中既有上报证据对应历史版本，当前验收检查会话行为、本地日志和零条外发请求。通用版专项见[遥测清理验收](../fork/06-remove-outbound-telemetry.md#验收)。
+
 ## 会话活动退出确认 SAC（2026-11-13）
 
 规格：[会话活动退出确认](../desktop/session-activity-close-confirmation.md)。候选：
@@ -4861,11 +4863,11 @@ SILENTDB-01～08 场景已按用户确认语义接纳，定义见 `docs/working-
 
 ## TTFT01 — 本地发送阶段遥测
 
-依据 [Ticket 01](../issues/ttft-stage-telemetry/01-local-send-stage-observability.md) 已确认的验收场景：真实 Composer 正文、思考、工具先到，空 start、晚到正文、输出早于 ACK、受控阶段延迟；最终 OTLP Trace/Metric 为断言出口。状态 accepted，自动化候选 `conversation-session/manual-review/pending/conversation-session-ttft-stages.test.ts`；平台 ARMS 验收独立待验证。
+通用版由正式用例 `conversation-session/telemetry/conversation-session-ttft-stages.test.ts` 回放正文、思考与工具，验证旧 OTLP 配置下监听端收到零条请求。云端阶段的历史结果见 [Ticket 01](../issues/ttft-stage-telemetry/01-local-send-stage-observability.md)。
 
 ## TTFT02 — 复杂发送归因
 
-Ticket 02 已确认排队/转正、二次确认、立即引导隔离、重试后输出、失败取消、准备延迟和后台返回；复用 TTFT01 receiver 和 case-local replay。状态 accepted / pending，候选 `conversation-session/manual-review/pending/conversation-session-ttft-diagnostics.test.ts`。时钟/乱序/进程中断与资源上限由受控接口测试补齐；真实平台和跨平台证据独立记录。
+通用版正式用例 `conversation-session/telemetry/conversation-session-ttft-diagnostics.test.ts` 复用隔离接收器和 case-local replay，覆盖排队与转正、确认、引导、重试、失败、取消和后台返回期间的零 OTLP 请求。以下为旧云端版的历史运行记录。
 
 TTFT02（2026-09-14）：pending候选已在macOS真实Electron通过6/6，最终OTLP验证6根/6总样本/36主阶段；TTFT01回归3/3。准备延迟、队列、确认、guide、retry、failure/cancel和后台恢复均有断言；跨平台/ARMS未验收，未promotion。受控SIGSTOP/SIGCONT/SIGKILL与时钟/并集/去重/截断见issue证据，不能算其他OS实机覆盖。
 
@@ -4877,8 +4879,8 @@ TTFT02（2026-09-14）：pending候选已在macOS真实Electron通过6/6，最�
 
 ## TTFT03 — 生产本地日志
 
-候选 `conversation-session/telemetry/manual-review/pending/conversation-session-ttft-local-logs.test.ts`，
-验证云端关闭时真实 Enter → App/CLI 日志 → 正文 DOM/绘制估计；状态 pending，未晋升。
+正式入口 `conversation-session/telemetry/conversation-session-ttft-local-logs.test.ts`，
+验证真实 Enter → App/CLI 日志 → 正文 DOM/绘制估计。
 2026-10-20 macOS arm64 真实 Electron 1/1 通过，run
 `desktop-e2e-20261020091626074-p50195-5cb9195a104bd3ef`：完成初始化轮后发送，
 检查 App 首内容/首正文/Store/DOM/绘制各一次、前台可见、正文不写入 TTFT 日志，

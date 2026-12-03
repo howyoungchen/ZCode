@@ -240,8 +240,7 @@ ZCode CLI |
 - App Usage 是本地产品使用统计。权威源是 ZCode CLI 默认
   `~/.zcode/cli/db/db.sqlite` 中独立语义的 `model_usage`、`turn_usage`、`tool_usage` 表，
   经 `usage/stats` 协议提供给 Host 和 Renderer；它不是计费账本。
-- `/report` 产品埋点、ARMS/RUM、Conversation telemetry、日志基础设施和 App Usage 是不同通道，
-  不能再合并成一个 `telemetry` 或 `usage-quota` 节点。
+- 当前的诊断写入本机。App Usage 从本地使用量表读取数据。外发遥测移除范围见[通用版遥测规格](fork/06-remove-outbound-telemetry.md)。
 
 ## 智能体核心与对话运行时边界
 

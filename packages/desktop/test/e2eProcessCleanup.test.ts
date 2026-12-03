@@ -112,9 +112,9 @@ describe("desktop e2e process cleanup", () => {
     expect(mainSource).not.toMatch(
       /appQuitPreparationInFlight = Promise\.all\(\[[\s\S]*?desktopWindowSizePersistence\?\.flush\(\)/u,
     );
-    // /event/report 的内存内投递必须与 Host/Cron 清理并行进入同一个退出屏障，且等待有界。
+    // 退出屏障排空本地首字耗时日志。
     expect(mainSource).toMatch(
-      /appQuitPreparationInFlight = Promise\.all\(\[[\s\S]*?appTelemetryCore\.flushPendingReports\(\{ timeoutMs: 2_000 \}\)/u,
+      /appQuitPreparationInFlight = Promise\.all\(\[[\s\S]*?flushLocalTtftLogs\(\)/u,
     );
     // Bug 根因：Browser tab 已改为进程内 stateless residency，完整退出不再恢复 tab。
     // 退出屏障只等待真实的 Host/Cron owner；继续要求 recovery idle 会让测试绑定已删除的恢复链路。

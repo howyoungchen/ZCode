@@ -1,5 +1,7 @@
 # Conversation Session Case Catalog
 
+通用版会话验收以请求、界面和本地诊断为证据。`TELEMETRY-02` 在建会话和正常执行后检查旧上报出口收到零条请求。原报送字段的历史覆盖属于上游版本。详见[外发遥测移除规格](fork/06-remove-outbound-telemetry.md#验收)。
+
 2026-11-12：本轮 33 个候选文件完成正式独立夹具与默认回放后转正；当前状态与逐文件证据见[覆盖矩阵](testing/conversation-session-e2e-coverage-matrix.md#2026-11-12-对话与会话候选转正)。旧日期的 pending 记录仅表示当时状态。
 
 ## 会话活动退出确认（SAC，2026-11-12 accepted）
@@ -4632,23 +4634,17 @@ RPN-16 回归（2026-09-16）：`remoteWorkspacePreparation.test.ts` 覆盖真�
 
 ## TTFT01 — 本地发送阶段遥测
 
-依据 [Ticket 01](issues/ttft-stage-telemetry/01-local-send-stage-observability.md) 已确认的验收场景：真实 Composer 正文、思考、工具先到，空 start、晚到正文、输出早于 ACK、受控阶段延迟；最终 OTLP Trace/Metric 为断言出口。状态 accepted，自动化候选 `conversation-session/manual-review/pending/conversation-session-ttft-stages.test.ts`；平台 ARMS 验收独立待验证。
+通用版通过真实 Composer 回放正文、思考和工具轮次，检查旧 OTLP 端点的请求数为零。思考场景仍注入延迟 ACK。正式入口为 `conversation-session/telemetry/conversation-session-ttft-stages.test.ts`。历史云端阶段验收见 [Ticket 01](issues/ttft-stage-telemetry/01-local-send-stage-observability.md)。
 
 ## TTFT02 — 复杂发送遥测
 
-依据 Ticket 02 的已确认验收：排队及转正保留原输入；确认等待沿首次点击；引导隔离；retry attempt 同发送；失败/取消无成功耗时；准备子阶段；后台返回。全部以最终 OTLP 为出口，桌面本地 continuous，pending E2E 不自动晋升。远程/手机不采本地 TTFT，保留现有业务语义。
-
-队列场景按本次 queued 输入的成功根记录验证关联、阶段和后台分类；HOLD 输入只构造忙态，
-不要求其遥测结果也为成功。取消场景必须产生本次新的 `cancelled` 记录，成功根集合与取消前相同，
-不依赖前一个场景产生固定数量的记录。慢启动期间已接纳输入被误恢复并排除 TTFT 的问题仍保留，
-本次 case 修正不改变产品恢复或采样规则。
+通用版回放桌面本地队列及转正、确认与 send-now、引导、模型失败重试、失败、取消和后台返回，检查旧 OTLP 端点的请求数为零。正式入口为 `conversation-session/telemetry/conversation-session-ttft-diagnostics.test.ts`。历史云端阶段验收见 [Ticket 02](issues/ttft-stage-telemetry/02-queued-retry-and-failure-diagnostics.md)。
 
 ## TTFT03 — 生产本地发送诊断
 
-accepted：不启用云端 TTFT，真实 Enter 提交仍在 App/CLI 本地文件生成关联阶段日志、
+真实 Enter 提交在 App/CLI 本地文件生成关联阶段日志、
 首正文接收、Store 应用、DOM 提交与绘制估计；准备和模型等待可区分，正文不进入日志。
-既有 TTFT01/02 云端口径保持不变。候选为
-`conversation-session/telemetry/manual-review/pending/conversation-session-ttft-local-logs.test.ts`。
+入口为 `conversation-session/telemetry/conversation-session-ttft-local-logs.test.ts`。
 
 ## TEL11：Session 创建事件
 

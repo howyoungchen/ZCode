@@ -41,9 +41,8 @@ async function guestValue(script: string) {
   return result.value;
 }
 
-async function assertAppReportHeaders(authenticated: boolean) {
-  const marker = authenticated ? "E2E_REPORT_HEADERS_LOGIN" : "E2E_REPORT_HEADERS_ANONYMOUS";
-  await browser.execute(async (elementName) => {
+async function assertNoAppTelemetryReport() {
+  await browser.execute(async () => {
     const api = (
       window as typeof window & {
         zcode: {
@@ -63,30 +62,17 @@ async function assertAppReportHeaders(authenticated: boolean) {
         clientTimezone: "Asia/Shanghai",
         screenResolution: "1280x800",
       },
-      elementName,
+      elementName: "E2E_LEGACY_TELEMETRY_IPC",
       eventType: "view",
       eventRegion: "app",
       eventExtraDetail: {},
     });
-  }, marker);
-  const origin = process.env.ZCODE_CODING_PLAN_UPGRADE_MOCK_BASE_URL;
-  const reports = (await (await fetch(`${origin}/__e2e/marketing/telemetry`)).json()) as Array<
-    Record<string, unknown>
-  >;
-  expect(reports.find((report) => report.element === marker)).toMatchObject({
-    authenticated,
-    bearer: authenticated,
-    languageMatches: true,
-    timezoneMatches: true,
-    deviceMatches: true,
-    versionMatches: true,
-    osMatches: true,
-    userAgentMatches: true,
-    title: "Z Code@electron",
-    platform: true,
-    channel: true,
-    refererMatches: true,
   });
+  const origin = process.env.ZCODE_CODING_PLAN_UPGRADE_MOCK_BASE_URL;
+  if (!origin) throw new Error("Missing isolated App fixture");
+  const response = await fetch(`${origin}/__e2e/marketing/telemetry`);
+  expect(response.ok).toBe(true);
+  expect(await response.json()).toBe(0);
 }
 
 describe("Rewards website embedded integration", () => {
@@ -167,8 +153,7 @@ describe("Rewards website embedded integration", () => {
     });
     await browser.reloadSession();
     await waitForDefaultWorkspaceReady();
-    // 只记录头是否正确，不把令牌写入 WebDriver 结果或日志；观测真实网络发送阶段。
-    await assertAppReportHeaders(true);
+    await assertNoAppTelemetryReport();
     // WDIO 序列化会删除首个形参，必须引用全局 electron，不能解构 session。
     await browser.electron.execute((electron) => {
       const target = globalThis as typeof globalThis & { rewardsHeaderProbe?: unknown[] };
@@ -392,7 +377,7 @@ describe("Rewards website embedded integration", () => {
       await byId(TID_LOGIN_API_KEY_SKIP_BUTTON).click();
     }
     await waitForDefaultWorkspaceReady();
-    await assertAppReportHeaders(false);
+    await assertNoAppTelemetryReport();
     const assets = (await (await fetch(`${origin}/__e2e/marketing/assets`)).json()) as Record<
       string,
       { src: string; sha256: string }

@@ -1,4 +1,3 @@
-import armsRum from "@arms/rum-electron";
 import {
   bytesToKb,
   createMemorySampleWriteGate,
@@ -147,18 +146,7 @@ function reportResourceCustom(
     properties: stringifyProperties(properties),
   };
 
-  // E2E 在 sendCustom 之前捕获，读到的就是真实上报内容。
-  const e2eController = getSharedFinalArmsCustomEventE2EController();
-  e2eController?.record(payload);
-  if (e2eController?.shouldSuppress(name)) {
-    return;
-  }
-
-  try {
-    armsRum.sendCustom(payload);
-  } catch (error) {
-    console.warn("[resource] sendCustom failed:", name, error);
-  }
+  getSharedFinalArmsCustomEventE2EController()?.record(payload);
 }
 
 export function resolveResourceUsageScene(): ResourceUsageScene {
@@ -421,13 +409,6 @@ export function configureDesktopResourceTelemetry(context: ResourceGlobalContext
   processResourceSystemWindow.clear();
   globalContext = context;
   desktopHardware = resolveDesktopHardware(context.platform);
-
-  armsRum.setConfig("properties", {
-    device_mid: context.deviceMid,
-    platform: normalizeOsCategory(context.platform),
-    app_version: context.appVersion,
-    arms_env: context.armsEnv,
-  });
 }
 
 export function registerDesktopResourceTelemetry(

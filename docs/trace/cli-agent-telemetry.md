@@ -1,5 +1,7 @@
 # CLI Agent Telemetry 设计与开发规范
 
+> 此文的外发遥测配置及验收属于上游历史记录。通用版当前行为见[外发遥测移除规格](../fork/06-remove-outbound-telemetry.md)。
+
 > 状态：当前实现规范。
 >
 > Telemetry Schema Version：6。

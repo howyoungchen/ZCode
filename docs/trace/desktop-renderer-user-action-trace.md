@@ -1,5 +1,7 @@
 # Desktop Renderer 用户操作 Trace
 
+> 此文的外发遥测配置及验收属于上游历史记录。通用版当前行为见[外发遥测移除规格](../fork/06-remove-outbound-telemetry.md)。
+
 ## 状态
 
 - 本文是 Electron Desktop Renderer 用户语义操作 Trace 的实现规范。

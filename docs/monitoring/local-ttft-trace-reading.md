@@ -1,6 +1,6 @@
 # 怎么读一条本地 TTFT Trace
 
-Status: ready
+历史 Trace 样本读法。通用版的本地诊断入口见 [本地复现](local-ttft-queries.md#本地复现)。
 
 [父合同](ttft-stage-telemetry.md) · [查询与诊断合同](local-ttft-queries.md) · [看板模板](dashboards/local-ttft.json) · [上线清单](local-ttft-rollout-checklist.md)
 
