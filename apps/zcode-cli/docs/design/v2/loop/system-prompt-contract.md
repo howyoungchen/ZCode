@@ -11,12 +11,19 @@ to this contract reach existing sessions only at those points; see
 
 ## App prompt customization
 
-App sessions may receive a saved system prompt through runtime preferences. Append keeps the
-regular blocks byte for byte and sends the configured text as one following system block.
-Replace sends the supplied system text as the full system body. Runtime environment announcements,
-project/user instructions, tool execution permissions and actor-specific prompts keep their existing
-paths. A blank customization yields the built-in prompt. The CLI's read-only inspection command
-uses ContextBuilder to preview the default blocks without a configured provider.
+The App edits the fixed main-agent system text in one field. The read-only
+`app-server --inspect fixed-system-prompt` query returns the built-in CLI prefix and stable identity
+body as one string without loading a Provider. The existing `system-prompt` inspection shows all
+default system blocks. A new session with an edited fixed body sends that text in a stable system
+block, followed by the runtime's dynamic blocks. If the edited text retains the default Harness
+delivery sentence, that sentence follows the current model's delivery capability. A null saved body
+selects the built-in blocks, including the model and output-style variants.
+
+The same session preference supplies a literal prefix and suffix for genuine user text. Model
+request projection joins them to the first and last text blocks once, including human guides before
+the guide's built-in wrapping. It preserves attachment order and canonical user messages. User
+instruction files, environment updates, tool permissions and actor-specific prompts follow their
+existing owners. Historical append/replace records remain readable to reproduce their old requests.
 
 ## Goals
 

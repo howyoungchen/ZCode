@@ -3890,9 +3890,9 @@ describe("ZCodeProtocolAgentServer", () => {
     const preferenceRequests = attachSessionRuntimePreferencesResponder(server, () => ({
       nativeSearchEnhancementsEnabled: nativeSearchEnabled,
       toolDenylist: nativeSearchEnabled ? ["Bash"] : ["WebFetch", "ToolSearch"],
-      appSystemPrompt: nativeSearchEnabled
-        ? { mode: "replace", content: "New session body" }
-        : { mode: "append", content: "First session addition" },
+      promptPreferences: nativeSearchEnabled
+        ? { systemPrompt: "New session body", userPrefix: "", userSuffix: " after" }
+        : { systemPrompt: "First session body", userPrefix: "before ", userSuffix: "" },
       toolSearchMode,
       totalTokensReminderEnabled,
       agentAlwaysBackgroundEnabled,
@@ -3930,13 +3930,15 @@ describe("ZCodeProtocolAgentServer", () => {
     expect(createdAppOptions).toHaveLength(2);
     expect(createdAppOptions[0]?.runtimeConfig?.toolDisallowlist).toEqual(["WebFetch"]);
     expect(createdAppOptions[1]?.runtimeConfig?.toolDisallowlist).toEqual(["Bash"]);
-    expect(createdAppOptions[0]?.runtimeConfig?.appSystemPrompt).toEqual({
-      mode: "append",
-      content: "First session addition",
+    expect(createdAppOptions[0]?.runtimeConfig?.appPromptPreferences).toEqual({
+      systemPrompt: "First session body",
+      userPrefix: "before ",
+      userSuffix: "",
     });
-    expect(createdAppOptions[1]?.runtimeConfig?.appSystemPrompt).toEqual({
-      mode: "replace",
-      content: "New session body",
+    expect(createdAppOptions[1]?.runtimeConfig?.appPromptPreferences).toEqual({
+      systemPrompt: "New session body",
+      userPrefix: "",
+      userSuffix: " after",
     });
     expect(createdAppOptions[0]?.runtimeConfig?.toolSearch).toEqual({ mode: "off" });
     expect(createdAppOptions[1]?.runtimeConfig?.toolSearch).toEqual({ mode: "local" });
@@ -3953,7 +3955,10 @@ describe("ZCodeProtocolAgentServer", () => {
     expect(createdAppOptions[1]?.runtimeConfig?.memory?.enabled).toBeUndefined();
   });
 
-  it("reads the latest materialization preferences for a cold resume", async () => {
+  it.each([
+    { mode: "append", content: "Original system addition" },
+    { systemPrompt: "Original system body", userPrefix: "before ", userSuffix: " after" },
+  ])("reads the saved prompt preference on cold resume (%j)", async (persistedPrompt) => {
     const store = await createSqliteSessionStore({ dbPath: ":memory:" });
     const sessionId = "sess_native_search_cold_resume" as SessionId;
     const createdAppOptions: ZCodeAppOptions[] = [];
@@ -3968,7 +3973,6 @@ describe("ZCodeProtocolAgentServer", () => {
         version: "test-version",
         time: { created: 1, updated: 1 },
       });
-      const persistedPrompt = { mode: "append", content: "Original system addition" };
       await store.saveSessionEntry?.({
         id: `${sessionId}:app-system-prompt`,
         sessionID: sessionId,
@@ -3997,7 +4001,11 @@ describe("ZCodeProtocolAgentServer", () => {
       const preferenceRequests = attachSessionRuntimePreferencesResponder(server, () => ({
         nativeSearchEnhancementsEnabled: false,
         toolDenylist: ["Bash"],
-        appSystemPrompt: { mode: "replace", content: "Current settings body" },
+        promptPreferences: {
+          systemPrompt: "Current settings body",
+          userPrefix: "",
+          userSuffix: "",
+        },
         toolSearchMode: "auto",
         totalTokensReminderEnabled: true,
         agentAlwaysBackgroundEnabled: false,
@@ -4012,7 +4020,7 @@ describe("ZCodeProtocolAgentServer", () => {
       });
 
       expect(preferenceRequests).toHaveLength(1);
-      expect(createdAppOptions[0]?.runtimeConfig?.appSystemPrompt).toEqual(persistedPrompt);
+      expect(createdAppOptions[0]?.runtimeConfig?.appPromptPreferences).toEqual(persistedPrompt);
       expect(createdAppOptions[0]?.runtimeConfig?.toolDisallowlist).toEqual(["WebFetch"]);
       expect(createdAppOptions[0]?.runtimeConfig?.toolSearch).toEqual({ mode: "auto" });
       expect(createdAppOptions[0]?.runtimeConfig?.totalTokensReminder).toEqual({ enabled: true });

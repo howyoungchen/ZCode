@@ -12,7 +12,7 @@ import type {
   UserInstructionsOptions,
 } from "@zcode/contracts";
 import type { AutoCompactPolicyConfig } from "../compact/index.js";
-import type { SystemPromptCustomization } from "@zcode/shared";
+import type { StoredAppPromptPreferences } from "@zcode/shared";
 import type { AgentProfile } from "../subagent/profile.js";
 
 export type {
@@ -147,7 +147,7 @@ export interface ContextBuilderConfig {
   agentProfiles?: readonly AgentProfile[];
   embeddedSearchEnabled?: boolean;
   customSystemPrompt?: string;
-  appSystemPrompt?: SystemPromptCustomization;
+  appPromptPreferences?: StoredAppPromptPreferences;
   /**
    * 动态工作流子代理（workflow child）的身份输入。在场即走 builder 的第三条路径：
    * 基座段（CLI prefix、安全行、Harness、memory）+ 工作流子代理契约 + persona 叠加，

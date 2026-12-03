@@ -726,7 +726,7 @@ export interface IZCodeAgentService {
   syncDynamicWorkflowUserMode(params: { mode?: DynamicWorkflowMode }): Promise<void>;
   getDynamicWorkflowClientConfig(): Promise<DynamicWorkflowClientConfig>;
   getBuiltinToolCatalog(): Promise<ZCodeBuiltinToolCatalogItem[]>;
-  getSystemPromptPreview(workspacePath?: string): Promise<string[]>;
+  getDefaultFixedSystemPrompt(): Promise<string>;
   getWorkspaceRuntimeIdentity(
     params: ZCodeAgentWorkspaceTarget,
   ): Promise<ZCodeAgentWorkspaceRuntimeIdentity>;

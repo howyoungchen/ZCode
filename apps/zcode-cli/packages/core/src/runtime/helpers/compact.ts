@@ -14,7 +14,10 @@ import {
   isRuntimeAttachmentEntry,
   type RuntimeMessageEntry,
 } from "../../agent/message-history.js";
-import { buildProviderRequestMessages } from "./provider-request-messages.js";
+import {
+  buildProviderRequestMessages,
+  type ProviderMessageContextOptions,
+} from "./provider-request-messages.js";
 
 export {
   replaceReadFileStateAfterCompact,
@@ -107,17 +110,19 @@ export function getTrailingRuntimeUserEntries(
   return trailingEntries;
 }
 
-export function maybeLocalMicrocompactRuntimeEntries(input: {
-  config?: LocalMicrocompactPolicyConfig;
-  entries: readonly RuntimeMessageEntry[];
-  lastAssistantCompletedAtMs?: number;
-  nowMs?: number;
-  useMidConversationSystem?: boolean;
-}): RuntimeMicrocompactResult {
+export function maybeLocalMicrocompactRuntimeEntries(
+  input: ProviderMessageContextOptions & {
+    config?: LocalMicrocompactPolicyConfig;
+    entries: readonly RuntimeMessageEntry[];
+    lastAssistantCompletedAtMs?: number;
+    nowMs?: number;
+  },
+): RuntimeMicrocompactResult {
   const projection = buildProviderRequestMessages({
     entries: input.entries,
     applyCacheControl: false,
     useMidConversationSystem: input.useMidConversationSystem,
+    userPromptAffixes: input.userPromptAffixes,
   });
   const result = maybeLocalMicrocompactMessages({
     config: input.config,

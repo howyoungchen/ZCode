@@ -6,6 +6,7 @@ import {
   isUserInputMessage,
   isUserTurnInput,
   projectIncomingMessageEntries,
+  type UserPromptAffixes,
 } from "./provider-entry-origins.js";
 import {
   projectMidConversationSystemEntries,
@@ -62,17 +63,23 @@ const NON_BUBBLING_ATTACHMENT_SOURCES: ReadonlySet<SystemReminderSource> = new S
   "goal_state_change",
 ]);
 
-export function buildProviderRequestMessages(input: {
-  entries: readonly RuntimeMessageEntry[];
-  applyCacheControl?: boolean;
-  skipCacheWrite?: boolean;
+export interface ProviderMessageContextOptions {
   useMidConversationSystem?: boolean;
-  /** 由模型请求能力决定；不传时不折叠、不补换行（OpenAI 兼容协议、估算与 microcompact）。 */
-  foldRemindersIntoToolResults?: boolean;
-  /** 由模型请求能力决定；不传时保留没有可见内容的回复（OpenAI 兼容协议、估算与 microcompact）。 */
-  dropReasoningOnlyOrBlankAssistants?: boolean;
-  loadedToolCallIds?: ReadonlySet<string>;
-}): ProviderRequestMessageProjectionResult {
+  userPromptAffixes?: UserPromptAffixes;
+}
+
+export function buildProviderRequestMessages(
+  input: ProviderMessageContextOptions & {
+    entries: readonly RuntimeMessageEntry[];
+    applyCacheControl?: boolean;
+    skipCacheWrite?: boolean;
+    /** 由模型请求能力决定；不传时不折叠、不补换行（OpenAI 兼容协议、估算与 microcompact）。 */
+    foldRemindersIntoToolResults?: boolean;
+    /** 由模型请求能力决定；不传时保留没有可见内容的回复（OpenAI 兼容协议、估算与 microcompact）。 */
+    dropReasoningOnlyOrBlankAssistants?: boolean;
+    loadedToolCallIds?: ReadonlySet<string>;
+  },
+): ProviderRequestMessageProjectionResult {
   const useMidConversationSystem = input.useMidConversationSystem !== false;
   const origins = new ProviderEntryOrigins();
   // 删除是投影的第一步：冒泡、MCS 落点、提醒并入和补换行都按这条回复不存在处理。
@@ -91,6 +98,7 @@ export function buildProviderRequestMessages(input: {
           ),
       ),
       origins,
+      input.userPromptAffixes,
     ),
   );
   const midSystemProjection = useMidConversationSystem

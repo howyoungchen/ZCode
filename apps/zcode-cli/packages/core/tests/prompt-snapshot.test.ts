@@ -153,26 +153,38 @@ beforeEach(() => {
 });
 
 describe("prompt snapshot", () => {
-  it("persists the app system prompt separately and snapshots its full request text", async () => {
-    const appSystemPrompt = {
-      mode: "append" as const,
-      content: "  Session-specific system addition\n",
+  it("persists the app prompt preferences and keeps affixes off the transcript", async () => {
+    const appPromptPreferences = {
+      systemPrompt: "  Session-specific fixed text\n",
+      userPrefix: "<query>\n",
+      userSuffix: "\n</query>",
     };
-    const runtime = createRuntime({ systemPrompt: undefined, appSystemPrompt });
+    const runtime = createRuntime({ systemPrompt: undefined, appPromptPreferences });
     await runtime.executeTurn("first");
     const first = systemTexts(requests.at(-1));
-    expect(first.at(-1)).toBe(appSystemPrompt.content);
+    expect(first[0]).toBe(appPromptPreferences.systemPrompt);
+    expect(first[1]).toContain("# Context management");
+    expect(requests.at(-1)?.messages).toContainEqual(
+      expect.objectContaining({ role: "user", content: "<query>\nfirst\n</query>" }),
+    );
+    expect(JSON.stringify(store.savedParts)).not.toContain("<query>");
     expect(
       (await store.sessionEntries({ sessionID: sessionId, type: APP_SYSTEM_PROMPT_ENTRY }))[0]
         ?.data,
-    ).toEqual(appSystemPrompt);
+    ).toEqual(appPromptPreferences);
 
     const { runtime: cold } = await resume({
       systemPrompt: undefined,
-      appSystemPrompt: { mode: "replace", content: "Different configuration" },
+      appPromptPreferences,
     });
     await cold.executeTurn("resumed");
     expect(systemTexts(requests.at(-1))).toEqual(first);
+    expect(requests.at(-1)?.messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ role: "user", content: "<query>\nfirst\n</query>" }),
+        expect.objectContaining({ role: "user", content: "<query>\nresumed\n</query>" }),
+      ]),
+    );
   });
 
   it("records the first request and resends its system after an upgrade, with the current tools", async () => {

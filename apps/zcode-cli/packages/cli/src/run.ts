@@ -6,6 +6,7 @@ import {
 import { extractDisallowedToolsArgs, parseGlobalArgs } from "./arguments.js";
 import { createNodeContextSourceAdapter, createNodeLoggerFactory } from "@zcode/adapters";
 import {
+  buildDefaultFixedSystemPrompt,
   createContextBuilder,
   describeBuiltInTools,
   getRuntimeInfo,
@@ -688,6 +689,10 @@ export const run = async (ctx: RunContext, deps: RunDependencies = {}): Promise<
     case "app-server":
       if (parsed.values.inspect === "built-in-tools") {
         ctx.stdout.write(JSON.stringify(describeBuiltInTools()) + "\n");
+        return 0;
+      }
+      if (parsed.values.inspect === "fixed-system-prompt") {
+        ctx.stdout.write(JSON.stringify(buildDefaultFixedSystemPrompt()) + "\n");
         return 0;
       }
       if (parsed.values.inspect === "system-prompt") {

@@ -13,7 +13,7 @@ import type {
 import type { ToolRegistry } from "../tool/registry.js";
 import { estimateTokens } from "./utils.js";
 import { buildCliPrefixSection } from "./sections/cli-prefix.js";
-import { buildIdentitySection } from "./sections/identity.js";
+import { buildIdentitySection, renderFixedPromptDeliveryNotice } from "./sections/identity.js";
 import { buildWorkflowActorIdentitySection } from "./sections/workflow-actor.js";
 import { buildEnvironmentSections, buildGitSystemContextSection } from "./sections/env-info.js";
 import { buildRequestUserContextSection } from "./sections/request-user-context.js";
@@ -35,6 +35,11 @@ import {
 // -----------------------------------------------
 
 const EPHEMERAL_CACHE_CONTROL = { type: "ephemeral" as const };
+
+/** 设置编辑器和默认 system 共用固定正文的两个内置段落。 */
+export function buildDefaultFixedSystemPrompt(): string {
+  return buildCliPrefixSection().content + buildIdentitySection().content;
+}
 
 export class ContextBuilder {
   private config: ContextBuilderConfig;
@@ -96,29 +101,43 @@ export class ContextBuilder {
       );
     }
     const isWorkflowActor = workflowActor !== undefined;
-    const appSystemPrompt =
-      !isWorkflowActor && !customSystemPrompt?.trim() && this.config.appSystemPrompt?.content.trim()
-        ? this.config.appSystemPrompt
+    const preferences =
+      !isWorkflowActor && !customSystemPrompt?.trim()
+        ? this.config.appPromptPreferences
         : undefined;
-    const replacesSystemPrompt = appSystemPrompt?.mode === "replace";
+    const legacyPrompt =
+      preferences && "mode" in preferences && preferences.content.trim() ? preferences : undefined;
+    const fixedSystemPrompt =
+      preferences && "systemPrompt" in preferences ? preferences.systemPrompt : null;
+    const replacesSystemPrompt = legacyPrompt?.mode === "replace";
     const hasCustomSystemPrompt = replacesSystemPrompt || Boolean(customSystemPrompt?.trim());
     const midConversationSystem = this.config.midConversationSystem !== false;
 
     // 1. CLI / 产品前缀。工作流子代理只向脚本返回结果，
     // 不使用面向用户交互的身份前缀，直接以工作流身份开头。
-    if (!isWorkflowActor && !replacesSystemPrompt) {
+    if (!isWorkflowActor && !replacesSystemPrompt && !fixedSystemPrompt) {
       sections.push(buildCliPrefixSection());
     }
 
     // 2. Stable agent behavior or custom prompt body
-    if (hasCustomSystemPrompt) {
+    if (fixedSystemPrompt) {
+      sections.push(
+        createSection({
+          name: "Fixed System Prompt",
+          source: "custom_system_prompt",
+          injectionTarget: "system",
+          cacheHint: "stable",
+          content: renderFixedPromptDeliveryNotice(fixedSystemPrompt, midConversationSystem),
+        }),
+      );
+    } else if (hasCustomSystemPrompt) {
       sections.push(
         createSection({
           name: "Custom System Prompt",
           source: "custom_system_prompt",
           injectionTarget: "system",
           cacheHint: "stable",
-          content: replacesSystemPrompt ? appSystemPrompt.content : `\n${customSystemPrompt}`,
+          content: replacesSystemPrompt ? legacyPrompt.content : `\n${customSystemPrompt}`,
         }),
       );
     } else if (workflowActor !== undefined) {
@@ -213,14 +232,14 @@ export class ContextBuilder {
 
     // 6. Custom sections
     sections.push(...this.customSections);
-    if (appSystemPrompt?.mode === "append") {
+    if (legacyPrompt?.mode === "append") {
       sections.push(
         createSection({
           name: "System Prompt Addition",
           source: "app_system_prompt_append",
           injectionTarget: "system",
           cacheHint: "dynamic",
-          content: appSystemPrompt.content,
+          content: legacyPrompt.content,
         }),
       );
     }

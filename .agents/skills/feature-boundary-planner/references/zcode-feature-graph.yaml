@@ -5668,21 +5668,25 @@ nodes:
 
   - id: "capability.prompt-settings"
     kind: "capability"
-    label: "System prompt and AGENTS.md editors"
-    aliases: ["提示词设置", "个性化", "系统提示词", "用户指令"]
+    label: "Fixed system prompt and user message affixes"
+    aliases: ["提示词设置", "个性化", "系统提示词", "用户提示词前缀", "用户提示词后缀"]
     docs: ["docs/fork/03-prompts-editor.md", "docs/ui/settings-personalization.md"]
     codeSeeds:
       - file: "packages/ui/src/settings/PersonalizationSection.tsx"
         symbol: "PersonalizationSection"
+      - file: "packages/ui/src/hooks/useSettingService.ts"
+        symbol: "usePromptPreferences"
       - file: "packages/services/src/setting/settingService.ts"
         symbol: "createSettingServiceWithMigrations"
       - file: "apps/zcode-cli/packages/core/src/context/builder.ts"
         symbol: "ContextBuilder"
       - file: "apps/zcode-cli/packages/core/src/runtime/helpers/prompt-snapshot.ts"
-        symbol: "buildAppSystemPromptEntry"
+        symbol: "buildAppPromptPreferencesEntry"
+      - file: "apps/zcode-cli/packages/core/src/runtime/helpers/provider-request-messages.ts"
+        symbol: "buildProviderRequestMessages"
     invariants:
-      - "Project writes target the active local root. Global instructions share the CLI user file and byte limit."
-      - "The CLI assembles the preview. Session materialization fixes the system prompt preference independently of the request prefix snapshot."
+      - "The local Host owns one saved form. The CLI supplies the fixed default text and snapshots the three preferences for each new session."
+      - "Only request projection adds the user affixes. Instruction file discovery and transcript remain independently owned by the CLI."
 
 edges:
   - from: "capability.generic-fork-edition"
@@ -5704,10 +5708,6 @@ edges:
   - from: "capability.prompt-settings"
     to: "service.session-runtime-activation"
     type: "materializes-preferences"
-    rank: "must-inspect"
-  - from: "capability.prompt-settings"
-    to: "capability.workspace-identity"
-    type: "scopes-project-instructions"
     rank: "must-inspect"
   - from: "capability.archive-permanent-deletion"
     to: "surface.archive-management"

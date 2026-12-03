@@ -6082,6 +6082,17 @@ test("inspects the default system prompt without starting the protocol server", 
   const blocks: string[] = JSON.parse(ctx.stdout.output());
   assert.match(blocks[0] ?? "", /You are ZCode/);
   assert.ok(blocks.some((block) => block.includes("Context management")));
+  const edit = createContext(["app-server", "--stdio", "--inspect", "fixed-system-prompt"]);
+  assert.equal(
+    await run(edit, {
+      runZCodeProtocolAgent: async () => {
+        assert.fail("An inspection must not create a server");
+      },
+    }),
+    0,
+    edit.stderr.output(),
+  );
+  assert.equal(JSON.parse(edit.stdout.output()), blocks.slice(0, 2).join(""));
 });
 
 test("dispatches app-server stdio command to the ZCode Protocol runner without production dotenv", async () => {

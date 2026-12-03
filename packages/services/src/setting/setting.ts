@@ -1,8 +1,4 @@
-import type {
-  AppSettings,
-  ProjectInstructionsTarget,
-  SystemPromptCustomization,
-} from "@zcode/shared";
+import type { AppPromptPreferences, AppSettings, StoredAppPromptPreferences } from "@zcode/shared";
 import { ServiceChannels } from "@zcode/shared";
 import { createServiceDescriptor } from "../descriptors.js";
 
@@ -30,21 +26,14 @@ export interface ISettingService {
     change: { name: string; enabled: boolean } | { reset: true },
   ): Promise<void>;
   /**
-   * 读取用户自定义指令（个性化）文件 `~/.zcode/AGENTS.md`。
+   * 读取用户级默认指令文件 `~/.zcode/AGENTS.md`。
    * 文件缺失时返回空 content；filePath 用于排查与 Agent 实际读取路径是否一致。
    */
   getUserInstructions(): Promise<{ content: string; filePath: string }>;
-  /** 原子写入用户自定义指令（个性化）文件，按需创建 `~/.zcode` 目录。 */
+  /** 原子写入用户级默认指令文件，按需创建 `~/.zcode` 目录。 */
   saveUserInstructions(content: string): Promise<{ filePath: string }>;
-  getProjectInstructions?(
-    target: ProjectInstructionsTarget,
-  ): Promise<{ content: string; filePath: string }>;
-  saveProjectInstructions?(
-    target: ProjectInstructionsTarget,
-    content: string,
-  ): Promise<{ filePath: string }>;
-  getSystemPrompt?(): Promise<SystemPromptCustomization & { filePath: string }>;
-  saveSystemPrompt?(prompt: SystemPromptCustomization): Promise<{ filePath: string }>;
+  getPromptPreferences?(): Promise<StoredAppPromptPreferences>;
+  savePromptPreferences?(prompt: AppPromptPreferences): Promise<{ filePath: string }>;
 }
 
 export const ISettingService = createServiceDescriptor<ISettingService>(ServiceChannels.Setting);

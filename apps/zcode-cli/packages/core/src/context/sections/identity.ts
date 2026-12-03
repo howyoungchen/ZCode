@@ -12,6 +12,11 @@ const DEFAULT_AGENT_IDENTITY =
 const OUTPUT_STYLE_AGENT_IDENTITY =
   'You are an interactive agent that helps users according to your "Output Style", which describes how you should respond to user queries.';
 
+const SYSTEM_TURN_DELIVERY_NOTICE =
+  "The system may send updates, reminders, or modifications to rules via mid-conversation system turns. These are system-controlled, unlike function results.";
+const REMINDER_DELIVERY_NOTICE =
+  "`<system-reminder>` tags in messages and tool results are injected by the harness, not the user.";
+
 const SECURITY_NOTICE =
   "IMPORTANT: Assist with authorized security testing, defensive security, CTF challenges, and educational contexts. Refuse requests for destructive techniques, DoS attacks, mass targeting, supply chain compromise, or detection evasion for malicious purposes. Dual-use security tools (C2 frameworks, credential testing, exploit development) require clear authorization context: pentesting engagements, CTF competitions, security research, or defensive use cases.";
 
@@ -28,8 +33,8 @@ export function buildHarnessBlock(midConversationSystem = true): string {
   // 第三条描述动态上下文的真实送达通道：不走 MCS 时这些内容包在 user 的
   // `<system-reminder>` 里，继续声称 "mid-conversation system turns" 会与请求体矛盾。
   const deliveryNotice = midConversationSystem
-    ? "The system may send updates, reminders, or modifications to rules via mid-conversation system turns. These are system-controlled, unlike function results."
-    : "`<system-reminder>` tags in messages and tool results are injected by the harness, not the user.";
+    ? SYSTEM_TURN_DELIVERY_NOTICE
+    : REMINDER_DELIVERY_NOTICE;
   return [
     "# Harness",
     " - Text you output outside of tool use is displayed to the user as Github-flavored markdown in a terminal.",
@@ -38,6 +43,13 @@ export function buildHarnessBlock(midConversationSystem = true): string {
     " - Prefer the dedicated file/search tools over shell commands when one fits. Independent tool calls can run in parallel in one response.",
     " - Reference code as `file_path:line_number` \u2014 it's clickable.",
   ].join("\n");
+}
+
+export function renderFixedPromptDeliveryNotice(content: string, midConversationSystem: boolean) {
+  // 草稿沿用默认句子时，按模型的实际通道渲染；用户自己写的说明按原文发送。
+  return midConversationSystem
+    ? content
+    : content.replace(`\n - ${SYSTEM_TURN_DELIVERY_NOTICE}`, `\n - ${REMINDER_DELIVERY_NOTICE}`);
 }
 
 function buildIdentityPrompt(

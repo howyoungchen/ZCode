@@ -6,22 +6,31 @@ export const USER_INSTRUCTIONS_MAX_BYTES = 100 * 1024;
 /** saveUserInstructions 拒绝超限内容时抛出的错误码。 */
 export const USER_INSTRUCTIONS_TOO_LARGE_ERROR_CODE = "user_instructions_too_large";
 
-export const SYSTEM_PROMPT_MODES = ["append", "replace"] as const;
-export const systemPromptCustomizationSchema = z.strictObject({
-  mode: z.enum(SYSTEM_PROMPT_MODES),
-  content: z
-    .string()
-    .refine((content) => new TextEncoder().encode(content).length <= USER_INSTRUCTIONS_MAX_BYTES),
-});
-export type SystemPromptCustomization = z.infer<typeof systemPromptCustomizationSchema>;
-export const DEFAULT_SYSTEM_PROMPT_CUSTOMIZATION: Readonly<SystemPromptCustomization> =
-  Object.freeze({
-    mode: "append",
-    content: "",
-  });
-export const APP_SYSTEM_PROMPT_ENTRY = "runtime/app_system_prompt";
+export const APP_PROMPT_MAX_BYTES = 100 * 1024;
+const promptTextSchema = z
+  .string()
+  .refine((content) => new TextEncoder().encode(content).length <= APP_PROMPT_MAX_BYTES);
 
-export interface ProjectInstructionsTarget {
-  workspacePath: string;
-  workspaceIdentity?: string;
-}
+export const appPromptPreferencesSchema = z.strictObject({
+  systemPrompt: promptTextSchema.refine((content) => content.trim().length > 0).nullable(),
+  userPrefix: promptTextSchema,
+  userSuffix: promptTextSchema,
+});
+export type AppPromptPreferences = z.infer<typeof appPromptPreferencesSchema>;
+export const DEFAULT_APP_PROMPT_PREFERENCES: Readonly<AppPromptPreferences> = Object.freeze({
+  systemPrompt: null,
+  userPrefix: "",
+  userSuffix: "",
+});
+
+/** 兼容曾经由 App 配置或存入会话的系统提示词。 */
+export const systemPromptCustomizationSchema = z.strictObject({
+  mode: z.enum(["append", "replace"]),
+  content: promptTextSchema,
+});
+export const storedAppPromptPreferencesSchema = z.union([
+  appPromptPreferencesSchema,
+  systemPromptCustomizationSchema,
+]);
+export type StoredAppPromptPreferences = z.infer<typeof storedAppPromptPreferencesSchema>;
+export const APP_SYSTEM_PROMPT_ENTRY = "runtime/app_system_prompt";

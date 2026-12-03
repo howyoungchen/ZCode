@@ -4,9 +4,9 @@
  * 需要跨窗口同步的状态通过 BroadcastService 广播。
  * 广播频道前缀 "state:" 表示状态同步类消息。
  */
-import { create } from "zustand";
-import type { IBroadcastService, BroadcastMessage } from "@zcode/services";
-import type { OAuthProviderId, UserInfo } from "@zcode/shared";
+import { create, createStore } from "zustand";
+import type { IBroadcastService, BroadcastMessage, ISettingService } from "@zcode/services";
+import type { AppPromptPreferences, OAuthProviderId, UserInfo } from "@zcode/shared";
 import type { CodingPlanResetType } from "@zcode/shared";
 import type { CodePreviewSettings } from "@/lib/codePreviewSettings.js";
 import type {
@@ -594,3 +594,22 @@ export function createZCodeStore(
 }
 
 export type ZCodeStore = ReturnType<typeof createZCodeStore>;
+
+export type PromptPreferencesDraft = AppPromptPreferences & { systemPrompt: string };
+
+const EMPTY_DRAFT: PromptPreferencesDraft = { systemPrompt: "", userPrefix: "", userSuffix: "" };
+export const initialPromptPreferences = {
+  draft: EMPTY_DRAFT,
+  baseline: EMPTY_DRAFT,
+  defaultSystemPrompt: "",
+  readState: "loading" as "loading" | "ready" | "error",
+  saving: false,
+};
+
+// 分区卸载后，草稿和在途写入仍然由同一个 store 持有。
+export const promptPreferencesStore = createStore(() => ({
+  ...initialPromptPreferences,
+  service: null as ISettingService | null,
+  generation: 0,
+  loadRequestId: 0,
+}));

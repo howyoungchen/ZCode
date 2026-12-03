@@ -1159,7 +1159,7 @@ const ruRU: Record<string, string> = {
   "quickPick.command.switchThemeToDark": "Включить тёмную тему",
   "quickPick.command.switchThemeToLight": "Включить светлую тему",
   "quickPick.command.mcpServers": "MCP-серверы",
-  "quickPick.command.personalization": "Персонализация",
+  "quickPick.command.personalization": "Промпты",
   "quickPick.command.skills": "Навыки",
   "quickPick.command.toggleSidebar": "Показать/скрыть боковую панель",
   "quickPick.command.toggleTerminal": "Показать/скрыть терминал",
@@ -3579,21 +3579,23 @@ const ruRU: Record<string, string> = {
   "settings.replyLanguageLocalOnly":
     "Язык ответов можно задать только в локальном приложении. Откройте «Настройки → Поведение и инструменты» в настольном приложении.",
   "settings.memory": "Память",
-  "settings.personalization.title": "Персонализация",
-  "settings.personalization.description":
-    "Добавьте пользовательские инструкции, чтобы настроить ответы агента. Инструкции применяются к будущим диалогам локального агента; удалённые устройства настраиваются отдельно.",
-  "settings.personalization.placeholder": "Добавьте пользовательские инструкции...",
-  "settings.personalization.editorLabel": "Редактор пользовательских инструкций",
-  "settings.personalization.saved": "Сохранено; действует для новых диалогов",
-  "settings.personalization.saveFailed": "Не удалось сохранить. Проверьте логи",
-  "settings.personalization.loadFailed":
-    "Не удалось загрузить пользовательские инструкции. Проверьте логи",
+  "settings.personalization.title": "Промпты",
+  "settings.personalization.description": "Применяется к новым диалогам на этом устройстве.",
+  "settings.personalization.system": "Системный промпт",
+  "settings.personalization.affixDescription":
+    "Текст добавляется до и после сообщения пользователя с сохранением пробелов и переносов строк.",
+  "settings.personalization.userPrefix": "Префикс пользовательского промпта",
+  "settings.personalization.userSuffix": "Суффикс пользовательского промпта",
+  "settings.personalization.resetSystem": "Восстановить значения по умолчанию",
+  "settings.personalization.systemRequired": "Введите системный промпт.",
+  "settings.personalization.saved": "Сохранено. Применяется к новым диалогам.",
+  "settings.personalization.saveFailed": "Не удалось сохранить промпты.",
+  "settings.personalization.loadFailed": "Не удалось загрузить промпты.",
   "settings.personalization.localOnly":
-    "Пользовательские инструкции можно изменить только в локальном приложении. Откройте «Настройки → Персонализация» в настольном приложении.",
+    "Для редактирования откройте «Настройки → Промпты» в настольном приложении.",
   "settings.personalization.unsaved": "Несохранённые изменения",
-  "settings.personalization.sizeCount": "{used} / {limit}",
   "settings.personalization.sizeOverLimit":
-    "Содержимое превышает лимит 100 KB, который читает агент; всё сверх него игнорируется. Сократите перед сохранением.",
+    "Лимит каждого поля — 100 КБ. Сократите текст перед сохранением.",
   "settings.memory.workspaceMemory": "Память рабочего пространства",
   "settings.memoryDescription":
     "Сохранять и повторно использовать долгосрочный контекст в рабочих пространствах. Применяется к новым сеансам и может увеличить число запросов к модели и расход токенов.",

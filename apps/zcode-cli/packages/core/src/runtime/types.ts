@@ -3,7 +3,7 @@ import type { SessionControlBinding } from "../tool/session-control/contract.js"
 import type {
   ExecutionState,
   RequestVerificationReason,
-  SystemPromptCustomization,
+  StoredAppPromptPreferences,
 } from "@zcode/shared";
 import type { GetAgentDefinitions, LoadAgentDefinitions } from "../subagent/definitions.js";
 import type { RuntimeInputPresentation, TurnExecutionModelFallbackReason } from "@zcode/contracts";
@@ -261,7 +261,7 @@ export interface AgentRuntimeConfig {
 
   // Context Builder config
   systemPrompt?: string;
-  appSystemPrompt?: SystemPromptCustomization;
+  appPromptPreferences?: StoredAppPromptPreferences;
   /**
    * 动态工作流子代理的身份输入：在场即让
    * context builder 走「基座 + 工作流子代理契约 + persona 叠加」路径，而不是把 persona 当

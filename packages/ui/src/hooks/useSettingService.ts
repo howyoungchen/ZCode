@@ -2,7 +2,22 @@
  * useSettingService —— 设置服务 hooks
  */
 import { useState, useEffect, useCallback } from "react";
-import { APP_RUNTIME_PREFERENCES_CHANGED_BROADCAST_CHANNEL, type AppSettings } from "@zcode/shared";
+import {
+  APP_PROMPT_MAX_BYTES,
+  APP_RUNTIME_PREFERENCES_CHANGED_BROADCAST_CHANNEL,
+  DEFAULT_APP_PROMPT_PREFERENCES,
+  type AppSettings,
+  type StoredAppPromptPreferences,
+} from "@zcode/shared";
+import { useStore } from "zustand";
+import { toast } from "@/components/ui/toast.js";
+import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import { logger } from "@/logger.js";
+import {
+  initialPromptPreferences,
+  promptPreferencesStore,
+  type PromptPreferencesDraft,
+} from "@/store/index.js";
 import type { IServiceAccessor, ISettingService } from "@zcode/services";
 import { useServices } from "./useServices.js";
 import { usePlatform } from "./usePlatform.js";
@@ -213,5 +228,143 @@ export function useRecentProjects() {
       const updated = [path, ...current.filter((p) => p !== path)].slice(0, 10);
       await update({ recentProjects: updated });
     },
+  };
+}
+
+const encoder = new TextEncoder();
+
+function sameDraft(left: PromptPreferencesDraft, right: PromptPreferencesDraft) {
+  return (
+    left.systemPrompt === right.systemPrompt &&
+    left.userPrefix === right.userPrefix &&
+    left.userSuffix === right.userSuffix
+  );
+}
+
+function toDraft(
+  saved: StoredAppPromptPreferences,
+  defaultSystemPrompt: string,
+): PromptPreferencesDraft {
+  if ("systemPrompt" in saved) {
+    return { ...saved, systemPrompt: saved.systemPrompt ?? defaultSystemPrompt };
+  }
+  // 旧文件中的正文随表单显示，提交后才使用新的固定正文格式。
+  const systemPrompt = !saved.content.trim()
+    ? defaultSystemPrompt
+    : saved.mode === "append"
+      ? `${defaultSystemPrompt}\n\n${saved.content}`
+      : saved.content;
+  return { ...DEFAULT_APP_PROMPT_PREFERENCES, systemPrompt };
+}
+
+export function usePromptPreferences() {
+  const { intl } = useZCodeIntl();
+  const { settingService, zcodeAgentService } = useServices();
+  const state = useStore(promptPreferencesStore);
+  const { draft, baseline, defaultSystemPrompt, readState, saving } =
+    state.service === settingService ? state : initialPromptPreferences;
+
+  const load = useCallback(async () => {
+    const current = promptPreferencesStore.getState();
+    const sameService = current.service === settingService;
+    const generation = current.generation + (sameService ? 0 : 1);
+    const loadRequestId = current.loadRequestId + 1;
+    promptPreferencesStore.setState({
+      ...(sameService ? {} : initialPromptPreferences),
+      service: settingService,
+      generation,
+      loadRequestId,
+    });
+    try {
+      const [saved, defaultText] = await Promise.all([
+        settingService.getPromptPreferences?.(),
+        zcodeAgentService.getDefaultFixedSystemPrompt(),
+      ]);
+      if (!saved) throw new Error("Prompt preferences unavailable");
+      const received = toDraft(saved, defaultText);
+      promptPreferencesStore.setState((latest) => {
+        if (latest.generation !== generation || latest.loadRequestId !== loadRequestId)
+          return latest;
+        const keepDraft =
+          !sameDraft(latest.draft, latest.baseline) && sameDraft(received, latest.baseline);
+        return {
+          draft: keepDraft ? latest.draft : received,
+          baseline: received,
+          defaultSystemPrompt: defaultText,
+          readState: "ready",
+        };
+      });
+    } catch (error) {
+      logger.warn("[PromptPreferences] 读取提示词失败", {
+        errorName: error instanceof Error ? error.name : "Unknown",
+      });
+      promptPreferencesStore.setState((latest) =>
+        latest.generation === generation && latest.loadRequestId === loadRequestId
+          ? { readState: "error" }
+          : latest,
+      );
+    }
+  }, [settingService, zcodeAgentService]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const defaults = { ...DEFAULT_APP_PROMPT_PREFERENCES, systemPrompt: defaultSystemPrompt };
+  const dirty = !sameDraft(draft, baseline);
+  const overLimit = Object.values(draft).some(
+    (text) => encoder.encode(text).length > APP_PROMPT_MAX_BYTES,
+  );
+  const canEdit = readState === "ready" && !saving;
+  const systemRequired = readState === "ready" && !draft.systemPrompt.trim();
+  const canSave = canEdit && dirty && !overLimit && !systemRequired;
+
+  const save = async () => {
+    const current = promptPreferencesStore.getState();
+    if (
+      !canSave ||
+      current.saving ||
+      current.generation !== state.generation ||
+      current.draft !== draft
+    ) {
+      return;
+    }
+    const { generation } = current;
+    // 保存已开始时，任何在途读取都不能再覆盖这次提交的基线或草稿。
+    promptPreferencesStore.setState({ saving: true, loadRequestId: current.loadRequestId + 1 });
+    try {
+      const result = await settingService.savePromptPreferences?.({
+        ...draft,
+        systemPrompt: draft.systemPrompt === defaultSystemPrompt ? null : draft.systemPrompt,
+      });
+      if (!result) throw new Error("Prompt preferences unavailable");
+      if (promptPreferencesStore.getState().generation !== generation) return;
+      promptPreferencesStore.setState({ saving: false, baseline: draft });
+      toast(intl.formatMessage({ id: "settings.personalization.saved" }));
+    } catch (error) {
+      logger.warn("[PromptPreferences] 保存提示词失败", {
+        errorName: error instanceof Error ? error.name : "Unknown",
+      });
+      if (promptPreferencesStore.getState().generation !== generation) return;
+      promptPreferencesStore.setState({ saving: false });
+      toast(intl.formatMessage({ id: "settings.personalization.saveFailed" }));
+    }
+  };
+
+  return {
+    canEdit,
+    canReset: canEdit && !sameDraft(draft, defaults),
+    canSave,
+    dirty,
+    draft,
+    load,
+    overLimit,
+    readState,
+    systemRequired,
+    save,
+    update: (key: keyof PromptPreferencesDraft, value: string) =>
+      promptPreferencesStore.setState(({ draft }) => ({ draft: { ...draft, [key]: value } })),
+    cancel: () => promptPreferencesStore.setState({ draft: baseline }),
+    reset: () => promptPreferencesStore.setState({ draft: defaults }),
   };
 }

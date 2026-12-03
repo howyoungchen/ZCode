@@ -100,12 +100,13 @@ export {
 } from "./env.js";
 export * from "./errors.js";
 export {
+  APP_PROMPT_MAX_BYTES,
   APP_SYSTEM_PROMPT_ENTRY,
-  DEFAULT_SYSTEM_PROMPT_CUSTOMIZATION,
-  SYSTEM_PROMPT_MODES,
-  systemPromptCustomizationSchema,
-  type ProjectInstructionsTarget,
-  type SystemPromptCustomization,
+  DEFAULT_APP_PROMPT_PREFERENCES,
+  appPromptPreferencesSchema,
+  storedAppPromptPreferencesSchema,
+  type AppPromptPreferences,
+  type StoredAppPromptPreferences,
   USER_INSTRUCTIONS_MAX_BYTES,
   USER_INSTRUCTIONS_TOO_LARGE_ERROR_CODE,
 } from "./userInstructions.js";

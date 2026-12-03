@@ -189,7 +189,7 @@ import {
   zcodeRuntimeCapabilitiesSchema,
   zcodeSessionRuntimePreferencesResultSchema,
   zcodeBuiltinToolDefinitionsSchema,
-  zcodeSystemPromptPreviewSchema,
+  zcodeDefaultFixedSystemPromptSchema,
   type ZCodeBuiltinToolDefinition,
   zcodeSessionStateSnapshotSchema,
   zcodeSessionSubscribeResultSchema,
@@ -1740,6 +1740,7 @@ export function createZCodeAgentService(
   const sessionRuntimePreferencesAuthority = options?.sessionRuntimePreferencesAuthority ?? "local";
   const resolveSessionRuntimePreferences = options?.resolveSessionRuntimePreferences;
   let builtinToolDefinitions: Promise<ZCodeBuiltinToolDefinition[]> | undefined;
+  let defaultFixedSystemPrompt: Promise<string> | undefined;
 
   function invalidateWorkspaceClient(workspaceKey: string, client: ZCodeProtocolClient): void {
     for (const [key, pending] of pendingPermissions) {
@@ -4715,9 +4716,15 @@ export function createZCodeAgentService(
 
     getDynamicWorkflowClientConfig,
 
-    async getSystemPromptPreview(workspacePath = process.cwd()) {
-      const result = await processManager.inspectInstallation("system-prompt", workspacePath);
-      return zcodeSystemPromptPreviewSchema.parse(result);
+    getDefaultFixedSystemPrompt() {
+      defaultFixedSystemPrompt ??= processManager
+        .inspectInstallation("fixed-system-prompt", process.cwd())
+        .then((result) => zcodeDefaultFixedSystemPromptSchema.parse(result))
+        .catch((error) => {
+          defaultFixedSystemPrompt = undefined;
+          throw error;
+        });
+      return defaultFixedSystemPrompt;
     },
 
     async getBuiltinToolCatalog() {

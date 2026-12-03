@@ -1720,7 +1720,7 @@ export class ZCodeAgentProcessManager {
   }
 
   async inspectInstallation(
-    target: "built-in-tools" | "system-prompt",
+    target: "built-in-tools" | "fixed-system-prompt",
     workspacePath: string,
   ): Promise<unknown> {
     const command = await this.commandResolver({

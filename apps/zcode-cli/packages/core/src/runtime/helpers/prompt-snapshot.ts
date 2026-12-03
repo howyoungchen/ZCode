@@ -7,7 +7,7 @@
 // undefined 表示还没有快照，null 表示 compaction 已清掉。
 
 import { SESSION_ENTRY_PROMPT_SNAPSHOT, type ModelInputMessage } from "@zcode/contracts";
-import { APP_SYSTEM_PROMPT_ENTRY, type SystemPromptCustomization } from "@zcode/shared";
+import { APP_SYSTEM_PROMPT_ENTRY, type StoredAppPromptPreferences } from "@zcode/shared";
 import {
   countContextPrefixMessages,
   type RuntimeMessageEntry,
@@ -113,11 +113,11 @@ export function buildForkedPromptSnapshotEntry(
 }
 
 /** 会话选择独立于上下文窗口快照，压缩或换模型后仍使用创建时的提示词配置。 */
-export function buildAppSystemPromptEntry(
+export function buildAppPromptPreferencesEntry(
   sessionId: AgentRuntimeInternal["sessionId"],
-  prompt: SystemPromptCustomization | undefined,
+  prompt: StoredAppPromptPreferences | undefined,
 ) {
-  if (!prompt?.content.trim()) return undefined;
+  if (!prompt || ("mode" in prompt && !prompt.content.trim())) return undefined;
   const timestamp = Date.now();
   return {
     id: `${sessionId}:app-system-prompt`,

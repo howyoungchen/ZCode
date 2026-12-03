@@ -2127,16 +2127,7 @@ export function SettingsPage({
                             </ServiceProvider>
                           ) : activeSection === "personalization" ? (
                             <ServiceProvider services={localHostServices}>
-                              <PersonalizationSection
-                                isDesktop={Boolean(isDesktop)}
-                                workspacePath={
-                                  isRemoteModelProviderWorkspace ||
-                                  activeWorkspaceTab?.workspacePurpose === "conversation"
-                                    ? undefined
-                                    : activeWorkspacePath
-                                }
-                                workspaceIdentity={activeWorkspaceIdentity}
-                              />
+                              <PersonalizationSection isDesktop={Boolean(isDesktop)} />
                             </ServiceProvider>
                           ) : activeSection === "memory" ? (
                             <MemorySettingsPage

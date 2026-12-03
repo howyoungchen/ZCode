@@ -13,7 +13,10 @@ import type {
   TraceContext,
 } from "../deps.js";
 import { maybeLocalMicrocompactRuntimeEntries, throwIfTurnAborted } from "../helpers/index.js";
-import { shouldUseMidConversationSystem } from "../helpers/runtime-provider-request-messages.js";
+import {
+  runtimeUserPromptAffixes,
+  shouldUseMidConversationSystem,
+} from "../helpers/runtime-provider-request-messages.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { resolveAutoCompactPolicyConfig } from "./model-token-limits.js";
 import type { TurnRequestState } from "./turn-loop-state.js";
@@ -42,6 +45,7 @@ export async function microcompactIfNeeded(
     entries: context.turnRequestState.entries,
     lastAssistantCompletedAtMs: this.lastAssistantCompletedAtMs,
     useMidConversationSystem,
+    userPromptAffixes: runtimeUserPromptAffixes(this.config),
   });
 
   if (!result.payload) {

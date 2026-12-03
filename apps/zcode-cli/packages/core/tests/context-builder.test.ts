@@ -8,6 +8,7 @@ import { createTestRuntimeModel } from "./test-runtime-model.js";
 import { buildMemorySection } from "../src/context/sections/memory.js";
 import {
   buildCliPrefixSection,
+  buildDefaultFixedSystemPrompt,
   buildEnvInfoSection,
   buildGitSystemContextSection,
   buildIdentitySection,
@@ -121,7 +122,7 @@ describe("ContextBuilder meta user context", () => {
     const content = " Follow the project's naming rules.\n";
     const result = createContextBuilder({
       ...defaults,
-      appSystemPrompt: { mode: "append", content },
+      appPromptPreferences: { mode: "append", content },
     }).build();
     expect(result.systemMessages).toEqual([...base.systemMessages, { role: "system", content }]);
     expect(result.metaUserAttachments).toEqual(base.metaUserAttachments);
@@ -133,7 +134,7 @@ describe("ContextBuilder meta user context", () => {
     const base = createContextBuilder(defaults).build();
     const result = createContextBuilder({
       ...defaults,
-      appSystemPrompt: { mode: "replace", content },
+      appPromptPreferences: { mode: "replace", content },
     }).build();
     expect(result.systemMessages).toEqual([
       { role: "system", content, cacheControl: { type: "ephemeral" } },
@@ -142,9 +143,42 @@ describe("ContextBuilder meta user context", () => {
     expect(
       createContextBuilder({
         ...defaults,
-        appSystemPrompt: { mode: "replace", content: " " },
+        appPromptPreferences: { mode: "replace", content: " " },
       }).build().systemMessages,
     ).toEqual(base.systemMessages);
+  });
+  it("edits the fixed system text while retaining the default dynamic system and announcements", () => {
+    const defaults = { workingDirectory: "/workspace", envInfo: workspaceEnvironment };
+    const base = createContextBuilder(defaults).build();
+    const fixed = buildDefaultFixedSystemPrompt();
+    expect(fixed).toBe(
+      base.systemMessages
+        .slice(0, 2)
+        .map(({ content }) => content)
+        .join(""),
+    );
+    const content = " Ask for the expected result.\n";
+    const result = createContextBuilder({
+      ...defaults,
+      appPromptPreferences: { systemPrompt: content, userPrefix: "", userSuffix: "" },
+    }).build();
+    expect(result.systemMessages).toEqual([
+      { role: "system", content, cacheControl: { type: "ephemeral" } },
+      base.systemMessages[2],
+    ]);
+    expect(result.metaUserAttachments).toEqual(base.metaUserAttachments);
+
+    const nonMcs = createContextBuilder({
+      ...defaults,
+      midConversationSystem: false,
+      appPromptPreferences: {
+        systemPrompt: fixed + "\nExtra rule.",
+        userPrefix: "",
+        userSuffix: "",
+      },
+    }).build();
+    expect(nonMcs.systemMessages[0]?.content).toContain("`<system-reminder>` tags");
+    expect(nonMcs.systemMessages[0]?.content).toContain("Extra rule.");
   });
   it("renders CLI prefix, stable body, and dynamic system sections as separate system messages", () => {
     const result = createContextBuilder({

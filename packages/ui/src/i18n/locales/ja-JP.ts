@@ -1177,7 +1177,7 @@ const jaJP: Record<string, string> = {
   "quickPick.command.switchThemeToDark": "ダークテーマに切り替え",
   "quickPick.command.switchThemeToLight": "ライトテーマに切り替え",
   "quickPick.command.mcpServers": "MCP サーバー",
-  "quickPick.command.personalization": "パーソナライズ",
+  "quickPick.command.personalization": "プロンプト",
   "quickPick.command.skills": "スキル",
   "quickPick.command.toggleSidebar": "サイドバーの表示切り替え",
   "quickPick.command.toggleTerminal": "ターミナルの表示切り替え",
@@ -3606,21 +3606,24 @@ const jaJP: Record<string, string> = {
   "settings.replyLanguageLocalOnly":
     "応答言語はローカルのデスクトップでのみ設定できます。デスクトップアプリで 設定 → 動作とツール を開いてください。",
   "settings.memory": "メモリ",
-  "settings.personalization.title": "パーソナライズ",
+  "settings.personalization.title": "プロンプト",
   "settings.personalization.description":
-    "カスタム指示を追加してエージェントの応答をパーソナライズします。指示はローカルエージェントの今後の会話に適用されます。リモートデバイスは別途構成が必要です。",
-  "settings.personalization.placeholder": "カスタム指示を追加...",
-  "settings.personalization.editorLabel": "カスタム指示エディター",
+    "この端末のエージェントで新しい会話を始めると適用されます。",
+  "settings.personalization.system": "システムプロンプト",
+  "settings.personalization.affixDescription":
+    "ユーザーメッセージの前後に、空白や改行を含めて入力した内容がそのまま付きます。",
+  "settings.personalization.userPrefix": "ユーザープロンプトの接頭辞",
+  "settings.personalization.userSuffix": "ユーザープロンプトの接尾辞",
+  "settings.personalization.resetSystem": "既定値に戻す",
+  "settings.personalization.systemRequired": "システムプロンプトを入力してください。",
   "settings.personalization.saved": "保存しました。新しい会話から有効になります",
-  "settings.personalization.saveFailed": "保存できませんでした。ログを確認してください",
-  "settings.personalization.loadFailed":
-    "カスタム指示を読み込めませんでした。ログを確認してください",
+  "settings.personalization.saveFailed": "プロンプトを保存できませんでした。",
+  "settings.personalization.loadFailed": "プロンプトを読み込めませんでした。",
   "settings.personalization.localOnly":
-    "カスタム指示はローカルのデスクトップでのみ編集できます。デスクトップアプリで 設定 → パーソナライズ を開いてください。",
+    "編集するにはデスクトップアプリで「設定 → プロンプト」を開いてください。",
   "settings.personalization.unsaved": "未保存の変更",
-  "settings.personalization.sizeCount": "{used} / {limit}",
   "settings.personalization.sizeOverLimit":
-    "内容がエージェントの読み込み上限 100 KB を超えています。超過分は無視されます。保存する前に削ってください。",
+    "各項目は 100 KB までです。テキストを短くしてから保存してください。",
   "settings.memory.workspaceMemory": "ワークスペースメモリ",
   "settings.memoryDescription":
     "ワークスペースで長期的なコンテキストを保存して再利用します。新しいセッションに適用され、モデルへのリクエストとトークンのコストが増える場合があります。",

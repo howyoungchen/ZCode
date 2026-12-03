@@ -402,13 +402,11 @@ export const TID_SETTINGS_PAGE = "settings-page";
 export const TID_SETTINGS_BACK_BUTTON = "settings-back-button";
 /** 设置页左侧分区入口（动态后缀为 section id） */
 export const TID_SETTINGS_SECTION_NAV = "settings-section-nav";
-/** 个性化（用户自定义指令）编辑器 */
-export const TID_SETTINGS_PERSONALIZATION_EDITOR = "settings-personalization-editor";
-/** 个性化保存按钮 */
+/** 提示词保存按钮 */
 export const TID_SETTINGS_PERSONALIZATION_SAVE = "settings-personalization-save";
-/** 个性化取消按钮 */
+/** 提示词取消按钮 */
 export const TID_SETTINGS_PERSONALIZATION_CANCEL = "settings-personalization-cancel";
-/** 个性化内容超限提示 */
+/** 提示词内容超限提示 */
 export const TID_SETTINGS_PERSONALIZATION_SIZE_HINT = "settings-personalization-size-hint";
 /** 常规设置中的增强 Find/Grep 开关 */
 export const TID_SETTINGS_TOOL_SEARCH_SELECT = "settings-tool-search-select";

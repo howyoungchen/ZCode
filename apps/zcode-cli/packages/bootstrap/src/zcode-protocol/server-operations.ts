@@ -10,8 +10,8 @@ import {
   BUILTIN_TOOL_DENYLIST_ENTRY,
   builtinToolDenylistSchema,
   APP_SYSTEM_PROMPT_ENTRY,
-  systemPromptCustomizationSchema,
-  type SystemPromptCustomization,
+  storedAppPromptPreferencesSchema,
+  type StoredAppPromptPreferences,
 } from "@zcode/shared";
 /* eslint-disable max-lines -- ZCode Protocol 的 session/workspace 方法共享同一个 server context 与 snapshot helpers，迁移期先集中维护。 */
 import { observeSessionDebug } from "./session-debug.js";
@@ -210,7 +210,7 @@ interface SessionStartupPreferences {
   modelContextBudgetStrategy: ZCodeModelContextBudgetStrategy;
   nativeSearchEnhancementsEnabled: boolean;
   builtinToolDenylist?: readonly string[];
-  appSystemPrompt?: SystemPromptCustomization;
+  appPromptPreferences?: StoredAppPromptPreferences;
   toolSearchMode: AppToolSearchMode;
   totalTokensReminderEnabled: boolean;
   agentAlwaysBackgroundEnabled: boolean;
@@ -3744,7 +3744,7 @@ async function resolveSessionStartupPreferences(
       modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
       nativeSearchEnhancementsEnabled: source.parent.nativeSearchEnhancementsEnabled,
       builtinToolDenylist: source.parent.builtinToolDenylist,
-      appSystemPrompt: source.parent.appSystemPrompt,
+      appPromptPreferences: source.parent.appPromptPreferences,
       toolSearchMode: source.parent.toolSearchMode,
       totalTokensReminderEnabled: source.parent.totalTokensReminderEnabled,
       agentAlwaysBackgroundEnabled: source.parent.agentAlwaysBackgroundEnabled,
@@ -3772,7 +3772,8 @@ async function resolveSessionStartupPreferences(
     modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
     nativeSearchEnhancementsEnabled: runtimePreferences.nativeSearchEnhancementsEnabled,
     builtinToolDenylist: resolveBuiltinToolDenylist(runtimePreferences.toolDenylist),
-    appSystemPrompt: runtimePreferences.appSystemPrompt,
+    appPromptPreferences:
+      runtimePreferences.promptPreferences ?? runtimePreferences.appSystemPrompt,
     toolSearchMode: runtimePreferences.toolSearchMode,
     totalTokensReminderEnabled: runtimePreferences.totalTokensReminderEnabled,
     agentAlwaysBackgroundEnabled: runtimePreferences.agentAlwaysBackgroundEnabled,
@@ -3839,7 +3840,7 @@ async function materializeSessionRecord(
         builtinToolDenylistSchema.safeParse(tools?.at(-1)?.data).data,
       );
       // 既有会话只读创建时的选择；旧会话缺少条目即保留原本的默认提示词。
-      startupPreferences.appSystemPrompt = systemPromptCustomizationSchema.safeParse(
+      startupPreferences.appPromptPreferences = storedAppPromptPreferencesSchema.safeParse(
         prompt?.at(-1)?.data,
       ).data;
     }
@@ -3916,7 +3917,7 @@ async function createRecord(
         startupPreferences.builtinToolDenylist,
       ),
       builtinToolDenylist: startupPreferences.builtinToolDenylist,
-      appSystemPrompt: startupPreferences.appSystemPrompt,
+      appPromptPreferences: startupPreferences.appPromptPreferences,
       nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
       toolSearch: { mode: startupPreferences.toolSearchMode },
       totalTokensReminder: { enabled: startupPreferences.totalTokensReminderEnabled },
@@ -4042,7 +4043,7 @@ async function createRecord(
     modelContextBudgetStrategy: startupPreferences.modelContextBudgetStrategy,
     nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
     builtinToolDenylist: startupPreferences.builtinToolDenylist,
-    appSystemPrompt: startupPreferences.appSystemPrompt,
+    appPromptPreferences: startupPreferences.appPromptPreferences,
     toolSearchMode: startupPreferences.toolSearchMode,
     totalTokensReminderEnabled: startupPreferences.totalTokensReminderEnabled,
     agentAlwaysBackgroundEnabled: startupPreferences.agentAlwaysBackgroundEnabled,

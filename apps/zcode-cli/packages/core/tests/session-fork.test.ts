@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { APP_SYSTEM_PROMPT_ENTRY } from "@zcode/shared";
 import type {
   SessionGoal,
   MessageId,
@@ -1947,6 +1948,11 @@ describe("session fork history", () => {
   it("bundle commit 是 point-of-no-return：parent fork event 失败不反转 accepted child", async () => {
     const target = userMessage("msg_first_user" as MessageId, "edit me", 1);
     const childSessionId = "sess_committed_child" as SessionId;
+    const appPromptPreferences = {
+      systemPrompt: "Existing system text.",
+      userPrefix: "Before ",
+      userSuffix: " after.",
+    };
     let committedBundle: Parameters<NonNullable<SessionStorePort["commitForkBundle"]>>[0] | null =
       null;
     const parentSession = {
@@ -1964,7 +1970,7 @@ describe("session fork history", () => {
       appendEvent: async () => {
         throw new Error("parent event store unavailable");
       },
-      config: { agentName: "zcode-agent", mode: "build" },
+      config: { agentName: "zcode-agent", mode: "build", appPromptPreferences },
       createEvent: () => ({ type: "session.forked" }),
       getSessionModelSelection: () => ({
         modelId: "glm-4-air",
@@ -2022,6 +2028,13 @@ describe("session fork history", () => {
       }),
     ).resolves.toMatchObject({ forkedSessionId: childSessionId });
 
+    expect(committedBundle!.entries).toContainEqual(
+      expect.objectContaining({
+        sessionID: childSessionId,
+        type: APP_SYSTEM_PROMPT_ENTRY,
+        data: appPromptPreferences,
+      }),
+    );
     const notice = committedBundle!.messages.find((message) => message.info.role === "assistant");
     expect(notice?.info.role).toBe("assistant");
     if (notice?.info.role !== "assistant") return;

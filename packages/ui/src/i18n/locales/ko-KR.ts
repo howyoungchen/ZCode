@@ -1141,7 +1141,7 @@ const koKR: Record<string, string> = {
   "quickPick.command.switchThemeToDark": "다크 테마로 전환",
   "quickPick.command.switchThemeToLight": "라이트 테마로 전환",
   "quickPick.command.mcpServers": "MCP 서버",
-  "quickPick.command.personalization": "개인 설정",
+  "quickPick.command.personalization": "프롬프트",
   "quickPick.command.skills": "스킬",
   "quickPick.command.toggleSidebar": "사이드바 전환",
   "quickPick.command.toggleTerminal": "터미널 전환",
@@ -3514,21 +3514,22 @@ const koKR: Record<string, string> = {
   "settings.replyLanguageLocalOnly":
     "응답 언어는 로컬 데스크톱에서만 설정할 수 있습니다. 데스크톱 앱에서 설정 → 동작 및 도구를 여세요.",
   "settings.memory": "메모리",
-  "settings.personalization.title": "개인 설정",
-  "settings.personalization.description":
-    "사용자 지정 지침을 추가하여 에이전트 응답을 개인화합니다. 지침은 로컬 에이전트의 이후 대화에 적용되며, 원격 기기는 별도로 구성해야 합니다.",
-  "settings.personalization.placeholder": "사용자 지정 지침 추가...",
-  "settings.personalization.editorLabel": "사용자 지정 지침 편집기",
+  "settings.personalization.title": "프롬프트",
+  "settings.personalization.description": "이 기기에서 시작하는 새 대화에 적용됩니다.",
+  "settings.personalization.system": "시스템 프롬프트",
+  "settings.personalization.affixDescription":
+    "공백과 줄바꿈을 포함하여 입력한 그대로 사용자 메시지 앞뒤에 붙습니다.",
+  "settings.personalization.userPrefix": "사용자 프롬프트 접두사",
+  "settings.personalization.userSuffix": "사용자 프롬프트 접미사",
+  "settings.personalization.resetSystem": "기본값 복원",
+  "settings.personalization.systemRequired": "시스템 프롬프트를 입력하세요.",
   "settings.personalization.saved": "저장되었습니다. 새 대화에 적용됩니다",
-  "settings.personalization.saveFailed": "저장하지 못했습니다. 로그를 확인하세요",
-  "settings.personalization.loadFailed":
-    "사용자 지정 지침을 불러오지 못했습니다. 로그를 확인하세요",
-  "settings.personalization.localOnly":
-    "사용자 지정 지침은 로컬 데스크톱에서만 편집할 수 있습니다. 데스크톱 앱에서 설정 → 개인 설정을 여세요.",
+  "settings.personalization.saveFailed": "프롬프트를 저장하지 못했습니다.",
+  "settings.personalization.loadFailed": "프롬프트를 불러오지 못했습니다.",
+  "settings.personalization.localOnly": "편집하려면 데스크톱 앱에서 설정 → 프롬프트를 여세요.",
   "settings.personalization.unsaved": "저장되지 않은 변경 사항",
-  "settings.personalization.sizeCount": "{used} / {limit}",
   "settings.personalization.sizeOverLimit":
-    "내용이 에이전트가 읽는 100 KB 한도를 초과합니다. 초과분은 무시됩니다. 저장하기 전에 줄이세요.",
+    "각 필드는 최대 100 KB입니다. 텍스트를 줄인 후 저장하세요.",
   "settings.memory.workspaceMemory": "워크스페이스 메모리",
   "settings.memoryDescription":
     "워크스페이스에서 장기 컨텍스트를 저장하고 재사용합니다. 새 세션에 적용되며 모델 요청과 토큰 비용이 늘어날 수 있습니다.",

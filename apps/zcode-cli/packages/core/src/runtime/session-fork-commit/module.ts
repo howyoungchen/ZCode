@@ -16,7 +16,7 @@ import {
 } from "../helpers/index.js";
 import { buildExecutionStateEntry, readRuntimeExecutionState } from "../execution-state.js";
 import {
-  buildAppSystemPromptEntry,
+  buildAppPromptPreferencesEntry,
   buildForkedPromptSnapshotEntry,
 } from "../helpers/prompt-snapshot.js";
 import { buildBuiltinToolDenylistEntry } from "../../tool/tool-visibility.js";
@@ -238,9 +238,9 @@ export function buildAtomicConversationForkBundle(
     childSessionId,
     runtime.config.builtinToolDenylist,
   );
-  const appSystemPromptEntry = buildAppSystemPromptEntry(
+  const appPromptPreferencesEntry = buildAppPromptPreferencesEntry(
     childSessionId,
-    runtime.config.appSystemPrompt,
+    runtime.config.appPromptPreferences,
   );
   const environmentUpdate = buildForkEnvironmentUpdate(
     runtime,
@@ -336,7 +336,7 @@ export function buildAtomicConversationForkBundle(
       // system 不含按会话变化的值；child 的 Gen UI 目录在 fork 时写入环境更新。
       ...(forkedPromptSnapshotEntry ? [forkedPromptSnapshotEntry] : []),
       ...(builtinToolDenylistEntry ? [builtinToolDenylistEntry] : []),
-      ...(appSystemPromptEntry ? [appSystemPromptEntry] : []),
+      ...(appPromptPreferencesEntry ? [appPromptPreferencesEntry] : []),
     ],
     ...(goal ? { goal } : {}),
     ...(options.initialInput ? { initialInput: options.initialInput } : {}),

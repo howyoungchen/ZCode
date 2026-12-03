@@ -700,11 +700,14 @@ export function previewSessionContextAnnouncement(
 }
 
 function usesDefaultGitContext({ config }: AgentRuntimeInternal): boolean {
-  const appReplacement =
+  const prompts = config.appPromptPreferences;
+  const legacyReplacement =
     !config.workflowActor &&
-    config.appSystemPrompt?.mode === "replace" &&
-    Boolean(config.appSystemPrompt.content.trim());
-  return !config.subagentContext && !config.systemPrompt?.trim() && !appReplacement;
+    prompts &&
+    "mode" in prompts &&
+    prompts.mode === "replace" &&
+    prompts.content.trim();
+  return !config.subagentContext && !config.systemPrompt?.trim() && !legacyReplacement;
 }
 
 function rememberNonGitDirectory(runtime: AgentRuntimeInternal, directory: string): void {

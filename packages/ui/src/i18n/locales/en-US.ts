@@ -3994,34 +3994,22 @@ const enUS: Record<string, string> = {
   "settings.builtinTools.category.code": "Code execution",
   "settings.builtinTools.category.plugins": "Plugin discovery",
   "settings.builtinTools.category.runtime": "Runtime mechanisms",
-  "settings.personalization.description":
-    "Add custom instructions to personalize Agent responses. Instructions apply to future conversations of the local Agent; remote devices need separate configuration.",
+  "settings.personalization.description": "Applies to new conversations on this device.",
   "settings.personalization.system": "System prompt",
-  "settings.personalization.global": "Global user instructions",
-  "settings.personalization.project": "Project instructions",
-  "settings.personalization.projectUnavailable":
-    "Open a local workspace to edit its root AGENTS.md.",
-  "settings.personalization.mode": "Mode",
-  "settings.personalization.mode.append": "Append",
-  "settings.personalization.mode.replace": "Replace",
-  "settings.personalization.mode.append.description":
-    "Adds a system message after the CLI defaults in new conversations.",
-  "settings.personalization.mode.replace.description":
-    "Uses your text as the complete system prompt in new conversations and skips the default dynamic sections.",
-  "settings.personalization.preview": "Default CLI prompt",
-  "settings.personalization.previewFailed": "Could not load the default CLI prompt.",
-  "settings.personalization.resetSystem": "Restore default",
-  "settings.personalization.placeholder": "Add custom instructions...",
-  "settings.personalization.editorLabel": "Custom instructions editor",
-  "settings.personalization.saved": "Saved; effective for new conversations",
-  "settings.personalization.saveFailed": "Failed to save. Check the logs",
-  "settings.personalization.loadFailed": "Failed to load custom instructions. Check the logs",
+  "settings.personalization.affixDescription":
+    "The prefix and suffix are joined to the user message exactly as entered, including spaces and line breaks.",
+  "settings.personalization.userPrefix": "User prompt prefix",
+  "settings.personalization.userSuffix": "User prompt suffix",
+  "settings.personalization.resetSystem": "Restore defaults",
+  "settings.personalization.systemRequired": "Enter a system prompt.",
+  "settings.personalization.saved": "Saved. Applies to new conversations.",
+  "settings.personalization.saveFailed": "Could not save the prompts.",
+  "settings.personalization.loadFailed": "Could not load the prompts.",
   "settings.personalization.localOnly":
-    "Custom instructions can only be edited on the local desktop. Open Settings → Personalization in the desktop app.",
+    "To edit prompts, open Settings → Prompts in the desktop app.",
   "settings.personalization.unsaved": "Unsaved changes",
-  "settings.personalization.sizeCount": "{used} / {limit}",
   "settings.personalization.sizeOverLimit":
-    "Content exceeds the 100 KB limit the Agent reads; anything beyond it is ignored. Trim before saving.",
+    "Each field can contain up to 100 KB. Shorten the text to save.",
   "settings.memory.workspaceMemory": "Workspace Memory",
   "settings.memoryDescription":
     "Save and reuse long-term context in workspaces. Applies to new sessions and may increase model requests and token costs.",

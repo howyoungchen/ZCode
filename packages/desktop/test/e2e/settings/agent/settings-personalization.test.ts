@@ -4,7 +4,6 @@ import {
   TID_SETTINGS_BACK_BUTTON,
   TID_SETTINGS_PAGE,
   TID_SETTINGS_PERSONALIZATION_CANCEL,
-  TID_SETTINGS_PERSONALIZATION_EDITOR,
   TID_SETTINGS_PERSONALIZATION_SAVE,
   TID_SETTINGS_PERSONALIZATION_SIZE_HINT,
   TID_SETTINGS_SECTION_NAV,
@@ -12,332 +11,184 @@ import {
   testId,
 } from "@zcode/shared/test-ids";
 import {
-  DEFAULT_WORKSPACE,
   clearAppData,
   clickTestIdByDom,
+  DEFAULT_WORKSPACE,
   getE2EAppDataPaths,
+  setInputValueByTestIdDom,
   waitForWorkspaceApp,
 } from "#e2e/helpers/desktop-app";
 import { sel } from "#e2e/helpers/selectors";
 import { prepareV4ConversationE2E } from "#e2e/helpers/v4-conversation";
 
-const PERSONALIZATION_INSTRUCTIONS = "E2E_PZ_INSTRUCTIONS 永远用中文回复，先给结论。";
+const SYSTEM = "system-prompt-editor";
+const PREFIX = "user-prompt-prefix";
+const SUFFIX = "user-prompt-suffix";
+const promptPath = () => join(getE2EAppDataPaths().storageRoot, "system-prompt.json");
+const savedPrompts = {
+  systemPrompt: "E2E_GF04_FIXED\nAnswer briefly.",
+  userPrefix: "E2E_GF04_BEFORE\n",
+  userSuffix: "\nE2E_GF04_AFTER",
+};
 
-/** 个性化编辑的文件就是 Agent 读取的 ~/.zcode/AGENTS.md；e2e 的 HOME 已指向隔离目录。 */
-function personalizationAgentsFile(): string {
-  return join(getE2EAppDataPaths().storageRoot, "AGENTS.md");
+async function selectSection(id: string) {
+  await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, id), { timeout: 15000 });
 }
 
-async function readAgentsFile(): Promise<string | null> {
-  try {
-    return await readFile(personalizationAgentsFile(), "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
-}
-
-/**
- * 用测试进程自己持有 AGENTS.md 的文件锁（owner pid 存活，宿主无法回收），
- * 让桌面 Host 的 saveUserInstructions 阻塞到锁超时（默认 8s）后失败。
- * 用于构造「保存 in-flight → 切走分区 → 写入失败」的确定性时序。
- */
-async function holdAgentsFileLock(): Promise<() => Promise<void>> {
-  const lockDir = `${personalizationAgentsFile()}.lock`;
-  await mkdir(lockDir);
-  await writeFile(
-    join(lockDir, "owner-e2e-holder.json"),
-    `${JSON.stringify({ pid: process.pid, createdAt: Date.now(), token: "e2e-holder" })}\n`,
-  );
-  return async () => {
-    await rm(lockDir, { recursive: true, force: true });
-  };
-}
-
-async function openSettingsSection(sectionId: string) {
+async function openPrompts() {
   await clickTestIdByDom(TID_TASK_SETTINGS_BUTTON, { timeout: 15000 });
   await $(sel(TID_SETTINGS_PAGE)).waitForDisplayed({ timeout: 15000 });
-  await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, sectionId), {
+  await selectSection("personalization");
+  await $(sel(SYSTEM)).waitForEnabled({ timeout: 15000 });
+}
+
+async function expectSaved(value: unknown) {
+  const expected = JSON.stringify(value, null, 2) + "\n";
+  await browser.waitUntil(
+    async () => (await readFile(promptPath(), "utf8").catch(() => null)) === expected,
+    { timeout: 15000, timeoutMsg: "提示词设置没有按预期保存" },
+  );
+  await $(sel(TID_SETTINGS_PERSONALIZATION_SAVE)).waitForEnabled({
+    reverse: true,
     timeout: 15000,
-    timeoutMsg: `设置页没有出现分区入口：${sectionId}`,
   });
 }
 
-describe("设置页个性化（自定义指令）E2E", () => {
-  before(async () => {
-    await rm(personalizationAgentsFile(), { force: true });
+describe("GF-04 提示词设置", () => {
+  beforeEach(async () => {
+    const back = $(sel(TID_SETTINGS_BACK_BUTTON));
+    if (await back.isDisplayed()) await back.click();
+    await prepareV4ConversationE2E({ skipProvider: true });
+    await waitForWorkspaceApp(DEFAULT_WORKSPACE, 30000);
+    await rm(promptPath(), { force: true });
   });
 
   after(async () => {
     await clearAppData();
   });
 
-  beforeEach(async () => {
-    // 上一个用例可能停在设置页，先真实关闭遮挡层再进入本用例。
-    const back = $(sel(TID_SETTINGS_BACK_BUTTON));
-    if (await back.isDisplayed()) await back.click();
-    await prepareV4ConversationE2E({ skipProvider: true });
-    await waitForWorkspaceApp(DEFAULT_WORKSPACE, 30000);
-  });
-
-  it("PZ-00: 个性化是「Agent 能力」组的第一项", async () => {
-    await clickTestIdByDom(TID_TASK_SETTINGS_BUTTON, { timeout: 15000 });
-    await $(sel(TID_SETTINGS_PAGE)).waitForDisplayed({ timeout: 15000 });
-
-    const groupSections = await browser.execute(() => {
-      const group = document.querySelector(
-        '[aria-labelledby="settings-sidebar-group-agentCapabilities"]',
-      );
-      if (!group) return null;
-      return Array.from(group.querySelectorAll<HTMLElement>("[data-settings-section-nav]")).map(
-        (item) => item.dataset.settingsSectionNav ?? "",
-      );
-    });
-    expect(groupSections).not.toBeNull();
-    expect(groupSections?.[0]).toBe("personalization");
-    expect(groupSections).toContain("memory");
-  });
-
-  it("PZ-01: 点击个性化直达编辑器，保存后落盘 AGENTS.md", async () => {
-    await openSettingsSection("personalization");
-
-    const editor = $(sel(TID_SETTINGS_PERSONALIZATION_EDITOR));
-    await editor.waitForDisplayed({
-      timeout: 15000,
-      timeoutMsg: "点击个性化分区后没有直接出现编辑器",
-    });
-    // 单层交互：不经过任何二级入口，编辑器直接铺在内容区。
-    expect(await readAgentsFile()).toBeNull();
-    expect(await editor.getValue()).toBe("");
-    expect(await editor.getAttribute("placeholder")).toMatch(
-      /添加自定义指令|Add custom instructions/u,
-    );
-    await editor.setValue(PERSONALIZATION_INSTRUCTIONS);
-    expect(await readAgentsFile()).toBeNull();
-    await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, {
-      timeout: 15000,
-      timeoutMsg: "个性化保存按钮没有出现",
-    });
-    await browser.waitUntil(async () => (await readAgentsFile()) === PERSONALIZATION_INSTRUCTIONS, {
-      timeout: 15000,
-      timeoutMsg: "保存后没有把内容写入 ~/.zcode/AGENTS.md",
-    });
-  });
-
-  it("PZ-02: 文件是唯一事实源，重新进入回显且取消丢弃修改", async () => {
-    const seeded = "E2E_PZ_SEEDED 回显校验";
-    await writeFile(personalizationAgentsFile(), seeded);
-
-    await openSettingsSection("personalization");
-    const editor = $(sel(TID_SETTINGS_PERSONALIZATION_EDITOR));
-    await editor.waitForDisplayed({ timeout: 15000 });
-    await browser.waitUntil(async () => (await editor.getValue()) === seeded, {
-      timeout: 15000,
-      timeoutMsg: "进入分区后没有回显 AGENTS.md 的既有内容",
-    });
-
-    // 未修改时保存/取消均不可用。
-    expect(await $(sel(TID_SETTINGS_PERSONALIZATION_SAVE)).isEnabled()).toBe(false);
-    expect(await $(sel(TID_SETTINGS_PERSONALIZATION_CANCEL)).isEnabled()).toBe(false);
-
-    // 取消丢弃修改：编辑器回到基线，文件不变。
-    await editor.setValue("E2E_PZ_DISCARDED");
-    await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_CANCEL, { timeout: 15000 });
-    await browser.waitUntil(async () => (await editor.getValue()) === seeded, {
-      timeout: 15000,
-      timeoutMsg: "取消后没有恢复到已保存内容",
-    });
-    expect(await readAgentsFile()).toBe(seeded);
-
-    // 切走再切回，内容仍来自文件。
-    await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "general"), { timeout: 15000 });
-    await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "personalization"), {
-      timeout: 15000,
-    });
-    await editor.waitForDisplayed({ timeout: 15000 });
-    await browser.waitUntil(async () => (await editor.getValue()) === seeded, {
-      timeout: 15000,
-      timeoutMsg: "重新进入分区后没有回显 AGENTS.md 的内容",
-    });
-  });
-
-  it("PZ-03: 清空并保存后文件内容被清空", async () => {
-    await writeFile(personalizationAgentsFile(), "E2E_PZ_TO_CLEAR");
-
-    await openSettingsSection("personalization");
-    const editor = $(sel(TID_SETTINGS_PERSONALIZATION_EDITOR));
-    await editor.waitForDisplayed({ timeout: 15000 });
-    await browser.waitUntil(async () => (await editor.getValue()) === "E2E_PZ_TO_CLEAR", {
-      timeout: 15000,
-    });
-
-    // 不能用 setValue("")：chromedriver 的 clear 路径不触发 React 可见的 input 事件，
-    // 受控组件的草稿不更新、脏态门控不会放行保存。改用真实键盘全选删除。
-    await editor.click();
-    await browser.keys([process.platform === "darwin" ? "Meta" : "Control", "a"]);
-    await browser.keys("Backspace");
-    await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, { timeout: 15000 });
-    await browser.waitUntil(async () => (await readAgentsFile()) === "", {
-      timeout: 15000,
-      timeoutMsg: "清空保存后 AGENTS.md 内容没有被清空",
-    });
-  });
-
-  it("PZ-04: 超过 Agent 读取上限（100KB）的内容被阻断保存并提示", async () => {
-    await writeFile(personalizationAgentsFile(), "E2E_PZ_SIZE_BASE");
-
-    await openSettingsSection("personalization");
-    const editor = $(sel(TID_SETTINGS_PERSONALIZATION_EDITOR));
-    await editor.waitForDisplayed({ timeout: 15000 });
-    await browser.waitUntil(async () => (await editor.getValue()) === "E2E_PZ_SIZE_BASE", {
-      timeout: 15000,
-    });
-
-    // Agent 只读前 100KB（UTF-8 字节）；超限内容必须被 UI 阻断，不能保存成功后静默截断。
-    // 128KB 文本走 chromedriver 的 element/value 会超时；改用原生 value setter +
-    // input 事件注入，React 受控组件可感知且瞬时完成。
-    const oversized = `${"z".repeat(50 * 1024)}${"\u4e2d".repeat(25 * 1025)}`;
-    await browser.execute(
-      (editorTestId: string, text: string) => {
-        const textarea = document.querySelector<HTMLTextAreaElement>(
-          `[data-testid="${editorTestId}"]`,
-        )!;
-        const setter = Object.getOwnPropertyDescriptor(
-          window.HTMLTextAreaElement.prototype,
-          "value",
-        )!.set!;
-        setter.call(textarea, text);
-        textarea.dispatchEvent(new Event("input", { bubbles: true }));
-      },
-      TID_SETTINGS_PERSONALIZATION_EDITOR,
-      oversized,
-    );
-    await $(sel(TID_SETTINGS_PERSONALIZATION_SIZE_HINT)).waitForDisplayed({
-      timeout: 15000,
-      timeoutMsg: "超限提示没有出现",
-    });
-    // 超限时保存按钮不可用，文件保持基线内容。
-    expect(await $(sel(TID_SETTINGS_PERSONALIZATION_SAVE)).isEnabled()).toBe(false);
-    expect(await readAgentsFile()).toBe("E2E_PZ_SIZE_BASE");
-
-    // 删回限内后保存恢复可用。
-    await editor.click();
-    await browser.keys([process.platform === "darwin" ? "Meta" : "Control", "a"]);
-    await browser.keys("Backspace");
-    await editor.setValue("E2E_PZ_SIZE_OK");
-    await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, { timeout: 15000 });
-    await browser.waitUntil(async () => (await readAgentsFile()) === "E2E_PZ_SIZE_OK", {
-      timeout: 15000,
-      timeoutMsg: "回到限内后保存没有恢复",
-    });
-  });
-
-  it("PZ-05: 未保存草稿跨分区切换存活", async () => {
-    await writeFile(personalizationAgentsFile(), "E2E_PZ5_BASE");
-
-    await openSettingsSection("personalization");
-    const editor = $(sel(TID_SETTINGS_PERSONALIZATION_EDITOR));
-    await editor.waitForDisplayed({ timeout: 15000 });
-    await browser.waitUntil(async () => (await editor.getValue()) === "E2E_PZ5_BASE", {
-      timeout: 15000,
-    });
-
-    await editor.setValue("E2E_PZ5_DRAFT");
-    await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "general"), { timeout: 15000 });
-    await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "personalization"), {
-      timeout: 15000,
-    });
-    await editor.waitForDisplayed({ timeout: 15000 });
-    await browser.waitUntil(async () => (await editor.getValue()) === "E2E_PZ5_DRAFT", {
-      timeout: 15000,
-      timeoutMsg: "切走再切回后未保存草稿没有存活",
-    });
-    // 草稿只是存活，未被自动写入文件。
-    expect(await readAgentsFile()).toBe("E2E_PZ5_BASE");
-  });
-
-  it("PZ-06: 保存中切走分区且写入失败后，草稿仍可恢复重试", async function () {
-    this.timeout(60000);
-    await writeFile(personalizationAgentsFile(), "E2E_PZ6_BASE");
-
-    await openSettingsSection("personalization");
-    const editor = $(sel(TID_SETTINGS_PERSONALIZATION_EDITOR));
-    await editor.waitForDisplayed({ timeout: 15000 });
-    await browser.waitUntil(async () => (await editor.getValue()) === "E2E_PZ6_BASE", {
-      timeout: 15000,
-    });
-    await editor.setValue("E2E_PZ6_DRAFT");
-
-    // 持锁令宿主保存阻塞到超时（默认 8s）；点保存后立刻切走分区，
-    // 构造「保存 in-flight → 卸载 → 写入失败」的确定性时序。
-    const releaseLock = await holdAgentsFileLock();
+  it("直达预填的固定正文，显式保存三个字段并保护指令文件", async () => {
+    const agents = join(getE2EAppDataPaths().storageRoot, "AGENTS.md");
+    const instruction = "E2E_GF04_INSTRUCTIONS\n";
+    await mkdir(getE2EAppDataPaths().storageRoot, { recursive: true });
+    await writeFile(agents, instruction);
     try {
-      await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, { timeout: 15000 });
-      await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "general"), { timeout: 15000 });
-      // 等待锁超时失败落到已卸载组件的 store 收口（无 UI 可断言，按超时上限等）。
-      await browser.pause(9000);
-    } finally {
-      await releaseLock();
-    }
+      await openPrompts();
+      const group = await browser.execute(() =>
+        Array.from(
+          document.querySelectorAll<HTMLElement>(
+            '[aria-labelledby="settings-sidebar-group-agentCapabilities"] [data-settings-section-nav]',
+          ),
+          (item) => item.dataset.settingsSectionNav,
+        ),
+      );
+      expect(group[0]).toBe("personalization");
+      const builtIn = await $(sel(SYSTEM)).getValue();
+      expect(builtIn).toMatch(/^You are ZCode, an interactive agent/u);
+      expect(builtIn).toContain("# Harness");
+      expect(await $(sel(PREFIX)).getValue()).toBe("");
+      expect(await $(sel(SUFFIX)).getValue()).toBe("");
+      expect(await $(sel("system-prompt-mode")).isExisting()).toBe(false);
+      expect(await $(sel("project-prompt-editor")).isExisting()).toBe(false);
+      expect(await $(sel("settings-personalization-editor")).isExisting()).toBe(false);
 
-    // 重新进入：草稿仍在（模块级 store 存活），可再次保存成功。
-    await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "personalization"), {
-      timeout: 15000,
-    });
-    await editor.waitForDisplayed({ timeout: 15000 });
-    await browser.waitUntil(async () => (await editor.getValue()) === "E2E_PZ6_DRAFT", {
-      timeout: 15000,
-      timeoutMsg: "保存失败于卸载态后，草稿没有被恢复",
-    });
-    await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, { timeout: 15000 });
-    await browser.waitUntil(async () => (await readAgentsFile()) === "E2E_PZ6_DRAFT", {
-      timeout: 15000,
-      timeoutMsg: "恢复后的草稿重试保存没有落盘",
-    });
+      await setInputValueByTestIdDom(SYSTEM, savedPrompts.systemPrompt);
+      await setInputValueByTestIdDom(PREFIX, savedPrompts.userPrefix);
+      await setInputValueByTestIdDom(SUFFIX, savedPrompts.userSuffix);
+      await expect(readFile(promptPath(), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+      await $(sel(SUFFIX)).click();
+      await browser.keys([process.platform === "darwin" ? "Meta" : "Control", "s"]);
+      await expectSaved(savedPrompts);
+      if (process.platform !== "win32") {
+        expect((await stat(promptPath())).mode & 0o777).toBe(0o600);
+      }
+      expect(await readFile(agents, "utf8")).toBe(instruction);
+
+      await selectSection("general");
+      await selectSection("personalization");
+      await $(sel(SYSTEM)).waitForEnabled({ timeout: 15000 });
+      expect(await $(sel(SYSTEM)).getValue()).toBe(savedPrompts.systemPrompt);
+      expect(await $(sel(PREFIX)).getValue()).toBe(savedPrompts.userPrefix);
+      expect(await $(sel(SUFFIX)).getValue()).toBe(savedPrompts.userSuffix);
+      await clickTestIdByDom("system-prompt-reset", { timeout: 15000 });
+      expect(await $(sel(SYSTEM)).getValue()).toBe(builtIn);
+      expect(await $(sel(PREFIX)).getValue()).toBe("");
+      expect(await $(sel(SUFFIX)).getValue()).toBe("");
+      await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, { timeout: 15000 });
+      await expectSaved({ systemPrompt: null, userPrefix: "", userSuffix: "" });
+    } finally {
+      await rm(agents, { force: true });
+    }
   });
 
-  it("GF-04: 预览 CLI 原文并分别保存系统与项目提示词", async () => {
-    await openSettingsSection("personalization");
-    const userContent = await readAgentsFile();
-    await clickTestIdByDom("system-prompt-preview");
-    await browser.waitUntil(async () =>
-      (await browser.$(sel("system-prompt-preview-text")).getText()).includes("You are ZCode"),
-    );
+  it("保留跨分区草稿，取消后回到基线并在重读时采纳外部配置", async () => {
+    await writeFile(promptPath(), JSON.stringify(savedPrompts));
+    await openPrompts();
+    await setInputValueByTestIdDom(PREFIX, "E2E_GF04_DRAFT");
+    await selectSection("general");
+    await selectSection("personalization");
+    await $(sel(PREFIX)).waitForEnabled({ timeout: 15000 });
+    expect(await $(sel(PREFIX)).getValue()).toBe("E2E_GF04_DRAFT");
+    await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_CANCEL, { timeout: 15000 });
+    expect(await $(sel(PREFIX)).getValue()).toBe(savedPrompts.userPrefix);
 
-    const savedPrompt = join(getE2EAppDataPaths().storageRoot, "system-prompt.json");
-    const system = browser.$(sel("system-prompt-editor"));
-    await system.waitForEnabled();
-    await system.setValue("E2E_GF04_SYSTEM");
-    await browser.$(sel("system-prompt-mode")).selectByAttribute("value", "replace");
-    await clickTestIdByDom("system-prompt-save");
-    await browser.waitUntil(async () => {
-      const raw = await readFile(savedPrompt, "utf8").catch(() => "null");
-      return JSON.parse(raw)?.mode === "replace";
+    await setInputValueByTestIdDom(PREFIX, "E2E_GF04_STALE");
+    await selectSection("general");
+    await writeFile(promptPath(), JSON.stringify({ ...savedPrompts, userPrefix: "外部设置" }));
+    await selectSection("personalization");
+    await browser.waitUntil(async () => (await $(sel(PREFIX)).getValue()) === "外部设置", {
+      timeout: 15000,
     });
-    expect(JSON.parse(await readFile(savedPrompt, "utf8"))).toEqual({
-      mode: "replace",
-      content: "E2E_GF04_SYSTEM",
-    });
+    expect(await $(sel(TID_SETTINGS_PERSONALIZATION_SAVE)).isEnabled()).toBe(false);
+  });
 
-    const workspaceInstructions = join(DEFAULT_WORKSPACE, "AGENTS.md");
-    const project = browser.$(sel("project-prompt-editor"));
-    await project.waitForEnabled();
-    await project.setValue("E2E_GF04_PROJECT");
-    await clickTestIdByDom("project-prompt-save");
-    await browser.waitUntil(
-      async () =>
-        (await readFile(workspaceInstructions, "utf8").catch(() => "")) === "E2E_GF04_PROJECT",
+  it("回显旧系统正文，在显式保存时采用三字段格式", async () => {
+    const old = { mode: "append", content: "E2E_GF04_LEGACY" };
+    await writeFile(promptPath(), JSON.stringify(old));
+    await openPrompts();
+    const fixedText = await $(sel(SYSTEM)).getValue();
+    expect(fixedText).toMatch(/^You are ZCode, an interactive agent/u);
+    expect(fixedText.endsWith("\n\n" + old.content)).toBe(true);
+    expect(JSON.parse(await readFile(promptPath(), "utf8"))).toEqual(old);
+    await setInputValueByTestIdDom(PREFIX, "新前缀\n");
+    await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, { timeout: 15000 });
+    await expectSaved({ systemPrompt: fixedText, userPrefix: "新前缀\n", userSuffix: "" });
+  });
+
+  it("拦截空系统正文和超限 UTF-8 内容", async () => {
+    await openPrompts();
+    const defaultSystem = await $(sel(SYSTEM)).getValue();
+    await setInputValueByTestIdDom(SYSTEM, " ");
+    expect(await $(sel(TID_SETTINGS_PERSONALIZATION_SAVE)).isEnabled()).toBe(false);
+    await setInputValueByTestIdDom(SYSTEM, defaultSystem);
+    await setInputValueByTestIdDom(SUFFIX, "中".repeat(35 * 1024));
+    await $(sel(TID_SETTINGS_PERSONALIZATION_SIZE_HINT)).waitForDisplayed({ timeout: 15000 });
+    expect(await $(sel(TID_SETTINGS_PERSONALIZATION_SAVE)).isEnabled()).toBe(false);
+    await setInputValueByTestIdDom(SUFFIX, "\n限内文本");
+    await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, { timeout: 15000 });
+    await expectSaved({ systemPrompt: null, userPrefix: "", userSuffix: "\n限内文本" });
+  });
+
+  it("保存中切换分区，文件锁超时后仍可重试草稿", async () => {
+    const lockDir = `${promptPath()}.lock`;
+    await mkdir(lockDir);
+    await writeFile(
+      join(lockDir, "owner-e2e-holder.json"),
+      JSON.stringify({ pid: process.pid, createdAt: Date.now(), token: "e2e-holder" }),
     );
-    expect(await readAgentsFile()).toBe(userContent);
-    if (process.platform !== "win32") {
-      expect((await stat(savedPrompt)).mode & 0o777).toBe(0o600);
-      expect((await stat(workspaceInstructions)).mode & 0o777).toBe(0o600);
+    const newPrefix = "E2E_GF04_RETRY";
+    try {
+      await openPrompts();
+      await setInputValueByTestIdDom(PREFIX, newPrefix);
+      await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, { timeout: 15000 });
+      await selectSection("general");
+      await selectSection("personalization");
+      await $(sel(TID_SETTINGS_PERSONALIZATION_SAVE)).waitForEnabled({ timeout: 20000 });
+      expect(await $(sel(PREFIX)).getValue()).toBe(newPrefix);
+    } finally {
+      await rm(lockDir, { recursive: true, force: true });
     }
-    await clickTestIdByDom("system-prompt-reset");
-    await clickTestIdByDom("system-prompt-save");
-    await browser.waitUntil(
-      async () => JSON.parse(await readFile(savedPrompt, "utf8")).content === "",
-    );
-    expect(JSON.parse(await readFile(savedPrompt, "utf8")).mode).toBe("append");
+    await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, { timeout: 15000 });
+    await expectSaved({ systemPrompt: null, userPrefix: newPrefix, userSuffix: "" });
   });
 });

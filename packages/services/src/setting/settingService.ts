@@ -1,22 +1,21 @@
 import { builtinToolNameSchema, INTERNAL_BUILTIN_TOOL_NAMES } from "@zcode/shared";
-import { readFile, mkdir, rename, stat } from "node:fs/promises";
-import { dirname, isAbsolute, join } from "node:path";
+import { readFile, mkdir, rename } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import type {
   AppSettings,
   ProviderFamilyDomain,
   ProviderFamilyConnectionSelectionSettings,
-  ProjectInstructionsTarget,
 } from "@zcode/shared";
 import {
   appSettingsPatchSchema,
   appSettingsSchema,
-  DEFAULT_SYSTEM_PROMPT_CUSTOMIZATION,
+  DEFAULT_APP_PROMPT_PREFERENCES,
+  appPromptPreferencesSchema,
   formatLogPrefix,
   formatZodError,
   hasLegacyIncompatiblePersistedLocale,
-  isRemoteWorkspaceIdentity,
-  systemPromptCustomizationSchema,
+  storedAppPromptPreferencesSchema,
   toPersistedSettingsLocaleFields,
   USER_INSTRUCTIONS_MAX_BYTES,
   USER_INSTRUCTIONS_TOO_LARGE_ERROR_CODE,
@@ -280,13 +279,11 @@ export function createSettingServiceWithMigrations(dependencies: SettingServiceD
       return undefined;
     }
   };
-  const writePromptFile = async (filePath: string, content: string, createDirectory: boolean) => {
+  const writePromptFile = async (filePath: string, content: string) => {
     await enqueueUserInstructionsWrite(async () => {
-      if (createDirectory) {
-        // 锁文件依赖已存在的父目录，首次保存全局配置时先创建它。
-        maybeThrowInjectedFsFault({ operation: "mkdir", path: dirname(filePath) });
-        await mkdir(dirname(filePath), { recursive: true });
-      }
+      // 锁文件依赖已存在的父目录，首次保存全局配置时先创建它。
+      maybeThrowInjectedFsFault({ operation: "mkdir", path: dirname(filePath) });
+      await mkdir(dirname(filePath), { recursive: true });
       await withAtomicFileLock(filePath, async () => {
         maybeThrowInjectedFsFault({ operation: "writeFile", path: filePath });
         // 原子替换产生新 inode，固定 0600 避免放宽已有文件权限。
@@ -294,18 +291,6 @@ export function createSettingServiceWithMigrations(dependencies: SettingServiceD
       });
     });
     return { filePath };
-  };
-  const projectInstructionsFile = ({
-    workspacePath,
-    workspaceIdentity,
-  }: ProjectInstructionsTarget) => {
-    if (
-      !isAbsolute(workspacePath) ||
-      isRemoteWorkspaceIdentity(workspaceIdentity?.trim() || workspacePath)
-    ) {
-      throw new Error("Project instructions require a local workspace directory");
-    }
-    return join(workspacePath, "AGENTS.md");
   };
   const checkInstructionsSize = (content: string) => {
     if (Buffer.byteLength(content, "utf8") <= USER_INSTRUCTIONS_MAX_BYTES) return;
@@ -507,34 +492,19 @@ export function createSettingServiceWithMigrations(dependencies: SettingServiceD
 
     async saveUserInstructions(content: string): Promise<{ filePath: string }> {
       checkInstructionsSize(content);
-      return writePromptFile(userInstructionsFile, content, true);
+      return writePromptFile(userInstructionsFile, content);
     },
 
-    async getProjectInstructions(target) {
-      const filePath = projectInstructionsFile(target);
-      if (!(await stat(dirname(filePath))).isDirectory()) {
-        throw new Error("Project instructions require a local workspace directory");
-      }
-      return { content: (await readPromptFile(filePath)) ?? "", filePath };
-    },
-
-    async saveProjectInstructions(target, content) {
-      checkInstructionsSize(content);
-      return writePromptFile(projectInstructionsFile(target), content, false);
-    },
-
-    async getSystemPrompt() {
+    async getPromptPreferences() {
       const stored = await readPromptFile(systemPromptFile);
-      const prompt =
-        stored === undefined
-          ? DEFAULT_SYSTEM_PROMPT_CUSTOMIZATION
-          : systemPromptCustomizationSchema.parse(JSON.parse(stored));
-      return { ...prompt, filePath: systemPromptFile };
+      return stored === undefined
+        ? DEFAULT_APP_PROMPT_PREFERENCES
+        : storedAppPromptPreferencesSchema.parse(JSON.parse(stored));
     },
 
-    async saveSystemPrompt(prompt) {
-      const validated = systemPromptCustomizationSchema.parse(prompt);
-      return writePromptFile(systemPromptFile, `${JSON.stringify(validated, null, 2)}\n`, true);
+    async savePromptPreferences(prompt) {
+      const validated = appPromptPreferencesSchema.parse(prompt);
+      return writePromptFile(systemPromptFile, `${JSON.stringify(validated, null, 2)}\n`);
     },
   };
 
