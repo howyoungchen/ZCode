@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { APP_SYSTEM_PROMPT_ENTRY } from "@zcode/shared";
 import {
   SESSION_ENTRY_PROMPT_SNAPSHOT,
   createRootTraceContext,
@@ -129,8 +130,9 @@ const toolShape = (request: ModelRequest | undefined) =>
     inputSchema,
   }));
 const snapshotOf = (value: ReturnType<typeof createStore>) =>
-  [...value.entries.values()].find((entry) => entry.type === SESSION_ENTRY_PROMPT_SNAPSHOT)
-    ?.data as (PromptSnapshot & { cleared?: true }) | undefined;
+  [...value.entries.values()].find((entry) => entry.type === SESSION_ENTRY_PROMPT_SNAPSHOT)?.data as
+    | (PromptSnapshot & { cleared?: true })
+    | undefined;
 const recordedSystem = (value: ReturnType<typeof createStore>) =>
   (snapshotOf(value)?.system ?? []).map((message) => String(message.content)).join("");
 const prefixSystem = (entries: readonly RuntimeMessageEntry[]) =>
@@ -151,6 +153,28 @@ beforeEach(() => {
 });
 
 describe("prompt snapshot", () => {
+  it("persists the app system prompt separately and snapshots its full request text", async () => {
+    const appSystemPrompt = {
+      mode: "append" as const,
+      content: "  Session-specific system addition\n",
+    };
+    const runtime = createRuntime({ systemPrompt: undefined, appSystemPrompt });
+    await runtime.executeTurn("first");
+    const first = systemTexts(requests.at(-1));
+    expect(first.at(-1)).toBe(appSystemPrompt.content);
+    expect(
+      (await store.sessionEntries({ sessionID: sessionId, type: APP_SYSTEM_PROMPT_ENTRY }))[0]
+        ?.data,
+    ).toEqual(appSystemPrompt);
+
+    const { runtime: cold } = await resume({
+      systemPrompt: undefined,
+      appSystemPrompt: { mode: "replace", content: "Different configuration" },
+    });
+    await cold.executeTurn("resumed");
+    expect(systemTexts(requests.at(-1))).toEqual(first);
+  });
+
   it("records the first request and resends its system after an upgrade, with the current tools", async () => {
     const runtime = createRuntime();
     runtime.getToolRegistry().register(probeTool("Probe", "Probe v1"));

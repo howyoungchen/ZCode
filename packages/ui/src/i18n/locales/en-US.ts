@@ -1430,7 +1430,7 @@ const enUS: Record<string, string> = {
   "quickPick.command.switchThemeToDark": "Switch theme to dark",
   "quickPick.command.switchThemeToLight": "Switch theme to light",
   "quickPick.command.mcpServers": "MCP Servers",
-  "quickPick.command.personalization": "Personalization",
+  "quickPick.command.personalization": "Prompts",
   "quickPick.command.skills": "Skills",
   "quickPick.command.toggleSidebar": "Toggle sidebar",
   "quickPick.command.toggleTerminal": "Toggle terminal",
@@ -1908,6 +1908,7 @@ const enUS: Record<string, string> = {
   "welcome.loginFailed": "Login failed",
   "login.title": "Welcome to ZCode",
   "login.generic.description": "Connect a model provider with its API key.",
+  "login.generic.anthropicFormat": "Anthropic messages",
   "login.generic.openSettings": "Open model settings",
   "login.generic.invalidUrl": "Enter an HTTP or HTTPS endpoint without credentials in the URL.",
   "login.generic.saveFailed": "Could not save the provider. Check the settings and try again.",
@@ -3961,7 +3962,7 @@ const enUS: Record<string, string> = {
   "settings.replyLanguageLocalOnly":
     "The reply language can only be set on the local desktop. Open Settings → Behavior and tools in the desktop app.",
   "settings.memory": "Memory",
-  "settings.personalization.title": "Personalization",
+  "settings.personalization.title": "Prompts",
   "settings.builtinTools.title": "Built-in tools",
   "settings.builtinTools.description":
     "Changes apply to new sessions. Tool availability also depends on the session and its configuration.",
@@ -3995,6 +3996,21 @@ const enUS: Record<string, string> = {
   "settings.builtinTools.category.runtime": "Runtime mechanisms",
   "settings.personalization.description":
     "Add custom instructions to personalize Agent responses. Instructions apply to future conversations of the local Agent; remote devices need separate configuration.",
+  "settings.personalization.system": "System prompt",
+  "settings.personalization.global": "Global user instructions",
+  "settings.personalization.project": "Project instructions",
+  "settings.personalization.projectUnavailable":
+    "Open a local workspace to edit its root AGENTS.md.",
+  "settings.personalization.mode": "Mode",
+  "settings.personalization.mode.append": "Append",
+  "settings.personalization.mode.replace": "Replace",
+  "settings.personalization.mode.append.description":
+    "Adds a system message after the CLI defaults in new conversations.",
+  "settings.personalization.mode.replace.description":
+    "Uses your text as the complete system prompt in new conversations and skips the default dynamic sections.",
+  "settings.personalization.preview": "Default CLI prompt",
+  "settings.personalization.previewFailed": "Could not load the default CLI prompt.",
+  "settings.personalization.resetSystem": "Restore default",
   "settings.personalization.placeholder": "Add custom instructions...",
   "settings.personalization.editorLabel": "Custom instructions editor",
   "settings.personalization.saved": "Saved; effective for new conversations",
@@ -7877,6 +7893,7 @@ const enUS: Record<string, string> = {
   "chat.error.feedback": "Report issue",
   "chat.error.feedbackOpened": "Feedback opened with the error context attached",
   "chat.error.noAvailableModel": "No model available. Upgrade or set a custom model.",
+  "chat.error.genericNoAvailableModel": "No model is available. Configure a model provider.",
   "chat.error.remoteNoAvailableModel":
     "This remote device has no available model yet. Configure models on this computer first; they will sync to the remote device automatically after you save.",
   "chat.error.sendFailed": "Failed to send. Try again later.",

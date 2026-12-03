@@ -6063,6 +6063,27 @@ test("rejects force MCS outside prompt, target, or TUI commands", async () => {
   assert.equal(ctx.stdout.output(), "");
 });
 
+test("inspects the default system prompt without starting the protocol server", async () => {
+  const ctx = createContext([
+    "app-server",
+    "--stdio",
+    "--surface",
+    "desktop",
+    "--inspect",
+    "system-prompt",
+  ]);
+  const exitCode = await run(ctx, {
+    cwd: process.cwd,
+    runZCodeProtocolAgent: async () => {
+      assert.fail("An inspection must not create a server");
+    },
+  });
+  assert.equal(exitCode, 0, ctx.stderr.output());
+  const blocks: string[] = JSON.parse(ctx.stdout.output());
+  assert.match(blocks[0] ?? "", /You are ZCode/);
+  assert.ok(blocks.some((block) => block.includes("Context management")));
+});
+
 test("dispatches app-server stdio command to the ZCode Protocol runner without production dotenv", async () => {
   const ctx = createContext(["app-server", "--stdio"]);
   let called = false;

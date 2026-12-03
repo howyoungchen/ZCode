@@ -7,6 +7,7 @@
 // undefined 表示还没有快照，null 表示 compaction 已清掉。
 
 import { SESSION_ENTRY_PROMPT_SNAPSHOT, type ModelInputMessage } from "@zcode/contracts";
+import { APP_SYSTEM_PROMPT_ENTRY, type SystemPromptCustomization } from "@zcode/shared";
 import {
   countContextPrefixMessages,
   type RuntimeMessageEntry,
@@ -109,6 +110,23 @@ export function buildForkedPromptSnapshotEntry(
   const snapshot = runtime.promptSnapshot;
   if (!snapshot || !usesPromptSnapshot(runtime)) return undefined;
   return promptSnapshotEntry(childSessionId, structuredClone(snapshot));
+}
+
+/** 会话选择独立于上下文窗口快照，压缩或换模型后仍使用创建时的提示词配置。 */
+export function buildAppSystemPromptEntry(
+  sessionId: AgentRuntimeInternal["sessionId"],
+  prompt: SystemPromptCustomization | undefined,
+) {
+  if (!prompt?.content.trim()) return undefined;
+  const timestamp = Date.now();
+  return {
+    id: `${sessionId}:app-system-prompt`,
+    sessionID: sessionId,
+    type: APP_SYSTEM_PROMPT_ENTRY,
+    touchSession: false,
+    time: { created: timestamp, updated: timestamp },
+    data: prompt,
+  };
 }
 
 /**

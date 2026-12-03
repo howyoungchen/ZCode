@@ -2126,14 +2126,18 @@ export function SettingsPage({
                               <BuiltinToolsSection />
                             </ServiceProvider>
                           ) : activeSection === "personalization" ? (
-                            // 个性化指令编辑的是本机 ~/.zcode/AGENTS.md（Agent 实际读取的文件）。
-                            // 仅桌面本地入口可编辑：手机远控的 base services 可能归属远程
-                            // Source（remoteWorkspaceServiceCollection 注册的是远端 settingService），
-                            // 编辑会写错机器；Web 端只显示本地桌面端指引。
-                            <PersonalizationSection
-                              settingService={localHostServices.settingService}
-                              isDesktop={Boolean(isDesktop)}
-                            />
+                            <ServiceProvider services={localHostServices}>
+                              <PersonalizationSection
+                                isDesktop={Boolean(isDesktop)}
+                                workspacePath={
+                                  isRemoteModelProviderWorkspace ||
+                                  activeWorkspaceTab?.workspacePurpose === "conversation"
+                                    ? undefined
+                                    : activeWorkspacePath
+                                }
+                                workspaceIdentity={activeWorkspaceIdentity}
+                              />
+                            </ServiceProvider>
                           ) : activeSection === "memory" ? (
                             <MemorySettingsPage
                               workspacePath={activeWorkspacePath}

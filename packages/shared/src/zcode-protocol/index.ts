@@ -47,6 +47,7 @@ export * from "../off-peak-execution.js";
 import { modelSelectionSchema } from "../model-selection.js";
 import { APP_USAGE_RANGES, appUsageSnapshotSchema } from "../usage-stats.js";
 import { DYNAMIC_WORKFLOW_MODES } from "../dynamic-workflow-feature.js";
+import { systemPromptCustomizationSchema } from "../userInstructions.js";
 import { errorAttributionSchema } from "../zcode-protocol-v4/snapshot.js";
 import { workflowLaunchMetaSchema } from "../zcode-protocol-v4/workflow-row-meta.js";
 // 后台详情共享精简的只读响应 schema，不携带命令或计时元数据。
@@ -2208,6 +2209,7 @@ export const zcodeSessionRuntimePreferencesResultSchema = z
     additionalDirectories: z.array(nonEmptyString).max(256).optional(),
     nativeSearchEnhancementsEnabled: z.boolean(),
     toolDenylist: z.array(nonEmptyString).optional(),
+    appSystemPrompt: systemPromptCustomizationSchema.optional(),
     toolSearchMode: appToolSearchModeSchema.default("off"),
     // 旧 Host 缺席即关闭；CLI 只在创建或冷恢复 runtime 时读取。
     totalTokensReminderEnabled: z.boolean().default(false),
@@ -2225,6 +2227,7 @@ export const zcodeSessionRuntimePreferencesResultSchema = z
     ),
   })
   .strict();
+export const zcodeSystemPromptPreviewSchema = z.array(z.string());
 export type ZCodeSessionRuntimePreferencesResult = z.infer<
   typeof zcodeSessionRuntimePreferencesResultSchema
 >;

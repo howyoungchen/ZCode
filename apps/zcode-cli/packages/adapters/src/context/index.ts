@@ -6,6 +6,7 @@ import { readFile, stat } from "node:fs/promises";
 import { arch, homedir, release } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { CONTEXT_SOURCE_INSTRUCTIONS_READ_FAILED, formatLocalIsoDate } from "@zcode/contracts";
+import { USER_INSTRUCTIONS_MAX_BYTES } from "@zcode/shared";
 import type {
   ContextSourceDiagnostic,
   ContextSourcePort,
@@ -24,7 +25,6 @@ import type {
 import { findGitRoot, resolveGitSnapshot, resolveIsGitRepository } from "./git-snapshot.js";
 
 const DEFAULT_PRIORITY_FILES = ["AGENTS.md"];
-const DEFAULT_MAX_BYTES = 100 * 1024;
 
 export interface NodeContextSourceAdapterOptions {
   env?: NodeJS.ProcessEnv;
@@ -126,7 +126,7 @@ async function resolveUserInstructions(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<ResolvedUserInstructions | undefined> {
   const priorityFiles = options.priorityFiles ?? DEFAULT_PRIORITY_FILES;
-  const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+  const maxBytes = options.maxBytes ?? USER_INSTRUCTIONS_MAX_BYTES;
   const projectRoot = options.projectRoot ?? (await findProjectRoot(options.workingDirectory));
 
   const defaultUserInstructionFile = await findDefaultUserInstructionFile(priorityFiles, env);

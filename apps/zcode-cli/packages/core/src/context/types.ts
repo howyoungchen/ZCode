@@ -12,6 +12,7 @@ import type {
   UserInstructionsOptions,
 } from "@zcode/contracts";
 import type { AutoCompactPolicyConfig } from "../compact/index.js";
+import type { SystemPromptCustomization } from "@zcode/shared";
 import type { AgentProfile } from "../subagent/profile.js";
 
 export type {
@@ -39,6 +40,7 @@ export type ContextSource =
   | "memory" // 长期 memory read path
   | "current_date" // 当前日期
   | "custom_system_prompt" // 自定义 stable system body
+  | "app_system_prompt_append"
   | "workflow_actor_identity" // 动态工作流子代理身份：契约 + persona 叠加
   | "subagent_agent_prompt" // 子 agent 专属身份/任务 prompt
   | "subagent_notes" // 子 agent 通用操作提醒
@@ -145,6 +147,7 @@ export interface ContextBuilderConfig {
   agentProfiles?: readonly AgentProfile[];
   embeddedSearchEnabled?: boolean;
   customSystemPrompt?: string;
+  appSystemPrompt?: SystemPromptCustomization;
   /**
    * 动态工作流子代理（workflow child）的身份输入。在场即走 builder 的第三条路径：
    * 基座段（CLI prefix、安全行、Harness、memory）+ 工作流子代理契约 + persona 叠加，

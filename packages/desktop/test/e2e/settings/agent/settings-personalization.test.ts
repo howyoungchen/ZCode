@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   TID_SETTINGS_BACK_BUTTON,
@@ -294,5 +294,50 @@ describe("设置页个性化（自定义指令）E2E", () => {
       timeout: 15000,
       timeoutMsg: "恢复后的草稿重试保存没有落盘",
     });
+  });
+
+  it("GF-04: 预览 CLI 原文并分别保存系统与项目提示词", async () => {
+    await openSettingsSection("personalization");
+    const userContent = await readAgentsFile();
+    await clickTestIdByDom("system-prompt-preview");
+    await browser.waitUntil(async () =>
+      (await browser.$(sel("system-prompt-preview-text")).getText()).includes("You are ZCode"),
+    );
+
+    const savedPrompt = join(getE2EAppDataPaths().storageRoot, "system-prompt.json");
+    const system = browser.$(sel("system-prompt-editor"));
+    await system.waitForEnabled();
+    await system.setValue("E2E_GF04_SYSTEM");
+    await browser.$(sel("system-prompt-mode")).selectByAttribute("value", "replace");
+    await clickTestIdByDom("system-prompt-save");
+    await browser.waitUntil(async () => {
+      const raw = await readFile(savedPrompt, "utf8").catch(() => "null");
+      return JSON.parse(raw)?.mode === "replace";
+    });
+    expect(JSON.parse(await readFile(savedPrompt, "utf8"))).toEqual({
+      mode: "replace",
+      content: "E2E_GF04_SYSTEM",
+    });
+
+    const workspaceInstructions = join(DEFAULT_WORKSPACE, "AGENTS.md");
+    const project = browser.$(sel("project-prompt-editor"));
+    await project.waitForEnabled();
+    await project.setValue("E2E_GF04_PROJECT");
+    await clickTestIdByDom("project-prompt-save");
+    await browser.waitUntil(
+      async () =>
+        (await readFile(workspaceInstructions, "utf8").catch(() => "")) === "E2E_GF04_PROJECT",
+    );
+    expect(await readAgentsFile()).toBe(userContent);
+    if (process.platform !== "win32") {
+      expect((await stat(savedPrompt)).mode & 0o777).toBe(0o600);
+      expect((await stat(workspaceInstructions)).mode & 0o777).toBe(0o600);
+    }
+    await clickTestIdByDom("system-prompt-reset");
+    await clickTestIdByDom("system-prompt-save");
+    await browser.waitUntil(
+      async () => JSON.parse(await readFile(savedPrompt, "utf8")).content === "",
+    );
+    expect(JSON.parse(await readFile(savedPrompt, "utf8")).mode).toBe("append");
   });
 });

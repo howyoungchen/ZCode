@@ -649,7 +649,7 @@ export async function resolveSessionContextAnnouncement(
   signal?: AbortSignal,
 ): Promise<RuntimeAttachmentEntry | undefined> {
   // 子 agent 与自定义 system prompt 不带 Git（与 context builder 的分支相同）。
-  if (runtime.config.subagentContext || runtime.config.systemPrompt?.trim()) return undefined;
+  if (!usesDefaultGitContext(runtime)) return undefined;
   // 预取只服务第一次判断，不论这次历史里有没有 Git；否则很久之后的 compaction 会用到旧快照。
   const prefetched = runtime.sessionStartGitPrefetch === true;
   runtime.sessionStartGitPrefetch = false;
@@ -689,7 +689,7 @@ export function previewSessionContextAnnouncement(
   entries: readonly RuntimeMessageEntry[],
   contextResult: ContextBuildResult | undefined,
 ): RuntimeAttachmentEntry | undefined {
-  if (runtime.config.subagentContext || runtime.config.systemPrompt?.trim()) return undefined;
+  if (!usesDefaultGitContext(runtime)) return undefined;
   const last = lastAnnouncedAttachments(entries);
   if (last.has("session_context") || last.has("date")) return undefined;
   if (runtime.nonGitDirectories?.has(runtime.workingDirectory)) return undefined;
@@ -697,6 +697,14 @@ export function previewSessionContextAnnouncement(
     (item) => item.source === "session_context",
   )?.content;
   return content ? systemReminderAttachmentEntry("session_context", content) : undefined;
+}
+
+function usesDefaultGitContext({ config }: AgentRuntimeInternal): boolean {
+  const appReplacement =
+    !config.workflowActor &&
+    config.appSystemPrompt?.mode === "replace" &&
+    Boolean(config.appSystemPrompt.content.trim());
+  return !config.subagentContext && !config.systemPrompt?.trim() && !appReplacement;
 }
 
 function rememberNonGitDirectory(runtime: AgentRuntimeInternal, directory: string): void {

@@ -9,6 +9,15 @@ the current text, until its next compaction or session model change. Changes
 to this contract reach existing sessions only at those points; see
 [Prompt Snapshot](prompt-snapshot.md).
 
+## App prompt customization
+
+App sessions may receive a saved system prompt through runtime preferences. Append keeps the
+regular blocks byte for byte and sends the configured text as one following system block.
+Replace sends the supplied system text as the full system body. Runtime environment announcements,
+project/user instructions, tool execution permissions and actor-specific prompts keep their existing
+paths. A blank customization yields the built-in prompt. The CLI's read-only inspection command
+uses ContextBuilder to preview the default blocks without a configured provider.
+
 ## Goals
 
 - Fix the agent identity to `zcode-agent`; callers must not compose identity
@@ -24,10 +33,10 @@ to this contract reach existing sessions only at those points; see
 
 ## Stable Sections
 
-| Section              | Purpose                                                                                                       |
-| -------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Static Default Body  | ZCode role, authorized-security boundary, and compact harness guidance.                                       |
-| Dynamic Default Body | Code style, pronouns, risk, session guidance, memory, context management, finishing work, memory notes.       |
+| Section              | Purpose                                                                                                 |
+| -------------------- | ------------------------------------------------------------------------------------------------------- |
+| Static Default Body  | ZCode role, authorized-security boundary, and compact harness guidance.                                 |
+| Dynamic Default Body | Code style, pronouns, risk, session guidance, memory, context management, finishing work, memory notes. |
 
 The provider-visible `system[0]` CLI prefix is exactly
 `You are ZCode, an interactive agent`. The provider-visible static
@@ -65,7 +74,7 @@ never decides the wording a request sends. With MCS it is exactly:
 Without MCS, dynamic context arrives as user-side `<system-reminder>` blocks, and
 the bullet is exactly:
 
-`` - `<system-reminder>` tags in messages and tool results are injected by the harness, not the user. Hooks may intercept tool calls; treat hook output as user feedback. ``
+``- `<system-reminder>` tags in messages and tool results are injected by the harness, not the user. Hooks may intercept tool calls; treat hook output as user feedback.``
 
 The static block ends at the final `# Harness` bullet. Code-style and
 risk/reporting paragraphs must not be emitted in `system[1]`.
@@ -94,7 +103,7 @@ boundary is:
    external publishing, inspect-before-delete/overwrite, and truthful validation
    reporting.
 4. Optional `# Session-specific guidance` for slash skill invocation when the
-   Skill tool and at least one skill are available. Its bullet starts with ` - `.
+   Skill tool and at least one skill are available. Its bullet starts with `-`.
    Interactive shell input through `! <command>` is unsupported and is not advertised.
 5. Optional `# Memory` when an enabled Memory root is available, including an empty root.
 6. `# Context management` for long-context summary/continuation behavior,

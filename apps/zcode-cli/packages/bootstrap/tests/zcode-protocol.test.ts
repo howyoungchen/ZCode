@@ -12,6 +12,8 @@ import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { createSqliteSessionStore } from "@zcode/adapters/storage";
 import {
+  APP_SYSTEM_PROMPT_ENTRY,
+  BUILTIN_TOOL_DENYLIST_ENTRY,
   BUILTIN_MODEL_PROVIDER_IDS,
   elideSessionSnapshotForIndex,
   ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
@@ -3888,6 +3890,9 @@ describe("ZCodeProtocolAgentServer", () => {
     const preferenceRequests = attachSessionRuntimePreferencesResponder(server, () => ({
       nativeSearchEnhancementsEnabled: nativeSearchEnabled,
       toolDenylist: nativeSearchEnabled ? ["Bash"] : ["WebFetch", "ToolSearch"],
+      appSystemPrompt: nativeSearchEnabled
+        ? { mode: "replace", content: "New session body" }
+        : { mode: "append", content: "First session addition" },
       toolSearchMode,
       totalTokensReminderEnabled,
       agentAlwaysBackgroundEnabled,
@@ -3925,6 +3930,14 @@ describe("ZCodeProtocolAgentServer", () => {
     expect(createdAppOptions).toHaveLength(2);
     expect(createdAppOptions[0]?.runtimeConfig?.toolDisallowlist).toEqual(["WebFetch"]);
     expect(createdAppOptions[1]?.runtimeConfig?.toolDisallowlist).toEqual(["Bash"]);
+    expect(createdAppOptions[0]?.runtimeConfig?.appSystemPrompt).toEqual({
+      mode: "append",
+      content: "First session addition",
+    });
+    expect(createdAppOptions[1]?.runtimeConfig?.appSystemPrompt).toEqual({
+      mode: "replace",
+      content: "New session body",
+    });
     expect(createdAppOptions[0]?.runtimeConfig?.toolSearch).toEqual({ mode: "off" });
     expect(createdAppOptions[1]?.runtimeConfig?.toolSearch).toEqual({ mode: "local" });
     expect(createdAppOptions[0]?.runtimeConfig?.totalTokensReminder).toEqual({ enabled: false });
@@ -3955,6 +3968,23 @@ describe("ZCodeProtocolAgentServer", () => {
         version: "test-version",
         time: { created: 1, updated: 1 },
       });
+      const persistedPrompt = { mode: "append", content: "Original system addition" };
+      await store.saveSessionEntry?.({
+        id: `${sessionId}:app-system-prompt`,
+        sessionID: sessionId,
+        type: APP_SYSTEM_PROMPT_ENTRY,
+        touchSession: false,
+        time: { created: 1, updated: 1 },
+        data: persistedPrompt,
+      });
+      await store.saveSessionEntry?.({
+        id: `${sessionId}:builtin-tool-denylist`,
+        sessionID: sessionId,
+        type: BUILTIN_TOOL_DENYLIST_ENTRY,
+        touchSession: false,
+        time: { created: 1, updated: 1 },
+        data: ["WebFetch"],
+      });
       const server = new ZCodeProtocolAgentServer({
         createZCodeApp: (options) => {
           createdAppOptions.push(options);
@@ -3966,6 +3996,8 @@ describe("ZCodeProtocolAgentServer", () => {
       });
       const preferenceRequests = attachSessionRuntimePreferencesResponder(server, () => ({
         nativeSearchEnhancementsEnabled: false,
+        toolDenylist: ["Bash"],
+        appSystemPrompt: { mode: "replace", content: "Current settings body" },
         toolSearchMode: "auto",
         totalTokensReminderEnabled: true,
         agentAlwaysBackgroundEnabled: false,
@@ -3980,6 +4012,8 @@ describe("ZCodeProtocolAgentServer", () => {
       });
 
       expect(preferenceRequests).toHaveLength(1);
+      expect(createdAppOptions[0]?.runtimeConfig?.appSystemPrompt).toEqual(persistedPrompt);
+      expect(createdAppOptions[0]?.runtimeConfig?.toolDisallowlist).toEqual(["WebFetch"]);
       expect(createdAppOptions[0]?.runtimeConfig?.toolSearch).toEqual({ mode: "auto" });
       expect(createdAppOptions[0]?.runtimeConfig?.totalTokensReminder).toEqual({ enabled: true });
       expect(createdAppOptions[0]?.runtimeConfig?.subagents?.alwaysBackground).toBe(false);

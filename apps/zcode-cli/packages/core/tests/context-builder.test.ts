@@ -102,6 +102,50 @@ function memoryFixture(
 }
 
 describe("ContextBuilder meta user context", () => {
+  const workspaceEnvironment = {
+    cwd: "/workspace",
+    platform: "linux",
+    shell: "bash",
+    osVersion: "test",
+    nodeVersion: "test",
+    isGitRepository: false,
+  };
+
+  it("appends a separate system message and preserves the default provider prefix", () => {
+    const defaults = {
+      workingDirectory: "/workspace",
+      envInfo: workspaceEnvironment,
+      guidanceToolNames: ["Skill", "AskUserQuestion"],
+    };
+    const base = createContextBuilder(defaults).build();
+    const content = " Follow the project's naming rules.\n";
+    const result = createContextBuilder({
+      ...defaults,
+      appSystemPrompt: { mode: "append", content },
+    }).build();
+    expect(result.systemMessages).toEqual([...base.systemMessages, { role: "system", content }]);
+    expect(result.metaUserAttachments).toEqual(base.metaUserAttachments);
+  });
+
+  it("uses the replacement as the entire system body and retains user context", () => {
+    const defaults = { workingDirectory: "/workspace", envInfo: workspaceEnvironment };
+    const content = "Use the repository's build and verification workflow.";
+    const base = createContextBuilder(defaults).build();
+    const result = createContextBuilder({
+      ...defaults,
+      appSystemPrompt: { mode: "replace", content },
+    }).build();
+    expect(result.systemMessages).toEqual([
+      { role: "system", content, cacheControl: { type: "ephemeral" } },
+    ]);
+    expect(result.metaUserAttachments).toEqual(base.metaUserAttachments);
+    expect(
+      createContextBuilder({
+        ...defaults,
+        appSystemPrompt: { mode: "replace", content: " " },
+      }).build().systemMessages,
+    ).toEqual(base.systemMessages);
+  });
   it("renders CLI prefix, stable body, and dynamic system sections as separate system messages", () => {
     const result = createContextBuilder({
       workingDirectory: "/workspace",

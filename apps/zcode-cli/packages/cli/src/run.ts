@@ -4,8 +4,13 @@ import {
   storageMigrationReportSchema,
 } from "@zcode/shared/sqlite-migrations";
 import { extractDisallowedToolsArgs, parseGlobalArgs } from "./arguments.js";
-import { createNodeLoggerFactory } from "@zcode/adapters";
-import { describeBuiltInTools, getRuntimeInfo, type PresentationSurface } from "@zcode/core";
+import { createNodeContextSourceAdapter, createNodeLoggerFactory } from "@zcode/adapters";
+import {
+  createContextBuilder,
+  describeBuiltInTools,
+  getRuntimeInfo,
+  type PresentationSurface,
+} from "@zcode/core";
 import { color, formatJson, supportsColor } from "@zcode/core";
 import { getZCodeCopy, isUiLocale, type UiLocale } from "@zcode/i18n";
 import type { RunContext, GlobalOptions, GlobalOutputFormat } from "@zcode/shared-types";
@@ -683,6 +688,18 @@ export const run = async (ctx: RunContext, deps: RunDependencies = {}): Promise<
     case "app-server":
       if (parsed.values.inspect === "built-in-tools") {
         ctx.stdout.write(JSON.stringify(describeBuiltInTools()) + "\n");
+        return 0;
+      }
+      if (parsed.values.inspect === "system-prompt") {
+        const context = await createNodeContextSourceAdapter().resolveContextSources({
+          workingDirectory,
+        });
+        const { systemMessages } = createContextBuilder({
+          ...context,
+          presentationSurface,
+          guidanceToolNames: describeBuiltInTools().map((tool) => tool.name),
+        }).build();
+        ctx.stdout.write(JSON.stringify(systemMessages.map(({ content }) => content)) + "\n");
         return 0;
       }
       if (parsed.values.inspect !== undefined) {

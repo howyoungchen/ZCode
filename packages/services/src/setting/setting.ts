@@ -1,4 +1,8 @@
-import type { AppSettings } from "@zcode/shared";
+import type {
+  AppSettings,
+  ProjectInstructionsTarget,
+  SystemPromptCustomization,
+} from "@zcode/shared";
 import { ServiceChannels } from "@zcode/shared";
 import { createServiceDescriptor } from "../descriptors.js";
 
@@ -32,6 +36,15 @@ export interface ISettingService {
   getUserInstructions(): Promise<{ content: string; filePath: string }>;
   /** 原子写入用户自定义指令（个性化）文件，按需创建 `~/.zcode` 目录。 */
   saveUserInstructions(content: string): Promise<{ filePath: string }>;
+  getProjectInstructions?(
+    target: ProjectInstructionsTarget,
+  ): Promise<{ content: string; filePath: string }>;
+  saveProjectInstructions?(
+    target: ProjectInstructionsTarget,
+    content: string,
+  ): Promise<{ filePath: string }>;
+  getSystemPrompt?(): Promise<SystemPromptCustomization & { filePath: string }>;
+  saveSystemPrompt?(prompt: SystemPromptCustomization): Promise<{ filePath: string }>;
 }
 
 export const ISettingService = createServiceDescriptor<ISettingService>(ServiceChannels.Setting);

@@ -189,6 +189,7 @@ import {
   zcodeRuntimeCapabilitiesSchema,
   zcodeSessionRuntimePreferencesResultSchema,
   zcodeBuiltinToolDefinitionsSchema,
+  zcodeSystemPromptPreviewSchema,
   type ZCodeBuiltinToolDefinition,
   zcodeSessionStateSnapshotSchema,
   zcodeSessionSubscribeResultSchema,
@@ -4713,6 +4714,11 @@ export function createZCodeAgentService(
     },
 
     getDynamicWorkflowClientConfig,
+
+    async getSystemPromptPreview(workspacePath = process.cwd()) {
+      const result = await processManager.inspectInstallation("system-prompt", workspacePath);
+      return zcodeSystemPromptPreviewSchema.parse(result);
+    },
 
     async getBuiltinToolCatalog() {
       builtinToolDefinitions ??= processManager

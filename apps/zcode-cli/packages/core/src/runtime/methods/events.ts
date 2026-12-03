@@ -1,6 +1,7 @@
 import type { WorkspaceId } from "@zcode/contracts";
 import { buildExecutionStateEntry, readRuntimeExecutionState } from "../execution-state.js";
 import { buildBuiltinToolDenylistEntry } from "../../tool/tool-visibility.js";
+import { buildAppSystemPromptEntry } from "../helpers/prompt-snapshot.js";
 import {
   SESSION_ENTRY_TARGET_COMPLETION_VERIFICATION,
   SESSION_ENTRY_USER_INPUT_AUTO_RESOLUTION,
@@ -656,6 +657,8 @@ async function persistSession(
     );
     const tools = buildBuiltinToolDenylistEntry(this.sessionId, this.config.builtinToolDenylist);
     if (tools) await this.sessionStore.saveSessionEntry?.(tools);
+    const appSystemPrompt = buildAppSystemPromptEntry(this.sessionId, this.config.appSystemPrompt);
+    if (appSystemPrompt) await this.sessionStore.saveSessionEntry?.(appSystemPrompt);
     // `/workflow` 作为首轮时激活先于落盘（launch.md「On demand: activation」），entry 在这里补写。
     await writeDynamicWorkflowActivationEntryIfActivated(this);
     this.sessionPersisted = true;

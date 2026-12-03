@@ -21,6 +21,7 @@ import {
   type ZCodeAutomationBotDeliveryTarget,
   type ZCodeDeliveryKind,
   type ModelSelection,
+  type SystemPromptCustomization,
   type ZCodeModelContextBudgetStrategy,
   type ZCodeProtocolMessage,
   type ZCodeProtocolMethod,
@@ -96,6 +97,7 @@ export interface ZCodeProtocolSessionRecord {
   memoryEnabled: boolean;
   nativeSearchEnhancementsEnabled: boolean;
   builtinToolDenylist?: readonly string[];
+  appSystemPrompt?: SystemPromptCustomization;
   toolSearchMode: AppToolSearchMode;
   /** 创建或冷恢复时从 Host 读一次；fork 与旁路会话沿用父记录。 */
   totalTokensReminderEnabled: boolean;

@@ -86,22 +86,27 @@ export class ContextBuilder {
       : undefined;
     // 自定义 system prompt 原样发送，不 trim；只有全空白时视为未设置。
     const customSystemPrompt = this.config.customSystemPrompt;
-    const hasCustomSystemPrompt = Boolean(customSystemPrompt?.trim());
     // 工作流子代理身份：第三条路径。与
     // customSystemPrompt 互斥——两者同在只可能是接线错误（persona 该经 workflowActor 进来，
     // 不该再塞 systemPrompt），大声失败而不是默默二选一。
     const workflowActor = this.config.workflowActor;
-    if (workflowActor !== undefined && hasCustomSystemPrompt) {
+    if (workflowActor !== undefined && customSystemPrompt?.trim()) {
       throw new Error(
         "ContextBuilder: workflowActor and customSystemPrompt are mutually exclusive",
       );
     }
     const isWorkflowActor = workflowActor !== undefined;
+    const appSystemPrompt =
+      !isWorkflowActor && !customSystemPrompt?.trim() && this.config.appSystemPrompt?.content.trim()
+        ? this.config.appSystemPrompt
+        : undefined;
+    const replacesSystemPrompt = appSystemPrompt?.mode === "replace";
+    const hasCustomSystemPrompt = replacesSystemPrompt || Boolean(customSystemPrompt?.trim());
     const midConversationSystem = this.config.midConversationSystem !== false;
 
     // 1. CLI / 产品前缀。工作流子代理只向脚本返回结果，
     // 不使用面向用户交互的身份前缀，直接以工作流身份开头。
-    if (!isWorkflowActor) {
+    if (!isWorkflowActor && !replacesSystemPrompt) {
       sections.push(buildCliPrefixSection());
     }
 
@@ -113,7 +118,7 @@ export class ContextBuilder {
           source: "custom_system_prompt",
           injectionTarget: "system",
           cacheHint: "stable",
-          content: customSystemPrompt ? `\n${customSystemPrompt}` : "",
+          content: replacesSystemPrompt ? appSystemPrompt.content : `\n${customSystemPrompt}`,
         }),
       );
     } else if (workflowActor !== undefined) {
@@ -208,6 +213,17 @@ export class ContextBuilder {
 
     // 6. Custom sections
     sections.push(...this.customSections);
+    if (appSystemPrompt?.mode === "append") {
+      sections.push(
+        createSection({
+          name: "System Prompt Addition",
+          source: "app_system_prompt_append",
+          injectionTarget: "system",
+          cacheHint: "dynamic",
+          content: appSystemPrompt.content,
+        }),
+      );
+    }
 
     const orderedSections = orderSectionsForInjection(sections);
 
@@ -260,7 +276,10 @@ export class ContextBuilder {
 
     const dynamicSystemContent = buildSectionContent(
       sections.filter(
-        (section) => section.injectionTarget === "system" && section.cacheHint === "dynamic",
+        (section) =>
+          section.injectionTarget === "system" &&
+          section.cacheHint === "dynamic" &&
+          section.source !== "app_system_prompt_append",
       ),
     );
     if (dynamicSystemContent) {
@@ -271,6 +290,9 @@ export class ContextBuilder {
         cacheControl: EPHEMERAL_CACHE_CONTROL,
       });
     }
+
+    const addition = sections.find((section) => section.source === "app_system_prompt_append");
+    if (addition) messages.push({ role: "system", content: addition.content });
 
     return messages;
   }

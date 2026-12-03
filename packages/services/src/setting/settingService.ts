@@ -1,18 +1,22 @@
 import { builtinToolNameSchema, INTERNAL_BUILTIN_TOOL_NAMES } from "@zcode/shared";
-import { readFile, mkdir, rename } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { readFile, mkdir, rename, stat } from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
 import { homedir } from "node:os";
 import type {
   AppSettings,
   ProviderFamilyDomain,
   ProviderFamilyConnectionSelectionSettings,
+  ProjectInstructionsTarget,
 } from "@zcode/shared";
 import {
   appSettingsPatchSchema,
   appSettingsSchema,
+  DEFAULT_SYSTEM_PROMPT_CUSTOMIZATION,
   formatLogPrefix,
   formatZodError,
   hasLegacyIncompatiblePersistedLocale,
+  isRemoteWorkspaceIdentity,
+  systemPromptCustomizationSchema,
   toPersistedSettingsLocaleFields,
   USER_INSTRUCTIONS_MAX_BYTES,
   USER_INSTRUCTIONS_TOO_LARGE_ERROR_CODE,
@@ -256,6 +260,7 @@ export function createSettingServiceWithMigrations(dependencies: SettingServiceD
   const settingsFile = join(resolveUserHomeDir(), ".zcode", "v2", "setting.json");
   // 个性化指令文件与 settingsFile 同理：实例创建时取值，读取与写入始终同源。
   const userInstructionsFile = getAgentUserInstructionsFilePath();
+  const systemPromptFile = join(dirname(userInstructionsFile), "system-prompt.json");
   // 修复原因（评审 CR-01）：atomicWriteText 只保证单次替换完整，不保证多次保存的提交顺序；
   // 慢 IO 下旧写的 rename 可能晚于新写落地，用旧内容覆盖已保存的新内容。个性化指令的
   // 写入必须进程内 FIFO 排队（组件按草稿新旧顺序入队，队尾即最新内容），跨实例写入由
@@ -265,6 +270,48 @@ export function createSettingServiceWithMigrations(dependencies: SettingServiceD
     const queued = userInstructionsWriteQueue.then(write, write);
     userInstructionsWriteQueue = queued.catch(() => {});
     return queued;
+  };
+  const readPromptFile = async (filePath: string): Promise<string | undefined> => {
+    await userInstructionsWriteQueue;
+    try {
+      return await readFile(filePath, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      return undefined;
+    }
+  };
+  const writePromptFile = async (filePath: string, content: string, createDirectory: boolean) => {
+    await enqueueUserInstructionsWrite(async () => {
+      if (createDirectory) {
+        // 锁文件依赖已存在的父目录，首次保存全局配置时先创建它。
+        maybeThrowInjectedFsFault({ operation: "mkdir", path: dirname(filePath) });
+        await mkdir(dirname(filePath), { recursive: true });
+      }
+      await withAtomicFileLock(filePath, async () => {
+        maybeThrowInjectedFsFault({ operation: "writeFile", path: filePath });
+        // 原子替换产生新 inode，固定 0600 避免放宽已有文件权限。
+        await atomicWritePrivateTextFile(filePath, content);
+      });
+    });
+    return { filePath };
+  };
+  const projectInstructionsFile = ({
+    workspacePath,
+    workspaceIdentity,
+  }: ProjectInstructionsTarget) => {
+    if (
+      !isAbsolute(workspacePath) ||
+      isRemoteWorkspaceIdentity(workspaceIdentity?.trim() || workspacePath)
+    ) {
+      throw new Error("Project instructions require a local workspace directory");
+    }
+    return join(workspacePath, "AGENTS.md");
+  };
+  const checkInstructionsSize = (content: string) => {
+    if (Buffer.byteLength(content, "utf8") <= USER_INSTRUCTIONS_MAX_BYTES) return;
+    const error = new Error(`user instructions exceed ${USER_INSTRUCTIONS_MAX_BYTES} bytes`);
+    (error as Error & { code: string }).code = USER_INSTRUCTIONS_TOO_LARGE_ERROR_CODE;
+    throw error;
   };
   const getSettingsFile = () => settingsFile;
   const getSettingsDir = () => dirname(settingsFile);
@@ -452,48 +499,42 @@ export function createSettingServiceWithMigrations(dependencies: SettingServiceD
     },
 
     async getUserInstructions(): Promise<{ content: string; filePath: string }> {
-      // 读取等待已接纳的写入排空：保存后立即重开分区时不能把旧内容当基线。
-      await userInstructionsWriteQueue;
-      try {
-        const content = await readFile(userInstructionsFile, "utf8");
-        return { content, filePath: userInstructionsFile };
-      } catch (error) {
-        if (
-          error &&
-          typeof error === "object" &&
-          "code" in error &&
-          (error as { code?: string }).code === "ENOENT"
-        ) {
-          // 文件不存在等价于未配置个性化指令，不算错误。
-          return { content: "", filePath: userInstructionsFile };
-        }
-        throw error;
-      }
+      return {
+        content: (await readPromptFile(userInstructionsFile)) ?? "",
+        filePath: userInstructionsFile,
+      };
     },
 
     async saveUserInstructions(content: string): Promise<{ filePath: string }> {
-      // 最终校验用与 CLI 读取一致的共享常量，防止其他 RPC 调用方绕过 UI 写入超限内容
-      // （Agent 只读前 100KB，超限保存会让用户误以为全部生效）。
-      if (Buffer.byteLength(content, "utf8") > USER_INSTRUCTIONS_MAX_BYTES) {
-        const error = new Error(`user instructions exceed ${USER_INSTRUCTIONS_MAX_BYTES} bytes`);
-        (error as Error & { code: string }).code = USER_INSTRUCTIONS_TOO_LARGE_ERROR_CODE;
-        throw error;
+      checkInstructionsSize(content);
+      return writePromptFile(userInstructionsFile, content, true);
+    },
+
+    async getProjectInstructions(target) {
+      const filePath = projectInstructionsFile(target);
+      if (!(await stat(dirname(filePath))).isDirectory()) {
+        throw new Error("Project instructions require a local workspace directory");
       }
-      await enqueueUserInstructionsWrite(async () => {
-        // 修复原因（评审 CR-01 回归）：acquireFileLock 以不带 recursive 的 mkdir(lockFile)
-        // 创建锁文件，父目录 ~/.zcode 不存在时会 ENOENT 抛出——建目录必须发生在取锁之前，
-        // 否则首次保存（目录尚不存在）永远失败。
-        maybeThrowInjectedFsFault({ operation: "mkdir", path: dirname(userInstructionsFile) });
-        await mkdir(dirname(userInstructionsFile), { recursive: true });
-        await withAtomicFileLock(userInstructionsFile, async () => {
-          maybeThrowInjectedFsFault({ operation: "writeFile", path: userInstructionsFile });
-          // 修复原因（评审 CR-01 权限）：atomicWriteText 的临时文件不带 mode，rename 换 inode
-          // 后会把既有 0600 文件放宽为 umask 默认（常见 0644），同机其他账号可读。
-          // 私有写入固定 0600，只会收紧不会放宽权限。
-          await atomicWritePrivateTextFile(userInstructionsFile, content);
-        });
-      });
-      return { filePath: userInstructionsFile };
+      return { content: (await readPromptFile(filePath)) ?? "", filePath };
+    },
+
+    async saveProjectInstructions(target, content) {
+      checkInstructionsSize(content);
+      return writePromptFile(projectInstructionsFile(target), content, false);
+    },
+
+    async getSystemPrompt() {
+      const stored = await readPromptFile(systemPromptFile);
+      const prompt =
+        stored === undefined
+          ? DEFAULT_SYSTEM_PROMPT_CUSTOMIZATION
+          : systemPromptCustomizationSchema.parse(JSON.parse(stored));
+      return { ...prompt, filePath: systemPromptFile };
+    },
+
+    async saveSystemPrompt(prompt) {
+      const validated = systemPromptCustomizationSchema.parse(prompt);
+      return writePromptFile(systemPromptFile, `${JSON.stringify(validated, null, 2)}\n`, true);
     },
   };
 

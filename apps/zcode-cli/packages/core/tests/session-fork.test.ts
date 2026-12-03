@@ -1677,6 +1677,7 @@ describe("session fork history", () => {
     const createdSessions: unknown[] = [];
     const runtime = {
       rootTraceContext: { traceId: "trace_fork_title" },
+      config: {},
       sessionId: SESSION_ID,
       sessionStore: {
         createSession: async (input: unknown) => {

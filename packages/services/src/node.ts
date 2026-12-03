@@ -2661,7 +2661,10 @@ export function createLocalServices(options: {
           sessionRuntimePreferencesAuthority: "local" as const,
           resolveSessionRuntimePreferences: async (scope) => {
             // 预算已统一，不能把可选远端配置作为本地/手机 shared-host 建会话的前置条件。
-            const settings = await settingService.get();
+            const [settings, systemPrompt] = await Promise.all([
+              settingService.get(),
+              scope === "runtime-materialization" ? settingService.getSystemPrompt?.() : undefined,
+            ]);
             const modelContextBudgetStrategy = DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY;
             return {
               askUserQuestionAutoResolutionEnabled:
@@ -2669,6 +2672,9 @@ export function createLocalServices(options: {
               nativeSearchEnhancementsEnabled: settings.nativeSearchEnhancementsEnabled !== false,
               ...(scope === "runtime-materialization" && settings.builtinToolDenylist?.length
                 ? { toolDenylist: settings.builtinToolDenylist }
+                : {}),
+              ...(systemPrompt?.content.trim()
+                ? { appSystemPrompt: { mode: systemPrompt.mode, content: systemPrompt.content } }
                 : {}),
               toolSearchMode: settings.toolSearchMode ?? DEFAULT_APP_TOOL_SEARCH_MODE,
               totalTokensReminderEnabled: settings.totalTokensReminderEnabled === true,

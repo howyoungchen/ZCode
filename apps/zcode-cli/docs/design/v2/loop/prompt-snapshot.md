@@ -97,6 +97,12 @@ recorded the budget line keeps it; when it is on, a snapshot without the line st
 last until the next successful compaction or session model change; the countdown attachments follow
 the current value.
 
+App system prompt preferences are captured at new-session creation and persisted with the initial
+session record as `runtime/app_system_prompt`. On cold resume the saved preference is used after
+any normal snapshot invalidation. The setting itself never invalidates a snapshot. A fork copies the
+preference along with the parent's system snapshot. Sessions created before prompt customization keep
+their original default when the preference entry is absent.
+
 ## Failure and compatibility
 
 - A failed write logs a warning and the request continues.

@@ -9,6 +9,9 @@ import {
   OFF_PEAK_EXECUTION_TOOL_DENYLIST,
   BUILTIN_TOOL_DENYLIST_ENTRY,
   builtinToolDenylistSchema,
+  APP_SYSTEM_PROMPT_ENTRY,
+  systemPromptCustomizationSchema,
+  type SystemPromptCustomization,
 } from "@zcode/shared";
 /* eslint-disable max-lines -- ZCode Protocol 的 session/workspace 方法共享同一个 server context 与 snapshot helpers，迁移期先集中维护。 */
 import { observeSessionDebug } from "./session-debug.js";
@@ -30,7 +33,11 @@ import {
 } from "../zcode-protocol-v4/commands/prompt-turn.js";
 import { createModelExecutionContext } from "./model-execution.js";
 import type { SendInputOptions } from "../app/types.js";
-import { repairPersistedRemoteSessionPaths, resolveBuiltinToolDenylist, type TurnAttachment } from "@zcode/core";
+import {
+  repairPersistedRemoteSessionPaths,
+  resolveBuiltinToolDenylist,
+  type TurnAttachment,
+} from "@zcode/core";
 import {
   CoreErrorType,
   SESSION_ENTRY_TARGET_COMPLETION_VERIFICATION,
@@ -203,6 +210,7 @@ interface SessionStartupPreferences {
   modelContextBudgetStrategy: ZCodeModelContextBudgetStrategy;
   nativeSearchEnhancementsEnabled: boolean;
   builtinToolDenylist?: readonly string[];
+  appSystemPrompt?: SystemPromptCustomization;
   toolSearchMode: AppToolSearchMode;
   totalTokensReminderEnabled: boolean;
   agentAlwaysBackgroundEnabled: boolean;
@@ -2943,9 +2951,7 @@ interface LegacyGoalContinuation {
   canContinue: boolean;
 }
 
-function resolveLegacyGoalContinuation(
-  record: ZCodeProtocolSessionRecord,
-): LegacyGoalContinuation {
+function resolveLegacyGoalContinuation(record: ZCodeProtocolSessionRecord): LegacyGoalContinuation {
   const isPlanMode = record.app.runtime.getPlanEnabled?.() ?? record.app.getMode?.() === "plan";
   return { isPlanMode, canContinue: !isPlanMode && !record.activeAbortController };
 }
@@ -3738,6 +3744,7 @@ async function resolveSessionStartupPreferences(
       modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
       nativeSearchEnhancementsEnabled: source.parent.nativeSearchEnhancementsEnabled,
       builtinToolDenylist: source.parent.builtinToolDenylist,
+      appSystemPrompt: source.parent.appSystemPrompt,
       toolSearchMode: source.parent.toolSearchMode,
       totalTokensReminderEnabled: source.parent.totalTokensReminderEnabled,
       agentAlwaysBackgroundEnabled: source.parent.agentAlwaysBackgroundEnabled,
@@ -3765,6 +3772,7 @@ async function resolveSessionStartupPreferences(
     modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
     nativeSearchEnhancementsEnabled: runtimePreferences.nativeSearchEnhancementsEnabled,
     builtinToolDenylist: resolveBuiltinToolDenylist(runtimePreferences.toolDenylist),
+    appSystemPrompt: runtimePreferences.appSystemPrompt,
     toolSearchMode: runtimePreferences.toolSearchMode,
     totalTokensReminderEnabled: runtimePreferences.totalTokensReminderEnabled,
     agentAlwaysBackgroundEnabled: runtimePreferences.agentAlwaysBackgroundEnabled,
@@ -3822,13 +3830,18 @@ async function materializeSessionRecord(
       params.workspace ?? buildWorkspaceRef({ workspacePath: context.deps.cwd ?? process.cwd() }),
     );
     if (resume && source.kind === "host") {
-      const entries = await context.deps.sessionStore?.sessionEntries?.({
-        sessionID: sessionId,
-        type: BUILTIN_TOOL_DENYLIST_ENTRY,
-      });
-      startupPreferences.builtinToolDenylist = resolveBuiltinToolDenylist(
-        builtinToolDenylistSchema.safeParse(entries?.at(-1)?.data).data,
+      const [tools, prompt] = await Promise.all(
+        [BUILTIN_TOOL_DENYLIST_ENTRY, APP_SYSTEM_PROMPT_ENTRY].map((type) =>
+          context.deps.sessionStore?.sessionEntries?.({ sessionID: sessionId, type }),
+        ),
       );
+      startupPreferences.builtinToolDenylist = resolveBuiltinToolDenylist(
+        builtinToolDenylistSchema.safeParse(tools?.at(-1)?.data).data,
+      );
+      // 既有会话只读创建时的选择；旧会话缺少条目即保留原本的默认提示词。
+      startupPreferences.appSystemPrompt = systemPromptCustomizationSchema.safeParse(
+        prompt?.at(-1)?.data,
+      ).data;
     }
     return await createRecord(context, params, sessionId, resume, startupPreferences, trace);
   } catch (error) {
@@ -3897,8 +3910,13 @@ async function createRecord(
       // 修复原因：协议侧的工具允许/拒绝列表是 session 级安全边界，必须进入 runtimeConfig，
       // 不能只依赖 prompt 文本约束，否则内置工具和动态 MCP 工具仍可能越过调用面。
       toolAllowlist: "toolAllowlist" in params ? params.toolAllowlist : undefined,
-      toolDisallowlist: resolveSessionToolDenylist(params, workspace, startupPreferences.builtinToolDenylist),
+      toolDisallowlist: resolveSessionToolDenylist(
+        params,
+        workspace,
+        startupPreferences.builtinToolDenylist,
+      ),
       builtinToolDenylist: startupPreferences.builtinToolDenylist,
+      appSystemPrompt: startupPreferences.appSystemPrompt,
       nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
       toolSearch: { mode: startupPreferences.toolSearchMode },
       totalTokensReminder: { enabled: startupPreferences.totalTokensReminderEnabled },
@@ -4024,6 +4042,7 @@ async function createRecord(
     modelContextBudgetStrategy: startupPreferences.modelContextBudgetStrategy,
     nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
     builtinToolDenylist: startupPreferences.builtinToolDenylist,
+    appSystemPrompt: startupPreferences.appSystemPrompt,
     toolSearchMode: startupPreferences.toolSearchMode,
     totalTokensReminderEnabled: startupPreferences.totalTokensReminderEnabled,
     agentAlwaysBackgroundEnabled: startupPreferences.agentAlwaysBackgroundEnabled,

@@ -15,7 +15,10 @@ import {
   isHiddenReminderMessage,
 } from "../helpers/index.js";
 import { buildExecutionStateEntry, readRuntimeExecutionState } from "../execution-state.js";
-import { buildForkedPromptSnapshotEntry } from "../helpers/prompt-snapshot.js";
+import {
+  buildAppSystemPromptEntry,
+  buildForkedPromptSnapshotEntry,
+} from "../helpers/prompt-snapshot.js";
 import { buildBuiltinToolDenylistEntry } from "../../tool/tool-visibility.js";
 import { cloneModelSelection } from "../model-selection.js";
 import type { StableConversationForkGoalBoundary, WorkspaceForkResult } from "../types.js";
@@ -231,7 +234,14 @@ export function buildAtomicConversationForkBundle(
   const clonedEntries = entries.map((entry) => cloneVerifierEntryForAtomicFork(entry, identities));
   const modelSelectionEntry = buildModelSelectionEntry(childSessionId, modelSelection);
   const forkedPromptSnapshotEntry = buildForkedPromptSnapshotEntry(runtime, childSessionId);
-  const builtinToolDenylistEntry = buildBuiltinToolDenylistEntry(childSessionId, runtime.config.builtinToolDenylist);
+  const builtinToolDenylistEntry = buildBuiltinToolDenylistEntry(
+    childSessionId,
+    runtime.config.builtinToolDenylist,
+  );
+  const appSystemPromptEntry = buildAppSystemPromptEntry(
+    childSessionId,
+    runtime.config.appSystemPrompt,
+  );
   const environmentUpdate = buildForkEnvironmentUpdate(
     runtime,
     sourceMessages,
@@ -326,6 +336,7 @@ export function buildAtomicConversationForkBundle(
       // system 不含按会话变化的值；child 的 Gen UI 目录在 fork 时写入环境更新。
       ...(forkedPromptSnapshotEntry ? [forkedPromptSnapshotEntry] : []),
       ...(builtinToolDenylistEntry ? [builtinToolDenylistEntry] : []),
+      ...(appSystemPromptEntry ? [appSystemPromptEntry] : []),
     ],
     ...(goal ? { goal } : {}),
     ...(options.initialInput ? { initialInput: options.initialInput } : {}),

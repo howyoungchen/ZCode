@@ -1719,8 +1719,15 @@ export class ZCodeAgentProcessManager {
     return { ...managed.runtimeIdentity, workspaceKey: resolveWorkspaceKey(params) };
   }
 
-  async inspectInstallation(target: "built-in-tools", workspacePath: string): Promise<unknown> {
-    const command = await this.commandResolver({ workspacePath, workspaceKey: workspacePath });
+  async inspectInstallation(
+    target: "built-in-tools" | "system-prompt",
+    workspacePath: string,
+  ): Promise<unknown> {
+    const command = await this.commandResolver({
+      workspacePath,
+      workspaceKey: workspacePath,
+      ...(this.presentationSurface ? { presentationSurface: this.presentationSurface } : {}),
+    });
     if (!command) throw new Error("ZCode agent server command is not configured.");
     const { stdout } = await execFileAsync(
       command.command,
