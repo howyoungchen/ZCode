@@ -15,6 +15,7 @@ import { createCustomAboutDialogHtml } from "./aboutWindow.js";
 
 interface DesktopBuildMetadata {
   appVersion?: string;
+  displayVersion?: string;
   buildCommitId?: string;
   buildTime?: string;
   electronBuilderVersion?: string;
@@ -152,7 +153,12 @@ export function createAboutSnapshot(options: AboutSnapshotOptions = {}): AboutSn
   };
 
   return {
-    appVersion: normalizeValue(options.appVersion ?? buildMetadata?.appVersion ?? ZCODE_VERSION),
+    appVersion: normalizeValue(
+      buildMetadata?.displayVersion ??
+        options.appVersion ??
+        buildMetadata?.appVersion ??
+        ZCODE_VERSION,
+    ),
     buildCommitId: normalizeValue(buildMetadata?.buildCommitId ?? ZCODE_COMMIT),
     buildTime: normalizeValue(buildMetadata?.buildTime ?? ZCODE_BUILD_TIME),
     environment: normalizeValue(options.environment ?? ZCODE_ENV),

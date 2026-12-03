@@ -1,6 +1,36 @@
 import { describe, expect, it } from "vitest";
 import desktopBuilderConfig from "../electron-builder.config.js";
+import { resolveForkVersion } from "../scripts/build-metadata.mjs";
 import { resolveDesktopProductIdentity } from "../scripts/desktop-product-identity.mjs";
+
+describe("通用版桌面打包版本", () => {
+  const revisions = { "4.0.0": 2 };
+
+  it("为同一官方版本生成显示版本和语义化安装包版本", () => {
+    expect(resolveForkVersion("4.0.0", revisions)).toEqual({
+      displayVersion: "4.0.0p2",
+      packageVersion: "4.0.0-p.2",
+      forkRevision: 2,
+    });
+  });
+
+  it("新官方版本从 p1 开始，旧构建配置使用官方版本", () => {
+    expect(resolveForkVersion("4.1.2", revisions)).toEqual({
+      displayVersion: "4.1.2p1",
+      packageVersion: "4.1.2-p.1",
+      forkRevision: 1,
+    });
+    expect(resolveForkVersion("4.1.2")).toEqual({
+      displayVersion: "4.1.2",
+      packageVersion: "4.1.2",
+    });
+  });
+
+  it("拒绝无法编码为 Windows 构建号的值", () => {
+    expect(() => resolveForkVersion("4.0.0", { "4.0.0": 0 })).toThrow(/revision/i);
+    expect(() => resolveForkVersion("4.0.0", { "4.0.0": 65536 })).toThrow(/revision/i);
+  });
+});
 
 // Linux 打包目标契约：rpm 是 deb 之外的安装分发格式，不能改变既有更新链路。
 // latest.yml / electron-updater 在 Linux 上固定以 AppImage 作为更新产物，

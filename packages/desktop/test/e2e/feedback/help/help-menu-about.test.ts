@@ -131,10 +131,9 @@ async function assertAboutWindow() {
           const title = await window.webContents.executeJavaScript(
             'document.querySelector("#about-title")?.textContent',
           );
+          const displayVersion = electron.app.getVersion().replace(/-p\.(\d+)$/u, "p$1");
           return (
-            typeof title === "string" &&
-            title.includes("ZCode") &&
-            title.includes(electron.app.getVersion())
+            typeof title === "string" && title.includes("ZCode") && title.includes(displayVersion)
           );
         }),
       { timeout: 10_000, timeoutMsg: "关于窗口未显示应用名称和版本" },

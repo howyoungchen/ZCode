@@ -79,12 +79,36 @@ function resolveCommitId() {
   }
 }
 
+/**
+ * @param {string} appVersion
+ * @param {Record<string, number>} [revisions]
+ */
+export function resolveForkVersion(appVersion, revisions) {
+  if (revisions === undefined) {
+    return { displayVersion: appVersion, packageVersion: appVersion };
+  }
+  if (!/^\d+\.\d+\.\d+$/.test(appVersion)) {
+    throw new Error(`Invalid upstream version for fork packaging: ${appVersion}`);
+  }
+  const forkRevision = Object.hasOwn(revisions, appVersion) ? revisions[appVersion] : 1;
+  if (!Number.isInteger(forkRevision) || forkRevision < 1 || forkRevision > 65_535) {
+    throw new Error(`Invalid fork revision for ${appVersion}: ${forkRevision}`);
+  }
+  return {
+    displayVersion: `${appVersion}p${forkRevision}`,
+    packageVersion: `${appVersion}-p.${forkRevision}`,
+    forkRevision,
+  };
+}
+
 export function collectBuildMetadata() {
   const rootPackageJson = readJson(resolve(workspaceDir, "package.json"));
   const desktopPackageJson = readJson(resolve(desktopDir, "package.json"));
+  const appVersion = normalizeVersion(rootPackageJson.version);
 
   return {
-    appVersion: normalizeVersion(rootPackageJson.version),
+    appVersion,
+    ...resolveForkVersion(appVersion, rootPackageJson.zcodeForkRevisions),
     minCompatibleVersion: normalizeVersion(
       rootPackageJson.zcodeCompatibility?.minCompatibleVersion ?? rootPackageJson.version,
     ),
@@ -107,7 +131,8 @@ export function readBuildMetadata() {
     return {
       ...metadata,
       minCompatibleVersion:
-        typeof metadata.minCompatibleVersion === "string" && metadata.minCompatibleVersion.length > 0
+        typeof metadata.minCompatibleVersion === "string" &&
+        metadata.minCompatibleVersion.length > 0
           ? normalizeVersion(metadata.minCompatibleVersion)
           : normalizeVersion(metadata.appVersion),
     };
