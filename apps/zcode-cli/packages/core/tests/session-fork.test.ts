@@ -1950,8 +1950,6 @@ describe("session fork history", () => {
     const childSessionId = "sess_committed_child" as SessionId;
     const appPromptPreferences = {
       systemPrompt: "Existing system text.",
-      userPrefix: "Before ",
-      userSuffix: " after.",
     };
     let committedBundle: Parameters<NonNullable<SessionStorePort["commitForkBundle"]>>[0] | null =
       null;

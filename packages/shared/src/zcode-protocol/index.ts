@@ -48,7 +48,7 @@ import { modelSelectionSchema } from "../model-selection.js";
 import { APP_USAGE_RANGES, appUsageSnapshotSchema } from "../usage-stats.js";
 import { DYNAMIC_WORKFLOW_MODES } from "../dynamic-workflow-feature.js";
 import {
-  appPromptPreferencesSchema,
+  appPromptPreferencesReadSchema,
   systemPromptCustomizationSchema,
 } from "../userInstructions.js";
 import { errorAttributionSchema } from "../zcode-protocol-v4/snapshot.js";
@@ -2213,7 +2213,7 @@ export const zcodeSessionRuntimePreferencesResultSchema = z
     nativeSearchEnhancementsEnabled: z.boolean(),
     toolDenylist: z.array(nonEmptyString).optional(),
     appSystemPrompt: systemPromptCustomizationSchema.optional(),
-    promptPreferences: appPromptPreferencesSchema.optional(),
+    promptPreferences: appPromptPreferencesReadSchema.optional(),
     toolSearchMode: appToolSearchModeSchema.default("off"),
     // 旧 Host 缺席即关闭；CLI 只在创建或冷恢复 runtime 时读取。
     totalTokensReminderEnabled: z.boolean().default(false),

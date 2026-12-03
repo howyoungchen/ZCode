@@ -5668,8 +5668,8 @@ nodes:
 
   - id: "capability.prompt-settings"
     kind: "capability"
-    label: "Fixed system prompt and user message affixes"
-    aliases: ["提示词设置", "个性化", "系统提示词", "用户提示词前缀", "用户提示词后缀"]
+    label: "Fixed system prompt editor"
+    aliases: ["提示词设置", "个性化", "系统提示词"]
     docs: ["docs/fork/03-prompts-editor.md", "docs/ui/settings-personalization.md"]
     codeSeeds:
       - file: "packages/ui/src/settings/PersonalizationSection.tsx"
@@ -5682,11 +5682,9 @@ nodes:
         symbol: "ContextBuilder"
       - file: "apps/zcode-cli/packages/core/src/runtime/helpers/prompt-snapshot.ts"
         symbol: "buildAppPromptPreferencesEntry"
-      - file: "apps/zcode-cli/packages/core/src/runtime/helpers/provider-request-messages.ts"
-        symbol: "buildProviderRequestMessages"
     invariants:
-      - "The local Host owns one saved form. The CLI supplies the fixed default text and snapshots the three preferences for each new session."
-      - "Only request projection adds the user affixes. Instruction file discovery and transcript remain independently owned by the CLI."
+      - "The local Host owns the saved system text. The CLI supplies the fixed default and captures the system preference for each new session."
+      - "Legacy records preserve their system text. User messages and instruction files follow the CLI's standard assembly."
 
 edges:
   - from: "capability.generic-fork-edition"

@@ -3891,7 +3891,7 @@ describe("ZCodeProtocolAgentServer", () => {
       nativeSearchEnhancementsEnabled: nativeSearchEnabled,
       toolDenylist: nativeSearchEnabled ? ["Bash"] : ["WebFetch", "ToolSearch"],
       promptPreferences: nativeSearchEnabled
-        ? { systemPrompt: "New session body", userPrefix: "", userSuffix: " after" }
+        ? { systemPrompt: "New session body" }
         : { systemPrompt: "First session body", userPrefix: "before ", userSuffix: "" },
       toolSearchMode,
       totalTokensReminderEnabled,
@@ -3932,13 +3932,9 @@ describe("ZCodeProtocolAgentServer", () => {
     expect(createdAppOptions[1]?.runtimeConfig?.toolDisallowlist).toEqual(["Bash"]);
     expect(createdAppOptions[0]?.runtimeConfig?.appPromptPreferences).toEqual({
       systemPrompt: "First session body",
-      userPrefix: "before ",
-      userSuffix: "",
     });
     expect(createdAppOptions[1]?.runtimeConfig?.appPromptPreferences).toEqual({
       systemPrompt: "New session body",
-      userPrefix: "",
-      userSuffix: " after",
     });
     expect(createdAppOptions[0]?.runtimeConfig?.toolSearch).toEqual({ mode: "off" });
     expect(createdAppOptions[1]?.runtimeConfig?.toolSearch).toEqual({ mode: "local" });
@@ -4003,8 +3999,6 @@ describe("ZCodeProtocolAgentServer", () => {
         toolDenylist: ["Bash"],
         promptPreferences: {
           systemPrompt: "Current settings body",
-          userPrefix: "",
-          userSuffix: "",
         },
         toolSearchMode: "auto",
         totalTokensReminderEnabled: true,
@@ -4020,7 +4014,11 @@ describe("ZCodeProtocolAgentServer", () => {
       });
 
       expect(preferenceRequests).toHaveLength(1);
-      expect(createdAppOptions[0]?.runtimeConfig?.appPromptPreferences).toEqual(persistedPrompt);
+      expect(createdAppOptions[0]?.runtimeConfig?.appPromptPreferences).toEqual(
+        "systemPrompt" in persistedPrompt
+          ? { systemPrompt: persistedPrompt.systemPrompt }
+          : persistedPrompt,
+      );
       expect(createdAppOptions[0]?.runtimeConfig?.toolDisallowlist).toEqual(["WebFetch"]);
       expect(createdAppOptions[0]?.runtimeConfig?.toolSearch).toEqual({ mode: "auto" });
       expect(createdAppOptions[0]?.runtimeConfig?.totalTokensReminder).toEqual({ enabled: true });

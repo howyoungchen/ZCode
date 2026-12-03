@@ -3582,10 +3582,6 @@ const ruRU: Record<string, string> = {
   "settings.personalization.title": "Промпты",
   "settings.personalization.description": "Применяется к новым диалогам на этом устройстве.",
   "settings.personalization.system": "Системный промпт",
-  "settings.personalization.affixDescription":
-    "Текст добавляется до и после сообщения пользователя с сохранением пробелов и переносов строк.",
-  "settings.personalization.userPrefix": "Префикс пользовательского промпта",
-  "settings.personalization.userSuffix": "Суффикс пользовательского промпта",
   "settings.personalization.resetSystem": "Восстановить значения по умолчанию",
   "settings.personalization.systemRequired": "Введите системный промпт.",
   "settings.personalization.saved": "Сохранено. Применяется к новым диалогам.",
@@ -3595,7 +3591,7 @@ const ruRU: Record<string, string> = {
     "Для редактирования откройте «Настройки → Промпты» в настольном приложении.",
   "settings.personalization.unsaved": "Несохранённые изменения",
   "settings.personalization.sizeOverLimit":
-    "Лимит каждого поля — 100 КБ. Сократите текст перед сохранением.",
+    "Лимит системного промпта — 100 КБ. Сократите текст перед сохранением.",
   "settings.memory.workspaceMemory": "Память рабочего пространства",
   "settings.memoryDescription":
     "Сохранять и повторно использовать долгосрочный контекст в рабочих пространствах. Применяется к новым сеансам и может увеличить число запросов к модели и расход токенов.",

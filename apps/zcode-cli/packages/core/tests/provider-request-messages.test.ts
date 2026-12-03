@@ -79,49 +79,6 @@ function deepFreeze<T>(value: T): T {
 }
 
 describe("buildProviderRequestMessages", () => {
-  it.each([false, true])(
-    "wraps human text once in both delivery modes (MCS=%s)",
-    (useMidConversationSystem) => {
-      const image = {
-        type: "image" as const,
-        dataUrl: "data:image/png;base64,dGVzdA==",
-        mediaType: "image/png",
-      };
-      const entries = deepFreeze([
-        attachment("context_prefix", "Repository rule"),
-        entry(user("user text"), "real_user"),
-        entry(user([{ type: "text", text: "see this" }, image]), "real_user"),
-        entry(user([image]), "real_user"),
-        {
-          message: user("guide"),
-          metadata: { source: "real_user", inputPresentation: "user_steer" },
-        },
-        entry(user("auxiliary input")),
-      ] satisfies RuntimeMessageEntry[]);
-      const original = structuredClone(entries);
-      const options = {
-        entries,
-        useMidConversationSystem,
-        userPromptAffixes: { userPrefix: "<input>\n", userSuffix: "\n</input>" },
-      };
-      const first = buildProviderRequestMessages(options);
-      expect(first.messages).toContainEqual(user("<input>\nuser text\n</input>"));
-      expect(first.messages).toContainEqual(
-        user([{ type: "text", text: "<input>\nsee this\n</input>" }, image]),
-      );
-      expect(first.messages).toContainEqual(user([image]));
-      expect(first.messages).toContainEqual(user("auxiliary input"));
-      const text = first.messages.map(providerText).join("\n");
-      expect(text).toContain(
-        "The user sent a new message while you were working:\n<input>\nguide\n</input>",
-      );
-      expect(text).toContain("<system-reminder>\nRepository rule\n</system-reminder>");
-      expect(text.match(/<input>/g)).toHaveLength(3);
-      expect(buildProviderRequestMessages(options).messages).toEqual(first.messages);
-      expect(entries).toEqual(original);
-    },
-  );
-
   it("keeps committed assistant entry ownership separate from provider messages", () => {
     const assistant = {
       message: { role: "assistant" as const, content: "answer" },

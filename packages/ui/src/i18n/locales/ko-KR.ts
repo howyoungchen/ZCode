@@ -3517,10 +3517,6 @@ const koKR: Record<string, string> = {
   "settings.personalization.title": "프롬프트",
   "settings.personalization.description": "이 기기에서 시작하는 새 대화에 적용됩니다.",
   "settings.personalization.system": "시스템 프롬프트",
-  "settings.personalization.affixDescription":
-    "공백과 줄바꿈을 포함하여 입력한 그대로 사용자 메시지 앞뒤에 붙습니다.",
-  "settings.personalization.userPrefix": "사용자 프롬프트 접두사",
-  "settings.personalization.userSuffix": "사용자 프롬프트 접미사",
   "settings.personalization.resetSystem": "기본값 복원",
   "settings.personalization.systemRequired": "시스템 프롬프트를 입력하세요.",
   "settings.personalization.saved": "저장되었습니다. 새 대화에 적용됩니다",
@@ -3529,7 +3525,7 @@ const koKR: Record<string, string> = {
   "settings.personalization.localOnly": "편집하려면 데스크톱 앱에서 설정 → 프롬프트를 여세요.",
   "settings.personalization.unsaved": "저장되지 않은 변경 사항",
   "settings.personalization.sizeOverLimit":
-    "각 필드는 최대 100 KB입니다. 텍스트를 줄인 후 저장하세요.",
+    "시스템 프롬프트는 최대 100 KB입니다. 텍스트를 줄인 후 저장하세요.",
   "settings.memory.workspaceMemory": "워크스페이스 메모리",
   "settings.memoryDescription":
     "워크스페이스에서 장기 컨텍스트를 저장하고 재사용합니다. 새 세션에 적용되며 모델 요청과 토큰 비용이 늘어날 수 있습니다.",

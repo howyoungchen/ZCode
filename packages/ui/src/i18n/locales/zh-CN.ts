@@ -3788,9 +3788,6 @@ const zhCN: Record<string, string> = {
   "settings.builtinTools.tool.WaitForMcpServers": "等待 MCP 服务完成连接。",
   "settings.personalization.description": "应用于本机 Agent 的新会话。",
   "settings.personalization.system": "系统提示词",
-  "settings.personalization.affixDescription": "前后缀按原文与用户消息拼接，包括空格和换行。",
-  "settings.personalization.userPrefix": "用户提示词前缀",
-  "settings.personalization.userSuffix": "用户提示词后缀",
   "settings.personalization.resetSystem": "恢复默认",
   "settings.personalization.systemRequired": "请输入系统提示词。",
   "settings.personalization.saved": "已保存，新会话生效",
@@ -3798,7 +3795,7 @@ const zhCN: Record<string, string> = {
   "settings.personalization.loadFailed": "读取提示词失败。",
   "settings.personalization.localOnly": "请在桌面端打开「设置 → 提示词」进行编辑。",
   "settings.personalization.unsaved": "有未保存的修改",
-  "settings.personalization.sizeOverLimit": "每个字段最多 100 KB，请缩短文本后再保存。",
+  "settings.personalization.sizeOverLimit": "系统提示词最多 100 KB，请缩短文本后再保存。",
   "settings.memory.workspaceMemory": "工作区记忆",
   "settings.memoryDescription":
     "在工作区中保存并复用长期上下文，新会话生效。开启后可能增加模型调用和 Token 成本。",

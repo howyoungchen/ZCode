@@ -19,11 +19,10 @@ block, followed by the runtime's dynamic blocks. If the edited text retains the 
 delivery sentence, that sentence follows the current model's delivery capability. A null saved body
 selects the built-in blocks, including the model and output-style variants.
 
-The same session preference supplies a literal prefix and suffix for genuine user text. Model
-request projection joins them to the first and last text blocks once, including human guides before
-the guide's built-in wrapping. It preserves attachment order and canonical user messages. User
-instruction files, environment updates, tool permissions and actor-specific prompts follow their
-existing owners. Historical append/replace records remain readable to reproduce their old requests.
+Model request projection passes genuine user text, attachments, and human guides through the
+standard assembly rules. User instruction files, environment updates, tool permissions and
+actor-specific prompts follow their existing owners. Historical append/replace records remain
+readable. Records with separate user text fields retain their system text and discard those fields.
 
 ## Goals
 

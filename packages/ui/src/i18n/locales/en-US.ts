@@ -3996,10 +3996,6 @@ const enUS: Record<string, string> = {
   "settings.builtinTools.category.runtime": "Runtime mechanisms",
   "settings.personalization.description": "Applies to new conversations on this device.",
   "settings.personalization.system": "System prompt",
-  "settings.personalization.affixDescription":
-    "The prefix and suffix are joined to the user message exactly as entered, including spaces and line breaks.",
-  "settings.personalization.userPrefix": "User prompt prefix",
-  "settings.personalization.userSuffix": "User prompt suffix",
   "settings.personalization.resetSystem": "Restore defaults",
   "settings.personalization.systemRequired": "Enter a system prompt.",
   "settings.personalization.saved": "Saved. Applies to new conversations.",
@@ -4009,7 +4005,7 @@ const enUS: Record<string, string> = {
     "To edit prompts, open Settings → Prompts in the desktop app.",
   "settings.personalization.unsaved": "Unsaved changes",
   "settings.personalization.sizeOverLimit":
-    "Each field can contain up to 100 KB. Shorten the text to save.",
+    "The system prompt can contain up to 100 KB. Shorten the text to save.",
   "settings.memory.workspaceMemory": "Workspace Memory",
   "settings.memoryDescription":
     "Save and reuse long-term context in workspaces. Applies to new sessions and may increase model requests and token costs.",

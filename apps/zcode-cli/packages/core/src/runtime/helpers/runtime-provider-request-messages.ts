@@ -30,20 +30,8 @@ function requestCapabilityProjectionOptions(model: Pick<Model, "requestCapabilit
 
 type RequestRuntime = {
   readonly mcpServerStatusFacts?: ToolSearchMcpState;
-  readonly config: Pick<
-    AgentRuntimeConfig,
-    "midConversationSystem" | "toolSearch" | "appPromptPreferences"
-  >;
+  readonly config: Pick<AgentRuntimeConfig, "midConversationSystem" | "toolSearch">;
 };
-
-export function runtimeUserPromptAffixes(config: Pick<AgentRuntimeConfig, "appPromptPreferences">) {
-  const preferences = config.appPromptPreferences;
-  return preferences &&
-    "userPrefix" in preferences &&
-    (preferences.userPrefix || preferences.userSuffix)
-    ? preferences
-    : undefined;
-}
 
 interface MessageProjectionInput {
   entries: readonly RuntimeMessageEntry[];
@@ -105,7 +93,6 @@ export function buildRuntimeProviderRequestMessages(
   return buildProviderRequestMessages({
     ...input,
     useMidConversationSystem: shouldUseMidConversationSystem(runtime.config, input.model),
-    userPromptAffixes: runtimeUserPromptAffixes(runtime.config),
     ...requestCapabilityProjectionOptions(input.model),
   });
 }

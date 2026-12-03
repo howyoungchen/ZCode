@@ -27,8 +27,6 @@ const SUFFIX = "user-prompt-suffix";
 const promptPath = () => join(getE2EAppDataPaths().storageRoot, "system-prompt.json");
 const savedPrompts = {
   systemPrompt: "E2E_GF04_FIXED\nAnswer briefly.",
-  userPrefix: "E2E_GF04_BEFORE\n",
-  userSuffix: "\nE2E_GF04_AFTER",
 };
 
 async function selectSection(id: string) {
@@ -67,7 +65,7 @@ describe("GF-04 提示词设置", () => {
     await clearAppData();
   });
 
-  it("直达预填的固定正文，显式保存三个字段并保护指令文件", async () => {
+  it("直达预填的固定正文，显式保存系统提示词并保护指令文件", async () => {
     const agents = join(getE2EAppDataPaths().storageRoot, "AGENTS.md");
     const instruction = "E2E_GF04_INSTRUCTIONS\n";
     await mkdir(getE2EAppDataPaths().storageRoot, { recursive: true });
@@ -86,17 +84,15 @@ describe("GF-04 提示词设置", () => {
       const builtIn = await $(sel(SYSTEM)).getValue();
       expect(builtIn).toMatch(/^You are ZCode, an interactive agent/u);
       expect(builtIn).toContain("# Harness");
-      expect(await $(sel(PREFIX)).getValue()).toBe("");
-      expect(await $(sel(SUFFIX)).getValue()).toBe("");
+      expect(await $(sel(PREFIX)).isExisting()).toBe(false);
+      expect(await $(sel(SUFFIX)).isExisting()).toBe(false);
       expect(await $(sel("system-prompt-mode")).isExisting()).toBe(false);
       expect(await $(sel("project-prompt-editor")).isExisting()).toBe(false);
       expect(await $(sel("settings-personalization-editor")).isExisting()).toBe(false);
 
       await setInputValueByTestIdDom(SYSTEM, savedPrompts.systemPrompt);
-      await setInputValueByTestIdDom(PREFIX, savedPrompts.userPrefix);
-      await setInputValueByTestIdDom(SUFFIX, savedPrompts.userSuffix);
       await expect(readFile(promptPath(), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
-      await $(sel(SUFFIX)).click();
+      await $(sel(SYSTEM)).click();
       await browser.keys([process.platform === "darwin" ? "Meta" : "Control", "s"]);
       await expectSaved(savedPrompts);
       if (process.platform !== "win32") {
@@ -108,14 +104,10 @@ describe("GF-04 提示词设置", () => {
       await selectSection("personalization");
       await $(sel(SYSTEM)).waitForEnabled({ timeout: 15000 });
       expect(await $(sel(SYSTEM)).getValue()).toBe(savedPrompts.systemPrompt);
-      expect(await $(sel(PREFIX)).getValue()).toBe(savedPrompts.userPrefix);
-      expect(await $(sel(SUFFIX)).getValue()).toBe(savedPrompts.userSuffix);
       await clickTestIdByDom("system-prompt-reset", { timeout: 15000 });
       expect(await $(sel(SYSTEM)).getValue()).toBe(builtIn);
-      expect(await $(sel(PREFIX)).getValue()).toBe("");
-      expect(await $(sel(SUFFIX)).getValue()).toBe("");
       await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, { timeout: 15000 });
-      await expectSaved({ systemPrompt: null, userPrefix: "", userSuffix: "" });
+      await expectSaved({ systemPrompt: null });
     } finally {
       await rm(agents, { force: true });
     }
@@ -124,25 +116,25 @@ describe("GF-04 提示词设置", () => {
   it("保留跨分区草稿，取消后回到基线并在重读时采纳外部配置", async () => {
     await writeFile(promptPath(), JSON.stringify(savedPrompts));
     await openPrompts();
-    await setInputValueByTestIdDom(PREFIX, "E2E_GF04_DRAFT");
+    await setInputValueByTestIdDom(SYSTEM, "E2E_GF04_DRAFT");
     await selectSection("general");
     await selectSection("personalization");
-    await $(sel(PREFIX)).waitForEnabled({ timeout: 15000 });
-    expect(await $(sel(PREFIX)).getValue()).toBe("E2E_GF04_DRAFT");
+    await $(sel(SYSTEM)).waitForEnabled({ timeout: 15000 });
+    expect(await $(sel(SYSTEM)).getValue()).toBe("E2E_GF04_DRAFT");
     await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_CANCEL, { timeout: 15000 });
-    expect(await $(sel(PREFIX)).getValue()).toBe(savedPrompts.userPrefix);
+    expect(await $(sel(SYSTEM)).getValue()).toBe(savedPrompts.systemPrompt);
 
-    await setInputValueByTestIdDom(PREFIX, "E2E_GF04_STALE");
+    await setInputValueByTestIdDom(SYSTEM, "E2E_GF04_STALE");
     await selectSection("general");
-    await writeFile(promptPath(), JSON.stringify({ ...savedPrompts, userPrefix: "外部设置" }));
+    await writeFile(promptPath(), JSON.stringify({ systemPrompt: "外部设置" }));
     await selectSection("personalization");
-    await browser.waitUntil(async () => (await $(sel(PREFIX)).getValue()) === "外部设置", {
+    await browser.waitUntil(async () => (await $(sel(SYSTEM)).getValue()) === "外部设置", {
       timeout: 15000,
     });
     expect(await $(sel(TID_SETTINGS_PERSONALIZATION_SAVE)).isEnabled()).toBe(false);
   });
 
-  it("回显旧系统正文，在显式保存时采用三字段格式", async () => {
+  it("回显旧追加格式的系统正文，保存后写入单字段", async () => {
     const old = { mode: "append", content: "E2E_GF04_LEGACY" };
     await writeFile(promptPath(), JSON.stringify(old));
     await openPrompts();
@@ -150,23 +142,35 @@ describe("GF-04 提示词设置", () => {
     expect(fixedText).toMatch(/^You are ZCode, an interactive agent/u);
     expect(fixedText.endsWith("\n\n" + old.content)).toBe(true);
     expect(JSON.parse(await readFile(promptPath(), "utf8"))).toEqual(old);
-    await setInputValueByTestIdDom(PREFIX, "新前缀\n");
+    const updatedText = fixedText + "\n新的编辑";
+    await setInputValueByTestIdDom(SYSTEM, updatedText);
     await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, { timeout: 15000 });
-    await expectSaved({ systemPrompt: fixedText, userPrefix: "新前缀\n", userSuffix: "" });
+    await expectSaved({ systemPrompt: updatedText });
+  });
+
+  it("保留旧三字段配置的系统正文，保存后清理用户消息前后缀", async () => {
+    const legacy = { ...savedPrompts, userPrefix: "before ", userSuffix: " after" };
+    await writeFile(promptPath(), JSON.stringify(legacy));
+    await openPrompts();
+    expect(await $(sel(SYSTEM)).getValue()).toBe(savedPrompts.systemPrompt);
+    expect(await $(sel(PREFIX)).isExisting()).toBe(false);
+    expect(await $(sel(SUFFIX)).isExisting()).toBe(false);
+    expect(JSON.parse(await readFile(promptPath(), "utf8"))).toEqual(legacy);
+    await clickTestIdByDom("system-prompt-reset", { timeout: 15000 });
+    await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, { timeout: 15000 });
+    await expectSaved({ systemPrompt: null });
   });
 
   it("拦截空系统正文和超限 UTF-8 内容", async () => {
     await openPrompts();
-    const defaultSystem = await $(sel(SYSTEM)).getValue();
     await setInputValueByTestIdDom(SYSTEM, " ");
     expect(await $(sel(TID_SETTINGS_PERSONALIZATION_SAVE)).isEnabled()).toBe(false);
-    await setInputValueByTestIdDom(SYSTEM, defaultSystem);
-    await setInputValueByTestIdDom(SUFFIX, "中".repeat(35 * 1024));
+    await setInputValueByTestIdDom(SYSTEM, "中".repeat(35 * 1024));
     await $(sel(TID_SETTINGS_PERSONALIZATION_SIZE_HINT)).waitForDisplayed({ timeout: 15000 });
     expect(await $(sel(TID_SETTINGS_PERSONALIZATION_SAVE)).isEnabled()).toBe(false);
-    await setInputValueByTestIdDom(SUFFIX, "\n限内文本");
+    await setInputValueByTestIdDom(SYSTEM, "\n限内文本");
     await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, { timeout: 15000 });
-    await expectSaved({ systemPrompt: null, userPrefix: "", userSuffix: "\n限内文本" });
+    await expectSaved({ systemPrompt: "\n限内文本" });
   });
 
   it("保存中切换分区，文件锁超时后仍可重试草稿", async () => {
@@ -176,19 +180,19 @@ describe("GF-04 提示词设置", () => {
       join(lockDir, "owner-e2e-holder.json"),
       JSON.stringify({ pid: process.pid, createdAt: Date.now(), token: "e2e-holder" }),
     );
-    const newPrefix = "E2E_GF04_RETRY";
+    const newSystem = "E2E_GF04_RETRY";
     try {
       await openPrompts();
-      await setInputValueByTestIdDom(PREFIX, newPrefix);
+      await setInputValueByTestIdDom(SYSTEM, newSystem);
       await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, { timeout: 15000 });
       await selectSection("general");
       await selectSection("personalization");
       await $(sel(TID_SETTINGS_PERSONALIZATION_SAVE)).waitForEnabled({ timeout: 20000 });
-      expect(await $(sel(PREFIX)).getValue()).toBe(newPrefix);
+      expect(await $(sel(SYSTEM)).getValue()).toBe(newSystem);
     } finally {
       await rm(lockDir, { recursive: true, force: true });
     }
     await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, { timeout: 15000 });
-    await expectSaved({ systemPrompt: null, userPrefix: newPrefix, userSuffix: "" });
+    await expectSaved({ systemPrompt: newSystem });
   });
 });

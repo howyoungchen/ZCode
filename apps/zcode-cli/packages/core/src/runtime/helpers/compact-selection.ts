@@ -15,10 +15,7 @@ import {
   type RuntimeMessageEntry,
 } from "../../agent/message-history.js";
 import { groupByAssistantStartedRounds } from "../../compact/rounds.js";
-import {
-  buildProviderRequestMessages,
-  type ProviderMessageContextOptions,
-} from "./provider-request-messages.js";
+import { buildProviderRequestMessages } from "./provider-request-messages.js";
 
 interface CompactRetryLogger {
   warn(message: string, context?: Record<string, unknown>): void;
@@ -60,14 +57,13 @@ export function selectCompactEntries(input: {
   };
 }
 
-export function selectCompactEntriesAfterPromptTooLong(
-  input: ProviderMessageContextOptions & {
-    entries: readonly RuntimeMessageEntry[];
-    promptTooLongCause: unknown;
-    trigger: CompactTrigger;
-    currentGroupsPreserved: number;
-  },
-): CompactEntrySelection | null {
+export function selectCompactEntriesAfterPromptTooLong(input: {
+  entries: readonly RuntimeMessageEntry[];
+  promptTooLongCause: unknown;
+  trigger: CompactTrigger;
+  useMidConversationSystem?: boolean;
+  currentGroupsPreserved: number;
+}): CompactEntrySelection | null {
   const split = splitRuntimeEntriesForCompactSelection(input.entries, input.trigger);
   if (!split.shouldPreserveRecent || split.groups.length < 2) {
     return null;
@@ -87,7 +83,7 @@ export function selectCompactEntriesAfterPromptTooLong(
   const groupsToMove = countRecentGroupsToPreserveAfterPromptTooLong(
     groupsForSummary,
     input.promptTooLongCause,
-    input,
+    { useMidConversationSystem: input.useMidConversationSystem },
   );
   const nextGroupsPreserved = Math.min(
     maxGroupsToPreserve,
@@ -105,13 +101,12 @@ export function selectCompactEntriesAfterPromptTooLong(
   return hasEnoughRuntimeEntriesToCompact(nextSelection.entriesForSummary) ? nextSelection : null;
 }
 
-export function selectCompactEntriesForInitialPromptTooLong(
-  input: ProviderMessageContextOptions & {
-    entries: readonly RuntimeMessageEntry[];
-    promptTooLongCause: unknown;
-    trigger: CompactTrigger;
-  },
-): CompactEntrySelection | null {
+export function selectCompactEntriesForInitialPromptTooLong(input: {
+  entries: readonly RuntimeMessageEntry[];
+  promptTooLongCause: unknown;
+  trigger: CompactTrigger;
+  useMidConversationSystem?: boolean;
+}): CompactEntrySelection | null {
   const split = splitRuntimeEntriesForCompactSelection(input.entries, input.trigger);
   if (!split.shouldPreserveRecent || split.groups.length <= 3) {
     return null;
@@ -122,7 +117,9 @@ export function selectCompactEntriesForInitialPromptTooLong(
     return null;
   }
 
-  const groupTokenEstimates = estimateCompactGroupTokens(split.groups, input);
+  const groupTokenEstimates = estimateCompactGroupTokens(split.groups, {
+    useMidConversationSystem: input.useMidConversationSystem,
+  });
   const alreadyPreservedTokens = groupTokenEstimates.at(-1) ?? 0;
   const remainingTokenGap = tokenGap - alreadyPreservedTokens;
   if (remainingTokenGap <= 0) {
@@ -159,26 +156,24 @@ export function hasEnoughRuntimeEntriesToCompact(entries: readonly RuntimeMessag
 
 export function estimateRuntimeEntryTokens(
   entries: readonly RuntimeMessageEntry[],
-  options: ProviderMessageContextOptions = {},
+  options: { useMidConversationSystem?: boolean } = {},
 ): number {
   const providerMessages = buildProviderRequestMessages({
     entries,
     applyCacheControl: false,
     useMidConversationSystem: options.useMidConversationSystem,
-    userPromptAffixes: options.userPromptAffixes,
   }).messages;
   return estimateMessageTokens(providerMessages);
 }
 
-export function truncateCompactSummaryRequestEntriesAfterPromptTooLong(
-  options: ProviderMessageContextOptions & {
-    attempt: number;
-    cause: unknown;
-    entriesForSummary: readonly RuntimeMessageEntry[];
-    logger?: CompactRetryLogger;
-    traceContext: TraceContext;
-  },
-): RuntimeMessageEntry[] | null {
+export function truncateCompactSummaryRequestEntriesAfterPromptTooLong(options: {
+  attempt: number;
+  cause: unknown;
+  entriesForSummary: readonly RuntimeMessageEntry[];
+  logger?: CompactRetryLogger;
+  traceContext: TraceContext;
+  useMidConversationSystem?: boolean;
+}): RuntimeMessageEntry[] | null {
   if (options.attempt >= MAX_COMPACT_PROMPT_TOO_LONG_RETRIES) {
     options.logger?.warn("Compact summary prompt was too long; retry limit reached", {
       ...traceContextToLogContext(options.traceContext),
@@ -194,7 +189,7 @@ export function truncateCompactSummaryRequestEntriesAfterPromptTooLong(
   const truncated = truncateRuntimeEntriesForCompactRetry(
     options.entriesForSummary,
     options.cause,
-    options,
+    { useMidConversationSystem: options.useMidConversationSystem },
   );
   if (!truncated) {
     return null;
@@ -236,14 +231,16 @@ function splitRuntimeEntriesForCompactSelection(
 function countRecentGroupsToPreserveAfterPromptTooLong(
   groupsForSummary: readonly RuntimeMessageEntry[][],
   promptTooLongCause: unknown,
-  options: ProviderMessageContextOptions = {},
+  options: { useMidConversationSystem?: boolean } = {},
 ): number {
   const tokenGap = getPromptTooLongTokenGap(promptTooLongCause);
   if (tokenGap === undefined) {
     return 1;
   }
 
-  const groupTokenEstimates = estimateCompactGroupTokens(groupsForSummary, options);
+  const groupTokenEstimates = estimateCompactGroupTokens(groupsForSummary, {
+    useMidConversationSystem: options.useMidConversationSystem,
+  });
   return countRecentGroupsToCoverTokenGap(groupTokenEstimates, groupsForSummary.length, tokenGap);
 }
 
@@ -272,15 +269,19 @@ function countRecentGroupsToCoverTokenGap(
 
 function estimateCompactGroupTokens(
   groups: readonly RuntimeMessageEntry[][],
-  options: ProviderMessageContextOptions = {},
+  options: { useMidConversationSystem?: boolean } = {},
 ): number[] {
-  return groups.map((group) => estimateRuntimeEntryTokens(group, options));
+  return groups.map((group) =>
+    estimateRuntimeEntryTokens(group, {
+      useMidConversationSystem: options.useMidConversationSystem,
+    }),
+  );
 }
 
 function truncateRuntimeEntriesForCompactRetry(
   entries: readonly RuntimeMessageEntry[],
   promptTooLongCause: unknown,
-  options: ProviderMessageContextOptions = {},
+  options: { useMidConversationSystem?: boolean } = {},
 ): RuntimeMessageEntry[] | null {
   const prefix: RuntimeMessageEntry[] = [];
   let index = 0;
@@ -302,7 +303,9 @@ function truncateRuntimeEntriesForCompactRetry(
   if (tokenGap !== undefined) {
     let droppedTokens = 0;
     for (const group of groups) {
-      droppedTokens += estimateRuntimeEntryTokens(group, options);
+      droppedTokens += estimateRuntimeEntryTokens(group, {
+        useMidConversationSystem: options.useMidConversationSystem,
+      });
       dropCount += 1;
       if (droppedTokens >= tokenGap) break;
     }

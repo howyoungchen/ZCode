@@ -3610,10 +3610,6 @@ const jaJP: Record<string, string> = {
   "settings.personalization.description":
     "この端末のエージェントで新しい会話を始めると適用されます。",
   "settings.personalization.system": "システムプロンプト",
-  "settings.personalization.affixDescription":
-    "ユーザーメッセージの前後に、空白や改行を含めて入力した内容がそのまま付きます。",
-  "settings.personalization.userPrefix": "ユーザープロンプトの接頭辞",
-  "settings.personalization.userSuffix": "ユーザープロンプトの接尾辞",
   "settings.personalization.resetSystem": "既定値に戻す",
   "settings.personalization.systemRequired": "システムプロンプトを入力してください。",
   "settings.personalization.saved": "保存しました。新しい会話から有効になります",
@@ -3623,7 +3619,7 @@ const jaJP: Record<string, string> = {
     "編集するにはデスクトップアプリで「設定 → プロンプト」を開いてください。",
   "settings.personalization.unsaved": "未保存の変更",
   "settings.personalization.sizeOverLimit":
-    "各項目は 100 KB までです。テキストを短くしてから保存してください。",
+    "システムプロンプトは 100 KB までです。テキストを短くしてから保存してください。",
   "settings.memory.workspaceMemory": "ワークスペースメモリ",
   "settings.memoryDescription":
     "ワークスペースで長期的なコンテキストを保存して再利用します。新しいセッションに適用され、モデルへのリクエストとトークンのコストが増える場合があります。",

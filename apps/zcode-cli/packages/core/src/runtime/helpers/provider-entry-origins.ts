@@ -1,5 +1,4 @@
-import { parseRuntimeInputPresentation, type ModelMessageContent } from "@zcode/contracts";
-import type { AppPromptPreferences } from "@zcode/shared";
+import { parseRuntimeInputPresentation } from "@zcode/contracts";
 import {
   INTERRUPT_MARKER_SOURCE,
   isKnownSystemReminderSource,
@@ -20,26 +19,6 @@ import {
 const INCOMING_MESSAGE_SOURCE = "incoming_message";
 // 空闲整批相邻两条通知块之间的分隔。
 const TASK_NOTIFICATION_BLOCK_SEPARATOR = "\n";
-
-export type UserPromptAffixes = Pick<AppPromptPreferences, "userPrefix" | "userSuffix">;
-
-function applyUserPromptAffixes(
-  content: ModelMessageContent,
-  { userPrefix, userSuffix }: UserPromptAffixes,
-): ModelMessageContent {
-  if (typeof content === "string") return content ? userPrefix + content + userSuffix : content;
-
-  const first = content.findIndex((block) => block.type === "text" && block.text.length > 0);
-  if (first < 0) return content;
-  const last = content.findLastIndex((block) => block.type === "text" && block.text.length > 0);
-  return content.map((block, index) => {
-    if (block.type !== "text" || (index !== first && index !== last)) return block;
-    return {
-      ...block,
-      text: (index === first ? userPrefix : "") + block.text + (index === last ? userSuffix : ""),
-    };
-  });
-}
 
 /** 仅单次请求拥有的投影映射；不写入 canonical history 或 provider payload。 */
 export class ProviderEntryOrigins {
@@ -134,23 +113,12 @@ export function isUserTurnInput(entry: RuntimeMessageEntry): boolean {
 export function projectIncomingMessageEntries(
   entries: readonly RuntimeMessageEntry[],
   origins: ProviderEntryOrigins,
-  userPromptAffixes?: UserPromptAffixes,
 ): RuntimeMessageEntry[] {
   return entries.map((entry, index) => {
     if (isRuntimeAttachmentEntry(entry) || entry.message.role !== "user") return entry;
     const presentation = parseRuntimeInputPresentation(entry.metadata?.inputPresentation);
-    // 只有显式识别的真实用户输入在请求边界加前后缀。辅助请求的 prompt 没有该来源。
-    const raw = entry.message.content;
-    const content =
-      userPromptAffixes && entry.metadata?.source === "real_user" && isCanonicalRealUser(entry)
-        ? applyUserPromptAffixes(raw, userPromptAffixes)
-        : raw;
-    if (!presentation) {
-      if (content === raw) return entry;
-      const projected = { ...entry, message: { ...entry.message, content } };
-      origins.set(projected, [entry]);
-      return projected;
-    }
+    if (!presentation) return entry;
+    const content = entry.message.content;
     const media =
       typeof content === "string" ? [] : content.filter((block) => block.type !== "text");
     const textBlocks =

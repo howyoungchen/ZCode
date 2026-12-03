@@ -160,7 +160,7 @@ describe("ContextBuilder meta user context", () => {
     const content = " Ask for the expected result.\n";
     const result = createContextBuilder({
       ...defaults,
-      appPromptPreferences: { systemPrompt: content, userPrefix: "", userSuffix: "" },
+      appPromptPreferences: { systemPrompt: content },
     }).build();
     expect(result.systemMessages).toEqual([
       { role: "system", content, cacheControl: { type: "ephemeral" } },
@@ -173,8 +173,6 @@ describe("ContextBuilder meta user context", () => {
       midConversationSystem: false,
       appPromptPreferences: {
         systemPrompt: fixed + "\nExtra rule.",
-        userPrefix: "",
-        userSuffix: "",
       },
     }).build();
     expect(nonMcs.systemMessages[0]?.content).toContain("`<system-reminder>` tags");

@@ -24,6 +24,7 @@ export function PersonalizationSection({ isDesktop }: { isDesktop: boolean }) {
 function PromptPreferencesEditor() {
   const { intl } = useZCodeIntl();
   const prompt = usePromptPreferences();
+  const id = useId();
   return (
     <form
       className="min-w-0 space-y-5"
@@ -56,32 +57,19 @@ function PromptPreferencesEditor() {
           </Button>
         </div>
       ) : null}
-      <PromptField
-        label={intl.formatMessage({ id: "settings.personalization.system" })}
-        value={prompt.draft.systemPrompt}
-        disabled={!prompt.canEdit}
-        invalid={prompt.systemRequired}
-        className="min-h-64"
-        testId="system-prompt-editor"
-        onChange={(text) => prompt.update("systemPrompt", text)}
-      />
-      <div className="space-y-3 border-t border-border pt-5">
-        <p className="text-ui-base text-foreground-subtle">
-          {intl.formatMessage({ id: "settings.personalization.affixDescription" })}
-        </p>
-        <PromptField
-          label={intl.formatMessage({ id: "settings.personalization.userPrefix" })}
-          value={prompt.draft.userPrefix}
+      <div className="space-y-2">
+        <label htmlFor={id} className="block text-ui-base font-medium">
+          {intl.formatMessage({ id: "settings.personalization.system" })}
+        </label>
+        <SettingsFormTextarea
+          id={id}
+          data-testid="system-prompt-editor"
+          value={prompt.draft}
           disabled={!prompt.canEdit}
-          testId="user-prompt-prefix"
-          onChange={(text) => prompt.update("userPrefix", text)}
-        />
-        <PromptField
-          label={intl.formatMessage({ id: "settings.personalization.userSuffix" })}
-          value={prompt.draft.userSuffix}
-          disabled={!prompt.canEdit}
-          testId="user-prompt-suffix"
-          onChange={(text) => prompt.update("userSuffix", text)}
+          aria-invalid={prompt.systemRequired}
+          spellCheck={false}
+          className="min-h-64"
+          onChange={(event) => prompt.update(event.target.value)}
         />
       </div>
       {prompt.systemRequired ? (
@@ -134,42 +122,5 @@ function PromptPreferencesEditor() {
         ) : null}
       </SettingsFormActions>
     </form>
-  );
-}
-
-function PromptField({
-  label,
-  value,
-  disabled,
-  invalid,
-  className,
-  testId,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  disabled: boolean;
-  invalid?: boolean;
-  className?: string;
-  testId: string;
-  onChange: (text: string) => void;
-}) {
-  const id = useId();
-  return (
-    <div className="space-y-2">
-      <label htmlFor={id} className="block text-ui-base font-medium">
-        {label}
-      </label>
-      <SettingsFormTextarea
-        id={id}
-        data-testid={testId}
-        value={value}
-        disabled={disabled}
-        aria-invalid={invalid}
-        spellCheck={false}
-        className={className ?? "min-h-20"}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </div>
   );
 }

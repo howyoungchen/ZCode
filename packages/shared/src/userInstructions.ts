@@ -13,15 +13,19 @@ const promptTextSchema = z
 
 export const appPromptPreferencesSchema = z.strictObject({
   systemPrompt: promptTextSchema.refine((content) => content.trim().length > 0).nullable(),
-  userPrefix: promptTextSchema,
-  userSuffix: promptTextSchema,
 });
 export type AppPromptPreferences = z.infer<typeof appPromptPreferencesSchema>;
 export const DEFAULT_APP_PROMPT_PREFERENCES: Readonly<AppPromptPreferences> = Object.freeze({
   systemPrompt: null,
-  userPrefix: "",
-  userSuffix: "",
 });
+
+/** 已保存的三字段格式仍可读取，用户消息恢复原始组装规则。 */
+export const appPromptPreferencesReadSchema = appPromptPreferencesSchema
+  .extend({
+    userPrefix: z.string().optional(),
+    userSuffix: z.string().optional(),
+  })
+  .transform(({ systemPrompt }) => ({ systemPrompt }));
 
 /** 兼容曾经由 App 配置或存入会话的系统提示词。 */
 export const systemPromptCustomizationSchema = z.strictObject({
@@ -29,7 +33,7 @@ export const systemPromptCustomizationSchema = z.strictObject({
   content: promptTextSchema,
 });
 export const storedAppPromptPreferencesSchema = z.union([
-  appPromptPreferencesSchema,
+  appPromptPreferencesReadSchema,
   systemPromptCustomizationSchema,
 ]);
 export type StoredAppPromptPreferences = z.infer<typeof storedAppPromptPreferencesSchema>;

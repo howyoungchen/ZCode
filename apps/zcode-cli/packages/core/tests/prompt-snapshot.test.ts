@@ -153,11 +153,9 @@ beforeEach(() => {
 });
 
 describe("prompt snapshot", () => {
-  it("persists the app prompt preferences and keeps affixes off the transcript", async () => {
+  it("persists the fixed system text and sends raw user text after restoring a legacy entry", async () => {
     const appPromptPreferences = {
       systemPrompt: "  Session-specific fixed text\n",
-      userPrefix: "<query>\n",
-      userSuffix: "\n</query>",
     };
     const runtime = createRuntime({ systemPrompt: undefined, appPromptPreferences });
     await runtime.executeTurn("first");
@@ -165,7 +163,7 @@ describe("prompt snapshot", () => {
     expect(first[0]).toBe(appPromptPreferences.systemPrompt);
     expect(first[1]).toContain("# Context management");
     expect(requests.at(-1)?.messages).toContainEqual(
-      expect.objectContaining({ role: "user", content: "<query>\nfirst\n</query>" }),
+      expect.objectContaining({ role: "user", content: "first" }),
     );
     expect(JSON.stringify(store.savedParts)).not.toContain("<query>");
     expect(
@@ -173,16 +171,18 @@ describe("prompt snapshot", () => {
         ?.data,
     ).toEqual(appPromptPreferences);
 
-    const { runtime: cold } = await resume({
-      systemPrompt: undefined,
-      appPromptPreferences,
+    const { runtime: cold } = await resume({ systemPrompt: undefined }, [], (coldStore) => {
+      const entry = [...coldStore.entries.values()].find(
+        (entry) => entry.type === APP_SYSTEM_PROMPT_ENTRY,
+      )!;
+      entry.data = { ...appPromptPreferences, userPrefix: "<query>\n", userSuffix: "\n</query>" };
     });
     await cold.executeTurn("resumed");
     expect(systemTexts(requests.at(-1))).toEqual(first);
     expect(requests.at(-1)?.messages).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ role: "user", content: "<query>\nfirst\n</query>" }),
-        expect.objectContaining({ role: "user", content: "<query>\nresumed\n</query>" }),
+        expect.objectContaining({ role: "user", content: "first" }),
+        expect.objectContaining({ role: "user", content: "resumed" }),
       ]),
     );
   });

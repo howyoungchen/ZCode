@@ -5,7 +5,6 @@ import { useState, useEffect, useCallback } from "react";
 import {
   APP_PROMPT_MAX_BYTES,
   APP_RUNTIME_PREFERENCES_CHANGED_BROADCAST_CHANNEL,
-  DEFAULT_APP_PROMPT_PREFERENCES,
   type AppSettings,
   type StoredAppPromptPreferences,
 } from "@zcode/shared";
@@ -13,11 +12,7 @@ import { useStore } from "zustand";
 import { toast } from "@/components/ui/toast.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { logger } from "@/logger.js";
-import {
-  initialPromptPreferences,
-  promptPreferencesStore,
-  type PromptPreferencesDraft,
-} from "@/store/index.js";
+import { initialPromptPreferences, promptPreferencesStore } from "@/store/index.js";
 import type { IServiceAccessor, ISettingService } from "@zcode/services";
 import { useServices } from "./useServices.js";
 import { usePlatform } from "./usePlatform.js";
@@ -233,28 +228,13 @@ export function useRecentProjects() {
 
 const encoder = new TextEncoder();
 
-function sameDraft(left: PromptPreferencesDraft, right: PromptPreferencesDraft) {
-  return (
-    left.systemPrompt === right.systemPrompt &&
-    left.userPrefix === right.userPrefix &&
-    left.userSuffix === right.userSuffix
-  );
-}
-
-function toDraft(
-  saved: StoredAppPromptPreferences,
-  defaultSystemPrompt: string,
-): PromptPreferencesDraft {
+function editableSystemPrompt(saved: StoredAppPromptPreferences, defaultSystemPrompt: string) {
   if ("systemPrompt" in saved) {
-    return { ...saved, systemPrompt: saved.systemPrompt ?? defaultSystemPrompt };
+    return saved.systemPrompt ?? defaultSystemPrompt;
   }
   // 旧文件中的正文随表单显示，提交后才使用新的固定正文格式。
-  const systemPrompt = !saved.content.trim()
-    ? defaultSystemPrompt
-    : saved.mode === "append"
-      ? `${defaultSystemPrompt}\n\n${saved.content}`
-      : saved.content;
-  return { ...DEFAULT_APP_PROMPT_PREFERENCES, systemPrompt };
+  if (!saved.content.trim()) return defaultSystemPrompt;
+  return saved.mode === "append" ? `${defaultSystemPrompt}\n\n${saved.content}` : saved.content;
 }
 
 export function usePromptPreferences() {
@@ -281,12 +261,11 @@ export function usePromptPreferences() {
         zcodeAgentService.getDefaultFixedSystemPrompt(),
       ]);
       if (!saved) throw new Error("Prompt preferences unavailable");
-      const received = toDraft(saved, defaultText);
+      const received = editableSystemPrompt(saved, defaultText);
       promptPreferencesStore.setState((latest) => {
         if (latest.generation !== generation || latest.loadRequestId !== loadRequestId)
           return latest;
-        const keepDraft =
-          !sameDraft(latest.draft, latest.baseline) && sameDraft(received, latest.baseline);
+        const keepDraft = latest.draft !== latest.baseline && received === latest.baseline;
         return {
           draft: keepDraft ? latest.draft : received,
           baseline: received,
@@ -310,13 +289,10 @@ export function usePromptPreferences() {
     void load();
   }, [load]);
 
-  const defaults = { ...DEFAULT_APP_PROMPT_PREFERENCES, systemPrompt: defaultSystemPrompt };
-  const dirty = !sameDraft(draft, baseline);
-  const overLimit = Object.values(draft).some(
-    (text) => encoder.encode(text).length > APP_PROMPT_MAX_BYTES,
-  );
+  const dirty = draft !== baseline;
+  const overLimit = encoder.encode(draft).length > APP_PROMPT_MAX_BYTES;
   const canEdit = readState === "ready" && !saving;
-  const systemRequired = readState === "ready" && !draft.systemPrompt.trim();
+  const systemRequired = readState === "ready" && !draft.trim();
   const canSave = canEdit && dirty && !overLimit && !systemRequired;
 
   const save = async () => {
@@ -334,8 +310,7 @@ export function usePromptPreferences() {
     promptPreferencesStore.setState({ saving: true, loadRequestId: current.loadRequestId + 1 });
     try {
       const result = await settingService.savePromptPreferences?.({
-        ...draft,
-        systemPrompt: draft.systemPrompt === defaultSystemPrompt ? null : draft.systemPrompt,
+        systemPrompt: draft === defaultSystemPrompt ? null : draft,
       });
       if (!result) throw new Error("Prompt preferences unavailable");
       if (promptPreferencesStore.getState().generation !== generation) return;
@@ -353,7 +328,7 @@ export function usePromptPreferences() {
 
   return {
     canEdit,
-    canReset: canEdit && !sameDraft(draft, defaults),
+    canReset: canEdit && draft !== defaultSystemPrompt,
     canSave,
     dirty,
     draft,
@@ -362,9 +337,8 @@ export function usePromptPreferences() {
     readState,
     systemRequired,
     save,
-    update: (key: keyof PromptPreferencesDraft, value: string) =>
-      promptPreferencesStore.setState(({ draft }) => ({ draft: { ...draft, [key]: value } })),
+    update: (draft: string) => promptPreferencesStore.setState({ draft }),
     cancel: () => promptPreferencesStore.setState({ draft: baseline }),
-    reset: () => promptPreferencesStore.setState({ draft: defaults }),
+    reset: () => promptPreferencesStore.setState({ draft: defaultSystemPrompt }),
   };
 }

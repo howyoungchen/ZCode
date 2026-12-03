@@ -98,11 +98,11 @@ last until the next successful compaction or session model change; the countdown
 the current value.
 
 App prompt preferences are captured at new-session creation and persisted with the initial session
-record as `runtime/app_system_prompt`. The entry contains the fixed system text choice and user
-message prefix and suffix. It also accepts the historical system-only format. On cold resume and
-fork the recorded preference governs the fixed body and the model projection of user text. Clearing
-the system snapshot through normal invalidation rebuilds the fixed body from the same preference.
-Sessions without the entry use the built-in system prompt and unmodified user text.
+record as `runtime/app_system_prompt`. The entry contains the fixed system text choice. Reads accept
+historical append/replace entries and discard obsolete user text fields from prior preferences. On
+cold resume and fork, the recorded preference governs the fixed body and user text follows the
+ordinary request assembly. Clearing the system snapshot through normal invalidation rebuilds the
+fixed body from the same preference. Sessions without the entry use the built-in system prompt.
 
 ## Failure and compatibility
 

@@ -2677,11 +2677,7 @@ export function createLocalServices(options: {
               ...(scope === "runtime-materialization" && settings.builtinToolDenylist?.length
                 ? { toolDenylist: settings.builtinToolDenylist }
                 : {}),
-              ...(promptPreferences?.systemPrompt ||
-              promptPreferences?.userPrefix ||
-              promptPreferences?.userSuffix
-                ? { promptPreferences }
-                : {}),
+              ...(promptPreferences?.systemPrompt ? { promptPreferences } : {}),
               ...(legacySystemPrompt?.content.trim()
                 ? { appSystemPrompt: legacySystemPrompt }
                 : {}),

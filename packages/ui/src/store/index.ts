@@ -6,7 +6,7 @@
  */
 import { create, createStore } from "zustand";
 import type { IBroadcastService, BroadcastMessage, ISettingService } from "@zcode/services";
-import type { AppPromptPreferences, OAuthProviderId, UserInfo } from "@zcode/shared";
+import type { OAuthProviderId, UserInfo } from "@zcode/shared";
 import type { CodingPlanResetType } from "@zcode/shared";
 import type { CodePreviewSettings } from "@/lib/codePreviewSettings.js";
 import type {
@@ -595,12 +595,9 @@ export function createZCodeStore(
 
 export type ZCodeStore = ReturnType<typeof createZCodeStore>;
 
-export type PromptPreferencesDraft = AppPromptPreferences & { systemPrompt: string };
-
-const EMPTY_DRAFT: PromptPreferencesDraft = { systemPrompt: "", userPrefix: "", userSuffix: "" };
 export const initialPromptPreferences = {
-  draft: EMPTY_DRAFT,
-  baseline: EMPTY_DRAFT,
+  draft: "",
+  baseline: "",
   defaultSystemPrompt: "",
   readState: "loading" as "loading" | "ready" | "error",
   saving: false,

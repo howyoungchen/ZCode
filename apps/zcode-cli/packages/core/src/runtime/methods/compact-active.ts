@@ -5,10 +5,8 @@ import { buildCompactTaskStatusEntries } from "../helpers/compact-task-status.js
 import { canReadBackgroundOutputFile } from "../../tool/executor/background-task-output.js";
 import {
   prepareRuntimeProviderRequest,
-  runtimeUserPromptAffixes,
   shouldUseMidConversationSystem,
 } from "../helpers/runtime-provider-request-messages.js";
-import type { ProviderMessageContextOptions } from "../helpers/provider-request-messages.js";
 import {
   collectDiscoveredTools,
   compactDiscoveryMetadata,
@@ -219,22 +217,21 @@ async function compactActiveConversationImpl(
   const activeEntries = [
     ...(options.activeEntries ?? this.messageHistory.borrowReadOnlyRuntimeEntries()),
   ];
-  const messageContext = {
-    useMidConversationSystem: shouldUseMidConversationSystem(this.config, compactModel),
-    userPromptAffixes: runtimeUserPromptAffixes(this.config),
-  };
+  const useMidConversationSystem = shouldUseMidConversationSystem(this.config, compactModel);
   const initialSelection = selectInitialCompactEntriesForActiveConversation({
     activeEntries,
     initialPromptTooLongCause: options.initialPromptTooLongCause,
     trigger,
-    ...messageContext,
+    useMidConversationSystem,
   });
   let currentSelection = initialSelection;
   let preservedEntries = currentSelection.preservedEntries;
   const initialEntriesForSummary = currentSelection.entriesForSummary;
   let entriesForSummary = initialEntriesForSummary;
   let entriesToSummarize = getRuntimeEntriesToSummarize(entriesForSummary);
-  const preCompactTokenCount = estimateRuntimeEntryTokens(activeEntries, messageContext);
+  const preCompactTokenCount = estimateRuntimeEntryTokens(activeEntries, {
+    useMidConversationSystem,
+  });
   const maxAttempts = trigger === CompactTrigger.Auto ? AUTO_COMPACT_MAX_ATTEMPTS : 1;
   let attempt = 1;
   const compactTimeline: CompactTimelineContext = {
@@ -311,7 +308,7 @@ async function compactActiveConversationImpl(
           entries: activeEntries,
           promptTooLongCause: cause,
           trigger,
-          ...messageContext,
+          useMidConversationSystem,
         });
         if (!reselected) return false;
 
@@ -331,7 +328,7 @@ async function compactActiveConversationImpl(
           entriesForSummary,
           logger: this.logger,
           traceContext: modelTraceContext,
-          ...messageContext,
+          useMidConversationSystem,
         });
         if (!truncated) return false;
 
@@ -687,10 +684,9 @@ async function compactActiveConversationImpl(
         postCompactReminderEntries: postCompactAttachmentEntries,
         preservedEntries,
       });
-      const truePostCompactTokenCount = estimateRuntimeEntryTokens(
-        postCompactEntries,
-        messageContext,
-      );
+      const truePostCompactTokenCount = estimateRuntimeEntryTokens(postCompactEntries, {
+        useMidConversationSystem,
+      });
       const providerPostCompactTokenCount = getUsageTotalTokens(result.usage);
       const compactBoundary = buildManualCompactBoundary({
         ...discovery,
@@ -861,13 +857,12 @@ function canUseCompactSummaryTruncationFallback(trigger: CompactTrigger): boolea
   return trigger !== CompactTrigger.Auto && trigger !== CompactTrigger.Reactive;
 }
 
-function selectInitialCompactEntriesForActiveConversation(
-  input: ProviderMessageContextOptions & {
-    activeEntries: readonly RuntimeMessageEntry[];
-    initialPromptTooLongCause?: unknown;
-    trigger: CompactTrigger;
-  },
-) {
+function selectInitialCompactEntriesForActiveConversation(input: {
+  activeEntries: readonly RuntimeMessageEntry[];
+  initialPromptTooLongCause?: unknown;
+  trigger: CompactTrigger;
+  useMidConversationSystem?: boolean;
+}) {
   const baseSelection = selectCompactEntries({
     entries: input.activeEntries,
     trigger: input.trigger,
@@ -882,7 +877,6 @@ function selectInitialCompactEntriesForActiveConversation(
       promptTooLongCause: input.initialPromptTooLongCause,
       trigger: input.trigger,
       useMidConversationSystem: input.useMidConversationSystem,
-      userPromptAffixes: input.userPromptAffixes,
     }) ?? baseSelection
   );
 }
