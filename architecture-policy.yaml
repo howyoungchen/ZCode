@@ -1346,6 +1346,17 @@ modules:
       ui: .
     owner: conversation
 
+  # 通用版发行策略（docs/fork/README.md）。
+  - id: fork-edition
+    roots: [packages/shared/src/fork-edition]
+    managed: true
+    requires: []
+    publicEntrypoints:
+      - packages/shared/src/fork-edition/index.ts
+      - packages/shared/src/fork-edition/contract.ts
+    layers: {contract: .}
+    owner: distribution
+
   # 发行策略使用独立目录；修改后的文件由本模块承担边界检查。
   - id: request-security-edition
     roots: [packages/shared/src/request-security-edition]
