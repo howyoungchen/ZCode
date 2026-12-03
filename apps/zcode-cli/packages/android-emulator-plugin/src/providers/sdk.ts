@@ -58,11 +58,13 @@ export async function findTool(name: string): Promise<string | undefined> {
   if (JAVA_TOOLS.has(name) && !(await javaHome())) return undefined;
   const rels = TOOL_PATHS[name] ?? [];
   for (const item of sdkRoots()) {
-    const root = await externalPath(item, "directory");
+    // 用户在插件配置中显式选择的 SDK 可提供 adb。自动查找仍校验工作区边界。
+    const allowWorkspace = name === "adb" && item === process.env.ANDROID_PLUGIN_SDK_PATH?.trim();
+    const root = await externalPath(item, "directory", { allowWorkspace });
     if (!root) continue;
     for (const rel of rels) {
       for (const candidate of executableCandidates(path.join(root, rel))) {
-        const found = await externalPath(candidate, "executable");
+        const found = await externalPath(candidate, "executable", { allowWorkspace });
         if (found) return found;
       }
     }

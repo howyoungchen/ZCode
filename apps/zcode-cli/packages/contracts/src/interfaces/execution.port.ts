@@ -292,19 +292,7 @@ export interface BackgroundExecutionSnapshot {
   error?: ExecutionFailure;
 }
 
-export interface AdbExecutableRequest {
-  file: string;
-  cwd: string;
-  workspaceRoot: string;
-}
-
-export type AdbExecutableResolution =
-  | { status: "resolved"; path: string }
-  | { status: "workspace" | "missing" };
-
 export interface ExecutionPort {
-  /** 只解析和校验，不启动子进程；返回可直接执行的工作区外 canonical 绝对路径。 */
-  resolveAdbExecutable?(request: AdbExecutableRequest): Promise<AdbExecutableResolution>;
   run(request: ExecutionRequest, options?: ExecutionRunOptions): Promise<ExecutionResult>;
   start?(
     request: ExecutionRequest,

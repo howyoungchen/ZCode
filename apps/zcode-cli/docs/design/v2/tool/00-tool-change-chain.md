@@ -1439,12 +1439,10 @@ MCP 动态 tool 还需要额外确认：
   Windows `cmd.exe`。显式构建仍可执行项目 Gradle wrapper；工具 schema、权限、
   App 投影和 iOS 插件不变。Bootstrap 更新失败不得回退到漏洞版本。
   完整边界与回归场景见 [插件兼容](../plugin-compat.md#android-tool-lookup-security-011)。
-- Bash 仅拒绝工作区控制的直接 adb：handler 识别命令位置 → ExecutionPort 异步解析
-  SDK/PATH 或显式路径并校验字面/真实路径 → handler 固定为已校验的绝对路径 → 原有执行流程。
-  前后台和自动批准共用此检查，返回 `workspace-adb-blocked`；合法 SDK adb 不依赖 MCP。
-  CMD `@`/`call` 与现有 wrapper 继续识别。普通构建、脚本和参数不改写，间接调用仍不在此边界内。
-  Android 0.1.3 更新缓存指引，移除“必须走 MCP”；iOS 不变。
-  详见 [Bash spec](04-bash.md#direct-adb-execution-admission)。
+- Bash 中的 `adb` 沿用现有命令语义与权限检查，原始命令和工作目录交给 Shell。
+  Android MCP 默认外部路径查找仍使用已有校验。用户可通过插件配置显式指定项目内 SDK 的 `adb`。
+  规则及回归见 [Bash spec](04-bash.md#android-adb-commands) 和
+  [插件兼容](../plugin-compat.md#android-shell-and-configured-sdk-014)。
 
 ## 大内容兜底要求
 

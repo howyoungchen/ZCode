@@ -269,20 +269,15 @@ failed cache promotion with an older Android version present. Tests use harmless
 marker files to detect execution. Native Windows validation is recorded separately
 from portable path tests.
 
-### Android Shell admission follow-up (0.1.3)
+### Android Shell and configured SDK (0.1.4)
 
-The 0.1.1 resolver still protects Android MCP tool lookup. Version 0.1.2 added a
-Bash-wide direct-adb ban and mandatory MCP guidance; this also blocked legitimate
-SDK executables. Version 0.1.3 removes the mandatory-MCP guidance and updates all
-bundle/cache version markers so existing installations receive it. Bash now
-rejects only workspace-controlled literal adb paths and pins allowed calls to
-safely resolved external absolute paths. MCP device listing remains an option;
-missing plugins do not disable installed SDK adb.
-
-The enforcement and its static-parser/environment limits are defined in the
-[Bash spec](tool/04-bash.md#direct-adb-execution-admission). Project builds and
-scripts remain permitted under existing permissions. This change does not
-inspect script bodies or confine their descendants, and does not change iOS.
+Bash runs `adb` through the normal shell and permission flow
+([Bash spec](tool/04-bash.md#android-adb-commands)). Android MCP still resolves
+automatically discovered tools from an external SDK and absolute PATH entries.
+For `adb` specifically, a user-configured `ANDROID_PLUGIN_SDK_PATH` can identify
+an SDK in the project. That path must be absolute and its `platform-tools/adb`
+must resolve to an executable file. JDK and other automatically started tools
+retain their lookup rules. Refresh the installed plugin to load these instructions.
 
 The normal seeding layout is:
 

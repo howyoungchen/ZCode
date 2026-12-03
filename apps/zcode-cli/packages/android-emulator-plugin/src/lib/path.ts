@@ -25,6 +25,7 @@ export function rel(file: string): string {
 export async function externalPath(
   candidate: string,
   kind: "directory" | "executable",
+  options: { allowWorkspace?: boolean } = {},
 ): Promise<string | undefined> {
   // 工具查找曾把工作区文件当成系统依赖执行；同时校验字面路径与真实路径，防止链接绕过。
   if (!path.isAbsolute(candidate)) return undefined;
@@ -37,10 +38,10 @@ export async function externalPath(
       (!path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(`..${path.sep}`))
     );
   };
-  if (within(workspace, path.resolve(candidate))) return undefined;
+  if (!options.allowWorkspace && within(workspace, path.resolve(candidate))) return undefined;
   try {
     const [root, resolved] = await Promise.all([realpath(workspace), realpath(candidate)]);
-    if (within(root, resolved)) return undefined;
+    if (!options.allowWorkspace && within(root, resolved)) return undefined;
     const info = await stat(resolved);
     if (kind === "directory") return info.isDirectory() ? resolved : undefined;
     if (!info.isFile()) return undefined;

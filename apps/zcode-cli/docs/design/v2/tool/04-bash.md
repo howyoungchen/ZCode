@@ -227,72 +227,18 @@ ZCode 应把 shell permission 拆成三个层次：
 - `ShellPermissionPolicy`：规则匹配、危险语义、readonly 判断。
 - `ExecutionPort`：真正执行命令、处理 timeout、cancel、stream、sandbox。
 
-### Direct adb execution admission
+### Android adb commands
 
-Direct adb is permitted without Android MCP. The security boundary is the
-workspace executable path, not the adb name or plugin availability.
+Foreground and background Bash pass the original command to the execution
+adapter after ordinary command semantics and permission checks. The chosen
+shell resolves `adb` and explicit paths using its normal cwd and environment,
+including a user-selected executable within the workspace.
 
-Before starting any foreground/background process, Bash finds statically known
-adb command words with the parser of the selected dialect: POSIX/Git Bash or
-CMD. `legacy-shell` is only the POSIX `/bin/sh` fallback (Windows no longer
-produces it), so it uses the POSIX parser only. Quoted arguments, heredoc bodies
-and other argument text are never treated as adb command words and are not
-rewritten.
-
-The execution adapter resolves each word asynchronously. Explicit paths are resolved against
-the invocation cwd; bare names search configured/default Android SDK locations
-before absolute PATH entries. Empty, relative, and workspace PATH entries are
-skipped; no `where`, `which`, or workspace executable is run during discovery.
-Both the lexical candidate and its canonical real path must be outside the
-workspace root (including its real path). A workspace symlink to an external SDK
-is still workspace-controlled and is rejected; an external symlink into the
-workspace is rejected too.
-
-Bash substitutes only the executable word with the checked, quoted canonical
-absolute path. This pins the check and execution to the same target, including
-bare adb on CMD, where a second search would otherwise select cwd first. All
-identified invocations are checked before any segment of a compound command runs.
-SDK/PATH lookup uses the execution adapter environment; it does not run shell
-startup files to discover dependencies. A shell-only PATH change can be handled
-by using the installed SDK's absolute path. Relative paths are pinned to the
-invocation cwd, not guessed from preceding shell `cd` or wrapper state changes.
-
-```text
-Bash input → existing permission flow → identify direct adb words
-  → execution adapter resolves paths and checks workspace ownership
-    ├─ workspace path → PermissionDenied (workspace-adb-blocked), no process
-    ├─ external executable → substitute its canonical absolute path → execute
-    └─ missing executable → actionable SDK/PATH error, no workspace fallback
-```
-
-Approval cannot bypass workspace rejection. Foreground and background share the
-same preparation. CMD `@` prefixes and `call`, POSIX `command`/`exec`, and already
-supported transparent wrappers retain their parsing behavior. Source spans keep
-CMD syntax prefixes separate from quoted literal `@` file names. Arguments,
-redirections, command order, normal build commands and project scripts are not
-rewritten. Lookup-only `command -v/-V adb` and ordinary mentions of adb remain
-unchanged. Paths that cannot be safely represented in CMD return an explicit
-configuration error instead of allowing command expansion to change the target.
-
-This remains a bounded check for literal direct invocations. Script bodies,
-interpreter programs, dynamic expansion and unsupported shell syntax are not
-inspected; permitted project scripts retain their existing capabilities. It is
-not a subprocess sandbox. Android MCP keeps its independent SDK/PATH hardening
-and is optional. iOS is unchanged.
-
-Regression covers workspace relative/absolute adb, CMD prefixes, compound
-commands, external SDK paths and bare names, symlinks in both directions,
-workspace/relative PATH entries, missing SDK, all approval modes, and both
-execution paths. Real-process fixtures first prove the fake binary's marker
-works, then prove denied calls never create it, allowed SDK calls succeed, and
-normal Node scripts and a TypeScript build still run. Windows fixtures use native
-executables and cover CMD plus Git Bash when installed. Portable CMD parsing
-checks do not count as native Windows acceptance.
-
-Run `pnpm --filter @zcode/core exec vitest run tests/bash-adb-admission.test.ts`
-after building the CLI dependencies. The build fixture is a project build script,
-not a complete Android Gradle build. This change narrows the original all-adb product rule without reverting the
-MCP resolver fix or allowing project-controlled adb binaries.
+Keep the existing guarded destructive-command confirmation and foreground
+sleep policy. See [fork command policy](../../../../../../docs/fork/05-remove-restrictions.md)
+for verification. The CLI regression uses harmless fixture executables to
+verify relative and absolute paths, PATH order, quoted compound commands and
+foreground/background results, including native CMD on Windows.
 
 ### read-only Bash allowlist
 

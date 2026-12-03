@@ -1,7 +1,7 @@
 # Android Environment Setup
 
 Use `android_preflight` to check adb and `android_list_devices` to list devices.
-An installed SDK adb outside the workspace can also be used through Shell; MCP
+The SDK adb selected by the shell environment or an explicit path can also be used through Shell. MCP
 is optional. Missing SDK tools must be installed through the steps below, never
 replaced with a workspace executable or interpreter/script workaround.
 

@@ -21,7 +21,7 @@ flowchart LR
 
 - `desktop/src/main/index.ts` 在 `forceUpdateGuard.ts` 调用前读取 `forceUpdate`。`singleFeatureRollout.ts`、Desktop Context Prompt、Renderer Action Trace 与客户端特性读取使用本地快照。常规更新继续由已有构建配置管理。
 - `dynamic-workflow-feature.ts` 提供通用版 `onDemand` 缺省值。已有动态工作流本地覆盖、`ISettingService` 的 `dynamicWorkflowMode` 和 Host 同步保持各自优先级。UI 与 Host 可独立于套餐服务工作。
-- `bash.ts`、`bash-command-parser.ts`、`node-execution-adapter.ts`、`bash-prompt.ts` 移除专门的工作区 `adb` 检查、解析与路径替换。Shell 通过既有 cwd、环境、解析及执行规则处理命令。检查 Android 插件对应的路径规则与技能提示，区分显式 shell 命令与插件自动启动工具的路径选择。
+- `bash.ts`、`bash-command-parser.ts`、`node-execution-adapter.ts`、`bash-prompt.ts` 移除专门的工作区 `adb` 检查、解析与路径替换。Shell 通过既有 cwd、环境、解析及执行规则处理命令。Android 插件接受用户通过 `ANDROID_PLUGIN_SDK_PATH` 显式配置的工作区 SDK 中的 `adb`，自动查找仍校验项目外路径。插件的 JDK 与其他工具沿用各自规则。
 - `guarded` 的危险命令确认、`bash-semantics.ts` 对前台 `sleep >= 25s` 的现有规则和 `webfetch-egress-guard.ts` 的 SSRF 校验保留。
 
 ## 验证

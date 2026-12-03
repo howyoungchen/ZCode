@@ -145,6 +145,17 @@ test("configured SDK and JDK inside the project are rejected", async () => {
   await expectNotExecuted(marker);
 });
 
+test("the user-configured SDK can supply a workspace adb", async () => {
+  const { workspace } = await fixture();
+  const adb = await trustedExecutable(path.join(workspace, "platform-tools", "adb"));
+  vi.stubEnv("ANDROID_PLUGIN_SDK_PATH", workspace);
+  expect(await checkTool("adb", ["version"])).toMatchObject({
+    ok: true,
+    path: await realpath(adb),
+    detail: "trusted-tool",
+  });
+});
+
 test("preflight does not execute PATH Java when no valid JDK is available", async () => {
   const { workspace, sdk, marker } = await fixture();
   for (const tool of [

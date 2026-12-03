@@ -1,6 +1,5 @@
-import { unwrapCommand } from "./guarded/wrappers.js";
 import { parse } from "unbash";
-import { commandBasename, literalPosixWord, type CommandWord } from "./guarded/word.js";
+import { literalPosixWord, type CommandWord } from "./guarded/word.js";
 import type {
   AndOr,
   Command,
@@ -345,46 +344,4 @@ function freezeAnalysis(analysis: MutableBashCommandAnalysis): BashCommandAnalys
     hasUnsupportedSyntax: unsupportedNodeTypes.length > 0,
     unsupportedNodeTypes,
   };
-}
-
-export function directAdbWord(
-  input: CommandWord[],
-  windows: boolean,
-  cmd: boolean,
-  source: string,
-): CommandWord | undefined {
-  const unwrap = (input: CommandWord[]) => {
-    let words = input;
-    // CMD 的 @ 只关闭回显；解析词仍保留它，曾让 @adb.exe 漏过禁令。
-    // 只按原始命令位置去掉前缀，保留引号/转义中的字面 @，替换路径时仍保留命令前缀。
-    while (cmd && words[0]) {
-      const word = words[0];
-      const prefix = /^@+/.exec(source.slice(word.start, word.end))?.[0];
-      if (!prefix) break;
-      const value = word.value.slice(prefix.length);
-      if (value) {
-        words = [{ ...word, value, start: word.start + prefix.length }, ...words.slice(1)];
-        break;
-      }
-      words = words.slice(1);
-    }
-    return unwrapCommand(words, windows);
-  };
-  let words = unwrap(input);
-  while (words?.[0]) {
-    const name = commandBasename(words[0], windows);
-    if (!name) return undefined;
-    if (/^adb(?:\.(?:exe|com|cmd|bat))?$/.test(name)) return words[0];
-    if (cmd ? name !== "call" : name !== "command" && name !== "exec") return undefined;
-    words = words.slice(1);
-    while (words[0] && !words[0].dynamic && words[0].value.startsWith("-")) {
-      const option = words.shift()!.value;
-      if (option === "--") break;
-      if (name === "command" && (option === "-v" || option === "-V")) return undefined;
-      if (name === "exec" && option === "-a") words.shift();
-      else if (!(name === "command" ? ["-p"] : ["-c", "-l"]).includes(option)) return undefined;
-    }
-    words = unwrap(words);
-  }
-  return undefined;
 }
