@@ -65,3 +65,27 @@ provider registry(contextWindow changed)
 ```
 
 这是同一模型的能力元数据热更新，不产生模型切换 marker，也不重算已使用 token。
+
+## 输入栏的会话统计和 Token 用量
+
+已打开的会话在输入栏小圆圈左侧依次展示速度表和数据库图标。鼠标悬停或键盘聚焦时显示对应卡片，触屏可点开。两个按钮只显示图标。草稿或隐藏模型控件的视图沿用原有工具栏。
+
+- 会话统计显示记录的轮数、模型步骤数、模型用时、工具调用用时、首 token 平均（TTFT）和输出速度（TPS）。同一步重试只计一个步骤。时长按请求或工具调用累加，TTFT 和 TPS 取具备对应计时的样本。
+- Token 用量显示累计总量、缓存命中率、未缓存输入、缓存读取和输出。统计每次模型调用的实际输入和输出，缓存写入计入未命中输入。总量为未缓存输入、缓存读取和输出之和，命中率按缓存读取占总输入计算。小圆圈继续展示当前上下文窗口水位。
+- 两张卡片共享一次按需读取。以 workspace identity 和 session ID 定位当前会话，首次打开及重新打开时查询已绑定的 Agent。关闭、切换会话或弹出模型选项时，过期响应不更新卡片。没有记录、缺少单项计时或 Agent 版本不支持时，用占位值显示缺失项。
+
+```mermaid
+sequenceDiagram
+    participant UI as 输入栏悬停卡片
+    participant Host as 当前工作区 Host
+    participant CLI as 已连接的 Agent
+    participant DB as Session Store
+    UI->>Host: 读取 workspace identity 对应会话的 usage 摘要
+    Host->>CLI: conversation/usage 选择附带 statistics
+    CLI->>DB: 汇总当前会话的 model_usage 和 tool_usage
+    DB-->>CLI: 已记录的统计
+    CLI-->>Host: 现有累计用量及请求的 statistics
+    Host-->>UI: 在当前卡片显示格式化数值
+```
+
+统计读路径共用于桌面、本机 Host 的手机远控和远程 workspace。它可读取冷恢复的持久记录，无需消费或合并实时事件。验收见现有 `conversation-session-v4-composer-toolbar.test.ts` 的模型控制用例，以及 CLI 的 `usage-query.test.ts`。

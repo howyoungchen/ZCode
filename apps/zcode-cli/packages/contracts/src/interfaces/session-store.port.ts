@@ -1,6 +1,7 @@
 // Session Store Port：为会话输入、消息和投影提供稳定的存储边界。
 // ============================================================
 
+import type { ConversationStatistics } from "@zcode/shared";
 import type {
   MessageId,
   PartId,
@@ -1160,6 +1161,7 @@ export interface AppUsageQueryResult {
 
 export interface TaskUsageQueryInput {
   sessionID: SessionId;
+  includeStatistics?: boolean;
 }
 
 export interface TaskUsageQueryResult {
@@ -1173,6 +1175,7 @@ export interface TaskUsageQueryResult {
   modelRequestCount: number;
   modelErrorCount: number;
   inputBaselineBySource: Record<string, number>;
+  statistics?: ConversationStatistics | null;
 }
 
 export interface UsageStorePort {

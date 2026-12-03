@@ -45,7 +45,11 @@ import { modelExecutionSchema } from "../model-execution.js";
 export type { ModelExecutionSelectionFallback } from "../model-execution.js";
 export * from "../off-peak-execution.js";
 import { modelSelectionSchema } from "../model-selection.js";
-import { APP_USAGE_RANGES, appUsageSnapshotSchema } from "../usage-stats.js";
+import {
+  APP_USAGE_RANGES,
+  appUsageSnapshotSchema,
+  conversationStatisticsSchema,
+} from "../usage-stats.js";
 import { DYNAMIC_WORKFLOW_MODES } from "../dynamic-workflow-feature.js";
 import {
   appPromptPreferencesReadSchema,
@@ -2108,6 +2112,7 @@ export const zcodeUsageStatsResultSchema = appUsageSnapshotSchema;
 export const zcodeTaskTokenUsageParamsSchema = z
   .object({
     sessionId: nonEmptyString,
+    includeStatistics: z.boolean().optional(),
   })
   .strict();
 export const zcodeTaskTokenUsageResultSchema = z
@@ -2122,6 +2127,7 @@ export const zcodeTaskTokenUsageResultSchema = z
     modelRequestCount: z.number().int().nonnegative(),
     modelErrorCount: z.number().int().nonnegative(),
     inputBaselineBySource: z.record(z.string(), z.number().int().nonnegative()),
+    statistics: conversationStatisticsSchema.nullable().optional(),
   })
   .strict();
 export type ZCodeTaskTokenUsageResult = z.infer<typeof zcodeTaskTokenUsageResultSchema>;

@@ -2688,7 +2688,7 @@ function ConversationComposerImpl({
         ) : null}
         {remoteAvailable ? (
           <span className="flex min-w-0 shrink items-center gap-1 overflow-hidden empty:hidden">
-            {/* 扩展插槽 composer.status：紧挨用量圆环左边（docs/plugins/extension-host.md §6）。
+            {/* 扩展插槽 composer.status 位于模型和用量控件组之前（docs/plugins/extension-host.md §6）。
                 作用域用有效会话：草稿取预热会话，与插件 UI 同一来源。 */}
             <ComposerStatusSlot
               workspacePath={workspacePath}
@@ -2698,6 +2698,7 @@ function ConversationComposerImpl({
             <V4ComposerModelControls
               workspacePath={workspacePath}
               workspaceIdentity={workspaceIdentity}
+              remoteSessionId={remoteSessionId}
               modelSelectionView={modelSelectionView}
               modelSelectionState={modelSelectionState}
               modelSelectionReload={modelSelectionReload}
@@ -2803,8 +2804,9 @@ function ConversationComposerImpl({
       highspeedEntranceAnimated,
       highspeedPresented,
       highspeedSweepActive,
+      intl,
+      isMobileTextInputViewport,
       isWebRemoteControl,
-      mode,
       handleSelectModelTrace,
       modelSelectionReload,
       modelSelectionRefresh,
@@ -2822,8 +2824,7 @@ function ConversationComposerImpl({
       resolvedSendTooltipTitle,
       sendTooltipOpen,
       remoteAvailable,
-      sendShortcut,
-      sendTooltipTitle,
+      remoteSessionId,
       sessionId,
       pluginUiSessionId,
       showStopControl,

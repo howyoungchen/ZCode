@@ -361,6 +361,21 @@ describe("queryTaskUsage", () => {
           subagent: 8,
         },
       });
+      expect(
+        (await store.queryTaskUsage({ sessionID, includeStatistics: true })).statistics,
+      ).toEqual({
+        turnCount: 1,
+        stepCount: 2,
+        totalTokens: 53,
+        cacheHitRate: 3 / 43,
+        uncachedInputTokens: 40,
+        cacheReadTokens: 3,
+        outputTokens: 10,
+        modelDurationMs: null,
+        toolDurationMs: 0,
+        averageTtftMs: null,
+        outputTokensPerSecond: null,
+      });
     } finally {
       store.close();
       await rm(tempRoot, { force: true, recursive: true });
@@ -472,6 +487,105 @@ describe("queryTaskUsage", () => {
     } finally {
       store.close();
       await rm(tempRoot, { force: true, recursive: true });
+    }
+  });
+
+  it("summarizes gross traffic and observed timings on request without changing legacy totals", async () => {
+    const store = await createSqliteSessionStore({ dbPath: ":memory:" });
+    const sessionID = createSessionId("composer-usage");
+    const firstTurn = createTurnId("composer-first-turn");
+    const secondTurn = createTurnId("composer-second-turn");
+    const query = { sessionID, includeStatistics: true };
+    const input = {
+      sessionID,
+      querySource: "main_turn",
+      providerId: "p",
+      modelId: "model-a",
+      status: "completed",
+      startedAt: 1_900_000_000_000,
+    } as const;
+    try {
+      await store.createSession({
+        id: sessionID,
+        projectID: createProjectId("composer-usage"),
+        slug: "composer-usage",
+        directory: tmpdir(),
+        title: "composer-usage",
+        version: "0.1.0",
+      });
+      expect((await store.queryTaskUsage(query)).statistics).toBeNull();
+      await store.recordModelUsage({
+        ...input,
+        id: "first",
+        logicalRequestId: "first",
+        turnID: firstTurn,
+        inputTokens: 120,
+        cacheReadInputTokens: 90,
+        outputTokens: 10,
+        durationMs: 1400,
+        timeToFirstTokenMs: 400,
+      });
+      await store.recordModelUsage({
+        ...input,
+        id: "second-retry",
+        logicalRequestId: "second",
+        turnID: secondTurn,
+        status: "error",
+        durationMs: 100,
+      });
+      await store.recordModelUsage({
+        ...input,
+        id: "second-completed",
+        logicalRequestId: "second",
+        turnID: secondTurn,
+        inputTokens: 30,
+        cacheReadInputTokens: 150,
+        cacheCreationInputTokens: 20,
+        outputTokens: 20,
+        computedTotalTokens: 220,
+        durationMs: 3200,
+        timeToFirstTokenMs: 1200,
+      });
+      await store.recordModelUsage({
+        ...input,
+        id: "compact",
+        logicalRequestId: "compact",
+        turnID: secondTurn,
+        querySource: "compact",
+        inputTokens: 999,
+        durationMs: 999,
+      });
+      await store.upsertToolUsage({
+        id: "read",
+        sessionID,
+        turnID: firstTurn,
+        toolCallID: createToolCallId("read"),
+        toolName: "Read",
+        status: "completed",
+        startedAt: input.startedAt,
+        durationMs: 500,
+      });
+
+      const legacy = await store.queryTaskUsage({ sessionID });
+      expect(legacy).not.toHaveProperty("statistics");
+      expect(await store.queryTaskUsage(query)).toEqual({
+        ...legacy,
+        statistics: {
+          turnCount: 2,
+          stepCount: 2,
+          totalTokens: 350,
+          cacheHitRate: 0.75,
+          uncachedInputTokens: 80,
+          cacheReadTokens: 240,
+          outputTokens: 30,
+          modelDurationMs: 4700,
+          toolDurationMs: 500,
+          averageTtftMs: 800,
+          outputTokensPerSecond: 10,
+        },
+      });
+    } finally {
+      store.close();
     }
   });
 });

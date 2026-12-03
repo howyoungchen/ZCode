@@ -3391,11 +3391,13 @@ export async function getTaskTokenUsage(
       modelRequestCount: 0,
       modelErrorCount: 0,
       inputBaselineBySource: {},
+      ...(params.includeStatistics ? { statistics: null } : {}),
     };
   }
 
   const usage = await usageStore.queryTaskUsage({
     sessionID: params.sessionId as SessionId,
+    ...(params.includeStatistics ? { includeStatistics: true } : {}),
   });
   return {
     sessionId: params.sessionId,
@@ -3408,6 +3410,7 @@ export async function getTaskTokenUsage(
     modelRequestCount: usage.modelRequestCount,
     modelErrorCount: usage.modelErrorCount,
     inputBaselineBySource: usage.inputBaselineBySource,
+    ...(params.includeStatistics ? { statistics: usage.statistics ?? null } : {}),
   };
 }
 

@@ -2672,9 +2672,16 @@ nodes:
   - id: "surface.conversation-model-control"
     kind: "ui-surface"
     label: "Conversation composer model control"
+    docs: ["docs/context-window-usage-state.md"]
     codeSeeds:
       - symbol: "V4ComposerModelControlsImpl"
         file: "packages/ui/src/v4/composer/V4ComposerToolbar.tsx"
+      - symbol: "useConversationStatistics"
+        file: "packages/ui/src/hooks/useUsageStats.ts"
+      - symbol: "queryTaskUsage"
+        file: "apps/zcode-cli/packages/adapters/src/storage/session-store/repositories/usage.ts"
+    invariants:
+      - "Composer hover statistics read persisted facts for the selected workspace and session through the bound Agent. The context ring remains a live context-window projection."
 
   - id: "surface.subagent-session-detail"
     kind: "ui-surface"

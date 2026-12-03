@@ -312,7 +312,9 @@ export interface ZCodeAgentAppUsageParams {
   timeZone?: string;
 }
 
-export interface ZCodeAgentTaskTokenUsageParams extends ZCodeAgentSessionTarget {}
+export interface ZCodeAgentTaskTokenUsageParams extends ZCodeAgentSessionTarget {
+  includeStatistics?: boolean;
+}
 
 export interface ZCodeAgentReadSessionParams extends ZCodeAgentSessionTarget {
   deliveryKind?: ZCodeDeliveryKind;

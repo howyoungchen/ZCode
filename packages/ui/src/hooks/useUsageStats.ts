@@ -4,15 +4,74 @@ import type {
   AppUsageSnapshot,
   CodingPlanUsageRange,
   CodingPlanUsageSnapshot,
+  ConversationStatistics,
   UsageStatsRange,
   UsageStatsSnapshot,
   ZCodeAccountAccess,
   ZCodeProviderAccountAccess,
 } from "@zcode/shared";
+import type { ZCodeAgentSessionTarget } from "@zcode/services";
 import { logger } from "@/logger.js";
 import { useServices } from "@/hooks/useServices.js";
 import { useStableAccountAccess } from "@/hooks/useStableAccountAccess.js";
 import { USAGE_ENTITLEMENT_ACCESS_REFRESH_MS } from "@/lib/usageEntitlementRefreshPolicy.js";
+
+export function useConversationStatistics(
+  { workspacePath, workspaceIdentity, remoteSessionId, sessionId }: ZCodeAgentSessionTarget,
+  enabled: boolean,
+) {
+  const { zcodeAgentService } = useServices();
+  const scope = JSON.stringify([
+    workspaceIdentity?.trim() || workspacePath,
+    remoteSessionId,
+    sessionId,
+  ]);
+  const [result, setResult] = useState<{
+    scope: string;
+    service: typeof zcodeAgentService;
+    statistics: ConversationStatistics | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!enabled) {
+      setResult(null);
+      return;
+    }
+    let disposed = false;
+    const load = async () => {
+      let statistics: ConversationStatistics | null = null;
+      try {
+        const result = await zcodeAgentService.getTaskTokenUsage({
+          workspacePath,
+          workspaceIdentity,
+          remoteSessionId,
+          sessionId,
+          includeStatistics: true,
+        });
+        if (result.sessionId === sessionId) statistics = result.statistics ?? null;
+      } catch {
+        // 旧版或断开的 Agent 无法返回会话统计，面板仍可显示缺失状态。
+      }
+      if (!disposed) setResult({ scope, service: zcodeAgentService, statistics });
+    };
+    void load();
+    return () => {
+      disposed = true;
+    };
+  }, [
+    enabled,
+    remoteSessionId,
+    scope,
+    sessionId,
+    workspaceIdentity,
+    workspacePath,
+    zcodeAgentService,
+  ]);
+
+  return enabled && result?.scope === scope && result.service === zcodeAgentService
+    ? result.statistics
+    : undefined;
+}
 
 interface UsageStatsState {
   snapshot: UsageStatsSnapshot | null;

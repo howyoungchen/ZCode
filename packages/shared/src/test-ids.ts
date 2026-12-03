@@ -578,6 +578,8 @@ export const TID_CHAT_MODE_SELECT_TRIGGER = "chat-mode-select-trigger";
 export const TID_CHAT_MODE_SELECT_ITEM = "chat-mode-select-item";
 /** 聊天工具栏 context 消耗按钮 */
 export const TID_CHAT_CONTEXT_USAGE_TRIGGER = "chat-context-usage-trigger";
+export const TID_CHAT_CONVERSATION_STATS_TRIGGER = "chat-conversation-stats-trigger";
+export const TID_CHAT_CONVERSATION_TOKEN_USAGE_TRIGGER = "chat-conversation-token-usage-trigger";
 /** 思考块折叠触发按钮 */
 export const TID_CHAT_REASONING_TRIGGER = "chat-reasoning-trigger";
 /** 思考块折叠内容容器 */

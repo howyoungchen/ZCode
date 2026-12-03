@@ -158,6 +158,23 @@ group by tool_name
 order by calls desc;
 ```
 
+### Per-conversation composer statistics
+
+`conversation/usage` accepts optional `includeStatistics`. Opt-in requests return
+`statistics` for the requested session using persisted usage facts. The existing incremental
+fields keep their current definitions. The new summary is null before the first conversation
+model fact. No schema or retention change is required.
+
+- Include `main_turn`, `subagent`, and `workflow_child` facts stored under the requested session ID.
+  Count distinct turn IDs and logical model request IDs. Physical attempts contribute their recorded
+  tokens and timings. Internal model calls for titles, compaction and other maintenance are excluded.
+- Sum normalized inclusive input, cache reads and output across the matching requests. Subtract
+  cache reads from input for uncached input. Compute cache hit rate from total inclusive input,
+  and report it as null when there is no input. Sum uncached input, reads and output for total.
+- Sum available model request durations and tool call durations stored under the session ID.
+  Average observed TTFT values. TPS is total output divided by total generation time among samples
+  with output and a positive request duration minus TTFT. Report unavailable timings and rates as null.
+
 ## Tests
 
 - SQLite migration creates all usage tables and indexes.

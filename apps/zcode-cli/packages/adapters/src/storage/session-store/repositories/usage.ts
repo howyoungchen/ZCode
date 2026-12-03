@@ -1,4 +1,5 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
+import { calculateOutputTps, type ConversationStatistics } from "@zcode/shared";
 import type {
   AppUsageDayModelRow,
   AppUsageDayRow,
@@ -565,6 +566,22 @@ export async function queryAppUsage(
   };
 }
 
+type TaskModelUsageRow = {
+  logicalRequestId: string;
+  turnId: string | null;
+  durationMs: number | null;
+  timeToFirstTokenMs: number | null;
+  cacheCreationTokens: number;
+  cacheReadTokens: number;
+  computedTotalTokens: number;
+  inputTokens: number;
+  outputTokens: number;
+  providerTotalTokens: number | null;
+  querySource: string;
+  reasoningTokens: number;
+  status: string;
+};
+
 export async function queryTaskUsage(
   db: DatabaseSync,
   input: TaskUsageQueryInput,
@@ -572,7 +589,10 @@ export async function queryTaskUsage(
   const rows = db
     .prepare(
       `select
-         id,
+         logical_request_id as logicalRequestId,
+         turn_id as turnId,
+         duration_ms as durationMs,
+         time_to_first_token_ms as timeToFirstTokenMs,
          query_source as querySource,
          status,
          input_tokens as inputTokens,
@@ -586,17 +606,7 @@ export async function queryTaskUsage(
        where session_id = ?
        order by started_at asc, id asc`,
     )
-    .all(input.sessionID) as Array<{
-    cacheCreationTokens: number;
-    cacheReadTokens: number;
-    computedTotalTokens: number;
-    inputTokens: number;
-    outputTokens: number;
-    providerTotalTokens: number | null;
-    querySource: string;
-    reasoningTokens: number;
-    status: string;
-  }>;
+    .all(input.sessionID) as TaskModelUsageRow[];
 
   let totalTokens = 0;
   let inputTokens = 0;
@@ -648,6 +658,74 @@ export async function queryTaskUsage(
     modelRequestCount: rows.length,
     modelErrorCount,
     inputBaselineBySource,
+    ...(input.includeStatistics
+      ? { statistics: summarizeConversationUsage(db, input.sessionID, rows) }
+      : {}),
+  };
+}
+
+function summarizeConversationUsage(
+  db: DatabaseSync,
+  sessionId: string,
+  rows: readonly TaskModelUsageRow[],
+): ConversationStatistics | null {
+  const turns = new Set<string>();
+  const steps = new Set<string>();
+  let inputTokens = 0;
+  let cacheReadTokens = 0;
+  let outputTokens = 0;
+  let modelDurationMs: number | null = null;
+  let ttftSamples = 0;
+  let ttftMs = 0;
+  let timedOutputTokens = 0;
+  let generationMs = 0;
+
+  for (const row of rows) {
+    if (taskUsageInputBaselineSource(row.querySource) === undefined) continue;
+    if (row.turnId !== null) turns.add(row.turnId);
+    steps.add(row.logicalRequestId);
+
+    // 原有累计用量按上下文增量计费口径展示。会话卡片按实际请求相加，才能保留每次缓存读取。
+    const input = inputSideTokensFromStoredUsage(row);
+    const output = integer(row.outputTokens);
+    inputTokens += input;
+    cacheReadTokens += Math.min(input, integer(row.cacheReadTokens));
+    outputTokens += output;
+
+    const { durationMs, timeToFirstTokenMs } = row;
+    if (durationMs !== null && durationMs >= 0) {
+      modelDurationMs = (modelDurationMs ?? 0) + durationMs;
+    }
+    if (timeToFirstTokenMs !== null && timeToFirstTokenMs >= 0) {
+      ttftMs += timeToFirstTokenMs;
+      ttftSamples += 1;
+      if (durationMs !== null && durationMs > timeToFirstTokenMs && output > 0) {
+        generationMs += durationMs - timeToFirstTokenMs;
+        timedOutputTokens += output;
+      }
+    }
+  }
+
+  if (steps.size === 0) return null;
+
+  const toolUsage = db
+    .prepare(
+      `select case when count(*) = 0 then 0 else sum(duration_ms) end as durationMs
+       from tool_usage where session_id = ?`,
+    )
+    .get(sessionId) as { durationMs: number | null };
+  return {
+    turnCount: turns.size,
+    stepCount: steps.size,
+    totalTokens: inputTokens + outputTokens,
+    cacheHitRate: inputTokens > 0 ? cacheReadTokens / inputTokens : null,
+    uncachedInputTokens: inputTokens - cacheReadTokens,
+    cacheReadTokens,
+    outputTokens,
+    modelDurationMs,
+    toolDurationMs: toolUsage.durationMs,
+    averageTtftMs: ttftSamples > 0 ? ttftMs / ttftSamples : null,
+    outputTokensPerSecond: calculateOutputTps(timedOutputTokens, generationMs),
   };
 }
 

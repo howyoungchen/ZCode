@@ -7294,6 +7294,10 @@ XSG02 自动浏览器候选（2026-11-02，pending-review）：`packages/ui/test
 - 此处只验证渲染生命周期；手机浏览器夹具不等同于真实远控传输或实体手机验收。
   Windows/Linux 未验证。新增浏览器候选仍为 pending-review，未晋升 formal/CI。
 
+## 输入栏的会话统计（CT）
+
+Linux Electron 定向回放 `packages/desktop/.e2e-artifacts/desktop-e2e-20261203150440195-p2023651-460f07389664b713` 通过会话统计与 Token 用量用例。断言覆盖工具栏图标顺序、悬停明细、真实 Provider 回放的 88 tok、退出会话后隐藏图标、原上下文圆环与模型面板的交互，以及 Chromium 触摸输入下的打开与收起。
+
 ## Provider 切换发送门禁（CPG01）
 
 `conversation-session-v4-composer-toolbar.test.ts` 在 `desktop-e2e-20261103-113107-723` 完整 14 项通过，其中 CPG01 通过 3 项：桌面 1280px、430px 及手机 Web 390px 真实配对链路，挂起目录 RPC 后按钮/Enter 不产生 sendText，草稿保留；放行后新回复完成且 model_usage 指向目标 provider/model。窄桌面与手机链路分别断言，不互相替代。

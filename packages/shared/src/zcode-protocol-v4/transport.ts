@@ -3,7 +3,11 @@ import { localTtftFactsSchema } from "../local-ttft/contract.js";
 // 传输外壳：连接握手 / 订阅 / 帧信封。
 // 阶段为类型占位（后半接通道层时启用），数据形状已按规范定稿。
 import { z } from "zod";
-import { APP_USAGE_RANGES, appUsageSnapshotSchema } from "../usage-stats.js";
+import {
+  APP_USAGE_RANGES,
+  appUsageSnapshotSchema,
+  conversationStatisticsSchema,
+} from "../usage-stats.js";
 import { zcodeWorkspaceRefSchema } from "../zcode-protocol-legacy-types.js";
 import {
   PROTOCOL_V4_LIMITS,
@@ -856,6 +860,7 @@ export type V4UsageStatsResult = z.infer<typeof v4UsageStatsResultSchema>;
 export const v4ConversationUsageParamsSchema = z
   .object({
     sessionId: z.string().min(1),
+    includeStatistics: z.boolean().optional(),
   })
   .strict();
 export type V4ConversationUsageParams = z.infer<typeof v4ConversationUsageParamsSchema>;
@@ -871,6 +876,7 @@ export const v4ConversationUsageResultSchema = z
     modelRequestCount: z.number().int().nonnegative(),
     modelErrorCount: z.number().int().nonnegative(),
     inputBaselineBySource: z.record(z.string(), z.number().int().nonnegative()),
+    statistics: conversationStatisticsSchema.nullable().optional(),
   })
   .strict();
 export type V4ConversationUsageResult = z.infer<typeof v4ConversationUsageResultSchema>;

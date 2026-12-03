@@ -49,6 +49,7 @@ import { Button } from "@/components/ui/button.js";
 import { HighspeedModelIndicator } from "@/highspeed/HighspeedModelIndicator.js";
 import { formatHighspeedRemainingTime } from "@/highspeed/highspeedTime.js";
 import { ChatContextUsage } from "@/chat-input-toolbar/display.js";
+import { ConversationUsageIcons } from "@/chat-input-toolbar/contextUsage.js";
 import {
   hasChatCodingPlanUsageRemaining,
   type ChatCodingPlanUsageRemainingConfig,
@@ -391,6 +392,7 @@ function resolveContextCodingPlanUsageSource(params: {
 export interface V4ComposerToolbarProps {
   workspacePath: string;
   workspaceIdentity?: string;
+  remoteSessionId?: string;
   modelSelectionView?: ModelSelectionView | null;
   modelSelectionState?: ModelSelectionState;
   modelSelectionReload?: () => void;
@@ -452,6 +454,7 @@ export interface V4ComposerToolbarProps {
 function V4ComposerModelControlsImpl({
   workspacePath,
   workspaceIdentity,
+  remoteSessionId,
   modelSelectionView = null,
   modelSelectionState = MODEL_SELECTION_LOADING_STATE,
   modelSelectionReload,
@@ -1301,6 +1304,17 @@ function V4ComposerModelControlsImpl({
         className="hidden"
       />
       {/* Highspeed 卡激活即锁定模型；不能等动效交接完成才隐藏，否则 usage 圈圈会短暂闪现。 */}
+      {!modelLocked && sessionId && !draftMode ? (
+        <ConversationUsageIcons
+          key={JSON.stringify([
+            workspaceIdentity?.trim() || workspacePath,
+            remoteSessionId,
+            sessionId,
+          ])}
+          target={{ workspacePath, workspaceIdentity, remoteSessionId, sessionId }}
+          blocked={activeConfigPicker !== null}
+        />
+      ) : null}
       {!modelLocked ? (
         <ChatContextUsage
           codingPlanUsageRemaining={codingPlanUsageRemaining}

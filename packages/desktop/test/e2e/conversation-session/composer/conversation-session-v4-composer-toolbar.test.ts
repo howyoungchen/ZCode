@@ -29,6 +29,9 @@ import {
   UPSTREAM_ALTERNATE_MODEL,
 } from "#e2e/helpers/upstream-provider";
 import {
+  TID_CHAT_CONTEXT_USAGE_TRIGGER,
+  TID_CHAT_CONVERSATION_STATS_TRIGGER,
+  TID_CHAT_CONVERSATION_TOKEN_USAGE_TRIGGER,
   TID_CHAT_MODE_SELECT_TRIGGER,
   TID_CHAT_MODEL_SELECT_TRIGGER,
   TID_CHAT_THOUGHT_LEVEL_SELECT_TRIGGER,
@@ -36,6 +39,7 @@ import {
   TID_V4_MODEL_CONFIG,
   TID_SETTINGS_PAGE,
   TID_SETTINGS_BACK_BUTTON,
+  testId,
 } from "@zcode/shared/test-ids";
 import {
   clickV4SlashOption,
@@ -578,6 +582,92 @@ describe("v4 M5 门禁：composer 工具条与 slash 候选面板", () => {
     // context usage：首轮 ModelComplete 后 usage.contextWindow 投影非零
     const projection = await getV4ConfigProjection();
     expect(projection.usageUsed).toBeGreaterThan(0);
+  });
+
+  it("小圆圈左侧的会话统计与 Token 用量图标按需显示真实数据", async () => {
+    const taskId = await ensureCompletedTask();
+    await selectV4TaskById(taskId);
+    const triggerIds = [
+      TID_CHAT_CONVERSATION_STATS_TRIGGER,
+      TID_CHAT_CONVERSATION_TOKEN_USAGE_TRIGGER,
+      TID_CHAT_CONTEXT_USAGE_TRIGGER,
+      TID_CHAT_MODEL_SELECT_TRIGGER,
+    ] as const;
+    const [stats, tokens, context] = triggerIds.map((id) => $(`[data-testid="${id}"]`));
+    await stats!.waitForDisplayed();
+    const positions = await browser.execute(
+      (ids) =>
+        ids.map(
+          (id) => document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect().left,
+        ),
+      triggerIds,
+    );
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(new Set(positions).size).toBe(positions.length);
+    expect(await stats!.getText()).toBe("");
+    expect(await tokens!.getText()).toBe("");
+
+    await stats!.moveTo();
+    const statsCard = $(`[data-testid="${testId(TID_CHAT_CONVERSATION_STATS_TRIGGER, "card")}"]`);
+    await statsCard.$("dl").waitForDisplayed();
+    expect(await statsCard.getText()).toMatch(/会话统计|Session statistics/);
+    expect(await statsCard.getText()).toMatch(/1 轮 1 步|Turns 1 · Steps 1/);
+    expect(await statsCard.$$("dd")).toHaveLength(4);
+
+    await tokens!.moveTo();
+    const tokenCard = $(
+      `[data-testid="${testId(TID_CHAT_CONVERSATION_TOKEN_USAGE_TRIGGER, "card")}"]`,
+    );
+    await tokenCard.$("dl").waitForDisplayed();
+    await statsCard.waitForDisplayed({ reverse: true });
+    expect(await tokenCard.getText()).toMatch(/Token 用量|Token usage/);
+    expect(await tokenCard.getText()).toContain("88 tok");
+    expect(await tokenCard.$$("dd").map((row) => row.getText())).toEqual([
+      "0%",
+      "80 tok",
+      "0 tok",
+      "8 tok",
+    ]);
+
+    await context!.moveTo();
+    await tokenCard.waitForDisplayed({ reverse: true });
+    await browser.waitUntil(async () => (await context!.getAttribute("data-state")) === "open");
+    await openComposerPicker("model");
+    await waitForOnlyComposerPickerOpen("model", "统计卡片关闭后仍可打开模型面板");
+    await closeComposerPicker();
+    await startNewV4Draft();
+    await stats!.waitForDisplayed({ reverse: true });
+    await tokens!.waitForDisplayed({ reverse: true });
+  });
+
+  it("触摸统计图标可读取当前会话用量并再次收起", async () => {
+    const taskId = await ensureCompletedTask();
+    await selectV4TaskById(taskId);
+    const tap = async (triggerId: string) => {
+      const trigger = $(`[data-testid="${triggerId}"]`);
+      await trigger.waitForDisplayed();
+      await browser
+        .action("pointer", { parameters: { pointerType: "touch" } })
+        .move({ origin: trigger, duration: 0 })
+        .down()
+        .up()
+        .perform();
+    };
+    const tokenCard = $(
+      `[data-testid="${testId(TID_CHAT_CONVERSATION_TOKEN_USAGE_TRIGGER, "card")}"]`,
+    );
+    await tap(TID_CHAT_CONVERSATION_TOKEN_USAGE_TRIGGER);
+    await tokenCard.$("dl").waitForDisplayed();
+    expect(await tokenCard.getText()).toContain("88 tok");
+    await tap(TID_CHAT_CONVERSATION_TOKEN_USAGE_TRIGGER);
+    await tokenCard.waitForDisplayed({ reverse: true });
+
+    const statsCard = $(`[data-testid="${testId(TID_CHAT_CONVERSATION_STATS_TRIGGER, "card")}"]`);
+    await tap(TID_CHAT_CONVERSATION_STATS_TRIGGER);
+    await statsCard.$("dl").waitForDisplayed();
+    expect(await statsCard.getText()).toMatch(/1 轮 1 步|Turns 1 · Steps 1/);
+    await tap(TID_CHAT_CONVERSATION_STATS_TRIGGER);
+    await statsCard.waitForDisplayed({ reverse: true });
   });
 
   it("合并模型/思考弹层与模式 picker 互斥", async () => {

@@ -14,6 +14,21 @@ export type CodingPlanUsageGranularity = "hour" | "day";
 export type CodingPlanUsageDetailMetric = "credits" | "usage";
 export type CodingPlanUsageDetailSubject = "model" | "tool";
 
+export const conversationStatisticsSchema = z.strictObject({
+  turnCount: z.number().int().nonnegative(),
+  stepCount: z.number().int().nonnegative(),
+  totalTokens: z.number().int().nonnegative(),
+  cacheHitRate: z.number().min(0).max(1).nullable(),
+  uncachedInputTokens: z.number().int().nonnegative(),
+  cacheReadTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  modelDurationMs: z.number().nonnegative().nullable(),
+  toolDurationMs: z.number().nonnegative().nullable(),
+  averageTtftMs: z.number().nonnegative().nullable(),
+  outputTokensPerSecond: z.number().nonnegative().nullable(),
+});
+export type ConversationStatistics = z.infer<typeof conversationStatisticsSchema>;
+
 export interface UsageStatsRequest {
   range: UsageStatsRange;
   /** 使用统计数据源。App Usage 显式使用本地 session 聚合,Coding Plan 显式使用 monitor 接口。 */
