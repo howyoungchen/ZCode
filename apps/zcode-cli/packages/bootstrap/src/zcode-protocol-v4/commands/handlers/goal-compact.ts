@@ -450,7 +450,10 @@ async function resumeGoal(
   await continueGoalAfterChange(host, record, {
     inputId: envelope.commandId,
     // 恢复是新的本机动作，不能依赖前一次设置目标时的授权。
-    intent: inputIntentMetadata(envelope, { text: target.objective, requestedDelivery: "startNow" }),
+    intent: inputIntentMetadata(envelope, {
+      text: target.objective,
+      requestedDelivery: "startNow",
+    }),
     reason: "goal_resumed",
   });
   return undefined;

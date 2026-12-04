@@ -294,6 +294,7 @@ export function handleDeepLink(
   }
 
   if (isPaymentCallbackUrl(parsedUrl)) {
+    if (!forkFeatures.codingPlan) return false;
     const targetWindow = options.resolveApplicationWindow
       ? options.resolveApplicationWindow()
       : (BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null);

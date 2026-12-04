@@ -47,7 +47,7 @@ import {
   filterSubagentChildToolNames,
 } from "../../subagent/tool-policy.js";
 import { isSubagentDispatchToolName } from "../../tool/compat.js";
-import { resolveEmbeddedSearchBranchCapability } from "../../embedded-search/capability.js";
+import { resolveRuntimeEmbeddedSearchEnabled } from "./embedded-search-branch.js";
 import { getSessionShellEnvironment } from "./session-shell-environment.js";
 import { deriveChildClientPorts } from "../helpers/child-client-ports.js";
 import { createCoordinatorResponsePort } from "../../subagent/coordinator-response.js";
@@ -113,7 +113,7 @@ export function createDefaultSubagentPort(
     },
     getAllowedTools: () => {
       return buildExploreAllowedTools({
-        embeddedSearchEnabled: resolveSubagentEmbeddedSearchEnabled(),
+        embeddedSearchEnabled: resolveRuntimeEmbeddedSearchEnabled(this),
       });
     },
     runExploreAgent: async (request, options) => {
@@ -152,7 +152,8 @@ export function createDefaultSubagentPort(
         const childSelection = inheritedModel
           ? modelSelectionFromActiveModel(inheritedModel)
           : profileChildSelection;
-        const embeddedSearchEnabled = resolveSubagentEmbeddedSearchEnabled();
+        // Explore 继承父会话的 Bash 禁用与搜索开关，提示词必须与实际工具一致。
+        const embeddedSearchEnabled = resolveRuntimeEmbeddedSearchEnabled(this);
         const baseChildEnvInfo = this.contextSourceSnapshot?.envInfo ??
           this.config.envInfo ?? {
             cwd: request.workingDirectory,
@@ -584,14 +585,6 @@ export function createDefaultSubagentPort(
       }
     },
   });
-}
-
-function resolveSubagentEmbeddedSearchEnabled(): boolean {
-  const embeddedSearchDecision = resolveEmbeddedSearchBranchCapability({
-    bashAvailable: true,
-  });
-
-  return embeddedSearchDecision.useEmbeddedSearchBranch;
 }
 
 export function createInheritedSubagentModelFactory(

@@ -8,6 +8,7 @@ import { credentialCipherReplySchema, zcodeProtocolMethods } from "@zcode/shared
 import { createConfig, resolvePath } from "@zcode/adapters/config";
 import type { McpElicitationPort, McpNotificationPort } from "@zcode/contracts";
 import { createNodeModelSelectionFacade } from "@zcode/provider-node";
+import { resolveInitialModelSelection } from "@zcode/provider";
 import { createNodeLoggerFactory } from "@zcode/adapters/logging";
 import {
   createSkillCatalogSourceRegistry,
@@ -421,6 +422,13 @@ export async function runZCodeProtocolAgent(
           getProjectMemoryRoot(protocolCliStorageRoot, workspacePath, workspaceIdentity),
       }),
       syncAccountProviderConfig: activeProviderRegistryRuntime.syncAccountProviderConfig,
+      readInitialModelSelection: () => {
+        const initial = resolveInitialModelSelection({
+          configuredDefault: activeProviderRegistryRuntime.configuredDefaultModelSelection,
+          registry: activeProviderRegistryRuntime.runtime.registryService.getView(),
+        });
+        return initial.source === "none" ? undefined : initial.selection;
+      },
       refreshProviderRegistry: async (reason) => {
         await activeProviderRegistryRuntime.runtime.registryService.refresh(reason);
       },

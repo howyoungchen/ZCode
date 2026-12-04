@@ -41,6 +41,8 @@ Windows 驱动和 Koffi 从各自的实际依赖装配，第三方授权清单�
 
 打包脚本与运行时共用 `forkFeatures.windowsComputerUse`。开关开启且目标为 `win32-x64` 才暂存、校验开源驱动及其 Koffi。该目标的技能插件由共享宿主执行，Koffi 只随 `node-repl-host` 交付。
 
+租约缓存进程内的会话与账号身份，每次获取仍重新争用管道。打包后校验使用本次产物的实际目标，与拷贝驱动时的判定一致。
+
 首版验收使用无预装 Cua Driver 的隔离配置。Windows 安装包与运行时的断言见 [电脑控制用例目录](../testing/cua-e2e-case-catalog.md#generic-windows-x64)。安装器资产和 Windows 实机动作分别记录证据。以实际复查窗口内容证明动作效果，以受信任 broker 的拒绝结果以及旁观窗口内容证明隔离。
 
 在 Windows x64 仓库根目录，把已解包或已安装的桌面程序路径传给原生验收脚本。

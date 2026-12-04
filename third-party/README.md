@@ -38,7 +38,7 @@ node scripts/licenses.mjs check --strict
 
 ## 通用版 Windows 电脑控制
 
-随包的 Cua Driver 0.73.0 以原发布包分发。SDK 使用 MIT，平台包的声明为 MIT AND MPL-2.0。平台包内的 `node-runtime-NOTICE.md` 解释 MPL 构件及其对应的运行时构建脚本。`@ubjs` 0.31.0-3 的上游 LICENSE 指向 MPL-2.0，完整条款及版本来源在通知与 `npm-overrides.json` 中记录。[Cua Driver 0.73.0 源码和发布版](https://github.com/trycua/cua/releases/tag/cua-driver-rs-v0.73.0) · [UniFFI 运行时源码](https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449)
+随包的 Cua Driver 0.73.0 以原发布包分发。SDK 使用 MIT，平台包的声明为 MIT AND MPL-2.0。平台包内的 `node-runtime-NOTICE.md` 解释 MPL 构件及其对应的运行时构建脚本。`@ubjs` 0.31.0-3 的上游 LICENSE 指向 MPL-2.0。`npm-overrides.json` 的精确版本复核记录关联原文和公开源码，生成的产品通知列出固定源码位置并附完整条款。[Cua Driver 0.73.0 源码和发布版](https://github.com/trycua/cua/releases/tag/cua-driver-rs-v0.73.0) · [UniFFI 运行时源码](https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449)
 
 ## 原生搜索
 

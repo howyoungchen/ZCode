@@ -2362,6 +2362,42 @@ Original copyright, license and NOTICE text is retained below. Identical text is
 
 - zwitch@2.0.4 — MIT
 
+## Corresponding source for MPL-2.0 components
+
+The source locations below identify the exact versions of the MPL-2.0 covered components distributed in executable form. The full MPL-2.0 terms and the Cua Driver runtime notice are reproduced under License and NOTICE texts.
+
+- @trycua/cua-driver-darwin-arm64@0.73.0: https://github.com/trycua/cua/tree/cd0e16f3d16a3c7dfd43bdbb1f549439cd01c67e/libs/cua-driver · https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449
+
+- @trycua/cua-driver-darwin-x64@0.73.0: https://github.com/trycua/cua/tree/cd0e16f3d16a3c7dfd43bdbb1f549439cd01c67e/libs/cua-driver · https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449
+
+- @trycua/cua-driver-linux-arm64-gnu@0.73.0: https://github.com/trycua/cua/tree/cd0e16f3d16a3c7dfd43bdbb1f549439cd01c67e/libs/cua-driver · https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449
+
+- @trycua/cua-driver-linux-x64-gnu@0.73.0: https://github.com/trycua/cua/tree/cd0e16f3d16a3c7dfd43bdbb1f549439cd01c67e/libs/cua-driver · https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449
+
+- @trycua/cua-driver-win32-arm64-msvc@0.73.0: https://github.com/trycua/cua/tree/cd0e16f3d16a3c7dfd43bdbb1f549439cd01c67e/libs/cua-driver · https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449
+
+- @trycua/cua-driver-win32-x64-msvc@0.73.0: https://github.com/trycua/cua/tree/cd0e16f3d16a3c7dfd43bdbb1f549439cd01c67e/libs/cua-driver · https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449
+
+- @ubjs/core@0.31.0-3: https://github.com/jhugman/uniffi-bindgen-react-native/tree/49bc59194d183a05855ed4104c18eb92fb465e02
+
+- @ubjs/node@0.31.0-3: https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449
+
+- @ubjs/node-darwin-arm64@0.31.0-3: https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449
+
+- @ubjs/node-darwin-x64@0.31.0-3: https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449
+
+- @ubjs/node-linux-arm64-gnu@0.31.0-3: https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449
+
+- @ubjs/node-linux-x64-gnu@0.31.0-3: https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449
+
+- @ubjs/node-win32-arm64-msvc@0.31.0-3: https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449
+
+- @ubjs/node-win32-x64-msvc@0.31.0-3: https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449
+
+- @ubjs/node-linux-arm64-musl@0.31.0-3: https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449
+
+- @ubjs/node-linux-x64-musl@0.31.0-3: https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449
+
 ## Source evidence limitations
 
 Some publishers provide only a license identifier or a short README license section instead of a complete LICENSE file. For the following packages the supplied material explicitly identifies publisher metadata and standard terms; it is not represented as an original upstream LICENSE file. Any available README copyright notice is retained:

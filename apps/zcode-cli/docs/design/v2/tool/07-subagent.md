@@ -613,10 +613,7 @@ ZCode 应把 hook/MCP/skill 都视为外部 I/O 或扩展边界，必须带 trac
   和 main turn phase 表达，background child 由 subagent manifest/background work 表达；权限、提问等
   阻塞交互继续按 subagent origin 代理到父会话。桌面 continuous 与手机 replayable 使用同一投影边界。
 - child runtime 的模型只来自已解析的 Agent profile；profile 未配置模型时继承父 runtime 当时的 `modelRef` 和 `modelProviderOptions`。`Agent` tool input 不提供 invocation 级模型覆盖，避免历史 tool call 参数覆盖 Settings 或 Markdown profile 的当前配置。
-- 主 runtime 当前默认采用 embedded search 分支；主模型请求和
-  Explore child 请求都隐藏 direct `Glob/Grep`，并通过 Bash `find` / `grep` function 承接
-  broad file/code search。Windows CMD 或 legacy shell fallback 无法注入 Bash function 时，
-  才回到 non-embedded/direct 分支并暴露 `Glob/Grep`。
+- 主 runtime 与 Explore child 使用当前会话的增强搜索开关和 Bash 可用性。增强搜索启用且 Bash 可用时由 Bash 承接文件与代码搜索。关闭增强搜索或禁用 Bash 后，使用未被禁用的独立 `Glob`、`Grep`。Explore 的工具列表和提示词同时切换。
 - child tool pool 按 embedded search branch 切换：默认为 `Bash`、`Read`、`WebFetch`、`WebSearch`、`TodoWrite`；direct fallback branch 额外包含 `Glob`、`Grep`。它始终显式排除 `Agent`、`Write`、`Edit`、`ApplyPatch`、`Skill`、`AskUserQuestion` 等递归、写入或用户交互能力。
 - `Agent` 自身声明为编排层 read-only、`sideEffectScope: session`、不需要审批；实际文件读取仍由 child 的 read-only tool 走各自 schema、权限和 trace。`Bash` 是 child tool pool 中唯一可能产生副作用的入口；它的只读约束由权限层（继承父会话模式与 Plan 状态，shell AST 判定只读，见下一条）、Explore system prompt 的 read-only 禁令和缺失文件写工具共同承担。
 - child runtime 继承父会话的权限模式、Plan 状态和权限服务（allowedTools、disallowedTools、会话内授权），配专用 Explore system prompt。Bash 是否只读由 shell AST 判定：只读命令放行；非只读命令在父会话 build/edit 下请求审批（代理回父会话），在 Plan 下拒绝，在 yolo 下放行，在 guarded 下命中危险命令规则时单次确认、其余放行；WebFetch 同样按父会话模式判定。修复原因：Explore 曾固定以 yolo 和独立权限服务运行，只靠 prompt 约束只读，提示注入后模型可经 `Agent(Explore)` 在 build 或 Plan 父会话下免审批执行任意 Bash。业务代码通过 `SubagentPort` 调度，不直接依赖 runtime 内部实现。

@@ -1,5 +1,6 @@
 /* oxlint-disable eslint(max-lines) -- settings helper 聚合应用常规、Agent 行为与自动归档设置。 */
 import { forkFeatures } from "@zcode/shared/fork-edition";
+import { shouldShowDesktopUpdateEntry } from "@/lib/desktopUpdateMenu.js";
 import type {
   AppToolSearchMode,
   IntegratedTerminalShellOption,
@@ -635,6 +636,10 @@ export function GeneralSectionContent({
                 />
               }
             />
+          </>
+        ) : null}
+        {isDesktop && shouldShowDesktopUpdateEntry() ? (
+          <>
             <SettingsRow
               searchId="settings.receivePreviewUpdates"
               label={intl.formatMessage({ id: "settings.receivePreviewUpdates" })}

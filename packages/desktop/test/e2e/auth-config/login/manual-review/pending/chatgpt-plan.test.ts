@@ -1,9 +1,8 @@
 import { writeE2EJsonFileAtomically } from "#e2e/helpers/e2e-atomic-json-file";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { ChatGptPlanPlatformPort } from "@zcode/shared/chatgpt-plan";
+import { CHATGPT_PLAN_USAGE_URL, type ChatGptPlanPlatformPort } from "@zcode/shared/chatgpt-plan";
 import {
-  TID_CHAT_MODEL_SELECT_GROUP,
   TID_CHAT_MODEL_SELECT_TRIGGER,
   TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON,
   TID_MODEL_PROVIDER_NAV_ITEM,
@@ -17,11 +16,7 @@ import { clickTestIdByDom, waitForTestIdByDom } from "#e2e/helpers/desktop-app";
 import type { E2ENetworkCaptureArtifact } from "#e2e/helpers/network-capture-proxy";
 import { openModelProviderSettings } from "#e2e/helpers/settings-model-provider-boundary";
 import { sel } from "#e2e/helpers/selectors";
-import {
-  getUpstreamProviderModelValues,
-  openComposerProviderList,
-  selectRegistryProviderModelById,
-} from "#e2e/helpers/upstream-provider";
+import { selectRegistryProviderModelById } from "#e2e/helpers/upstream-provider";
 import { sendV4Prompt, waitForV4AssistantMessageContaining } from "#e2e/helpers/v4-conversation";
 
 const VISIBLE_MODEL = "e2e-visible-model";
@@ -46,7 +41,7 @@ describe("ChatGPT 套餐登录", () => {
     expect(afterReset).toMatchObject({ phase: "disconnected", hasRegistration: false });
     expect(afterReset.issue).toBeUndefined();
 
-    await browser.electron.execute(async (electron) => {
+    await browser.electron.execute(async (electron, usageUrl) => {
       const originalFetch = globalThis.fetch;
       const originalNetFetch = electron.net.fetch;
       const openExternal = electron.shell.openExternal;
@@ -83,12 +78,14 @@ describe("ChatGPT 套餐登录", () => {
       let invalidStateStatus = 0;
       let refreshes = 0;
       let revocations = 0;
+      let usageOpens = 0;
       Reflect.set(globalThis, "__zcodeE2EChatGptPlan", {
         read: () => ({
           clients,
           invalidStateStatus,
           refreshes,
           revocations,
+          usageOpens,
           deniedCallbackBody,
           rejectedModelTokens,
         }),
@@ -114,6 +111,10 @@ describe("ChatGPT 套餐登录", () => {
       });
       electron.shell.openExternal = async (raw, options) => {
         const auth = new URL(raw);
+        if (auth.href === usageUrl) {
+          usageOpens += 1;
+          return;
+        }
         if (auth.origin !== issuer || auth.pathname !== "/api/accounts/authorize") {
           return openExternal(raw, options);
         }
@@ -235,7 +236,7 @@ describe("ChatGPT 套餐登录", () => {
         }
         return originalNetFetch(input, init);
       };
-    });
+    }, CHATGPT_PLAN_USAGE_URL);
     const action = (
       name: "read" | "cancelNext" | "denyNext" | "holdNext" | "finishHeldCallback" | "restore",
     ) =>
@@ -247,11 +248,8 @@ describe("ChatGPT 套餐登录", () => {
       await browser.electron.execute(({ BrowserWindow }) => {
         BrowserWindow.getFocusedWindow()?.setSize(1200, 800);
       });
-      if (await $(sel("generic-provider-open-settings")).isExisting()) {
-        await clickTestIdByDom("generic-provider-open-settings");
-      } else {
-        await openModelProviderSettings();
-      }
+      await waitForTestIdByDom("generic-provider-open-settings");
+      await clickTestIdByDom("generic-provider-open-settings");
       expect(await $(sel("chatgpt-plan-card")).isExisting()).toBe(false);
       await clickTestIdByDom(TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON);
       await waitForTestIdByDom(testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, "openai"));
@@ -292,7 +290,10 @@ describe("ChatGPT 套餐登录", () => {
       expect(welcomeWidth).not.toBeNull();
       expect(welcomeWidth).toBeLessThanOrEqual(28);
       await clickTestIdByDom("chatgpt-plan-acknowledge");
+      await clickTestIdByDom(TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON);
+      await waitForTestIdByDom("chatgpt-plan-card");
       await clickTestIdByDom(PLAN_NAV_ITEM);
+      expect(await $(sel(TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON)).isExisting()).toBe(false);
       await expect($(sel("chatgpt-plan-card"))).toHaveText(
         expect.stringContaining("siwc@example.test"),
       );
@@ -310,10 +311,6 @@ describe("ChatGPT 套餐登录", () => {
         return (await chatGptPlan.call("read")).catalog?.providerId;
       });
       if (!providerId) throw new Error("ChatGPT 套餐目录缺少连接身份");
-      const planModelValues = getUpstreamProviderModelValues(VISIBLE_MODEL, {
-        providerId,
-        includePlainModelFallback: false,
-      });
       await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON);
       await selectRegistryProviderModelById(VISIBLE_MODEL, {
         providerId,
@@ -326,6 +323,18 @@ describe("ChatGPT 套餐登录", () => {
         "aria-label",
         expect.stringContaining("E2E Visible Model"),
       );
+      const usage = $(sel("chatgpt-plan-composer-usage"));
+      await expect(usage).toBeDisplayed();
+      await expect(usage).toHaveAttribute("aria-label", "Manage usage");
+      const beforeUsage = (await action("read")).usageOpens;
+      await browser.execute(() => {
+        document
+          .querySelector<HTMLButtonElement>('[data-testid="chatgpt-plan-composer-usage"]')
+          ?.focus();
+      });
+      await expect(usage).toBeFocused();
+      await browser.keys("Enter");
+      await browser.waitUntil(async () => (await action("read")).usageOpens === beforeUsage + 1);
       await sendV4Prompt(PROMPT);
       await waitForV4AssistantMessageContaining("E2E_CHATGPT_PLAN_OK");
       const captureDir = dirname(process.env.E2E_PROVIDER_CAPTURE_PATH!);
@@ -363,8 +372,7 @@ describe("ChatGPT 套餐登录", () => {
         );
       });
       await openModelProviderSettings();
-      expect(await $(sel("chatgpt-plan-card")).isExisting()).toBe(false);
-      await clickTestIdByDom(PLAN_NAV_ITEM);
+      await waitForTestIdByDom("chatgpt-plan-card");
       await clickTestIdByDom("chatgpt-plan-disconnect");
       await waitForTestIdByDom("chatgpt-plan-connect");
       await clickTestIdByDom("chatgpt-plan-connect");
@@ -384,31 +392,42 @@ describe("ChatGPT 套餐登录", () => {
         rejectedModelTokens: 2,
         refreshes: 2,
         revocations: 1,
+        usageOpens: 1,
       });
       await clickTestIdByDom("chatgpt-plan-disconnect");
       await waitForTestIdByDom("chatgpt-plan-connect");
+      expect(await readPlan()).toMatchObject({ phase: "disconnected" });
       await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON);
+      const openSettingsId = "generic-provider-open-settings";
       await browser.waitUntil(
         async () => {
-          if (await $(sel("generic-provider-setup")).isDisplayed()) return true;
-          return (
-            (await trigger.isDisplayed()) &&
-            !planModelValues.includes(
-              (await trigger.getAttribute("data-model-current-value")) ?? "",
-            )
+          return browser.execute(
+            (welcomeSelector, triggerSelector) => {
+              const welcome = document.querySelector(welcomeSelector);
+              const modelButton = document.querySelector(triggerSelector);
+              return (
+                Boolean(welcome?.getClientRects().length) ||
+                Boolean(
+                  modelButton?.getClientRects().length &&
+                  !modelButton.hasAttribute("aria-expanded") &&
+                  !modelButton.hasAttribute("data-model-current-value"),
+                )
+              );
+            },
+            sel(openSettingsId),
+            sel(TID_CHAT_MODEL_SELECT_TRIGGER),
           );
         },
         { timeout: 15000, timeoutMsg: "退出后对话仍在选择已撤下的套餐模型" },
       );
-      if (!(await $(sel("generic-provider-open-settings")).isDisplayed())) {
-        await trigger.click();
-        await openComposerProviderList();
-        expect(
-          await $(
-            sel(testId(TID_CHAT_MODEL_SELECT_GROUP, `registry-provider:${providerId}`)),
-          ).isExisting(),
-        ).toBe(false);
-      }
+      // 当前夹具只有套餐。退出后欢迎页或工作区入口都会打开无供应商的设置页。
+      await clickTestIdByDom(
+        (await $(sel(openSettingsId)).isDisplayed())
+          ? openSettingsId
+          : TID_CHAT_MODEL_SELECT_TRIGGER,
+      );
+      await waitForTestIdByDom("model-provider-empty");
+      expect(await $(sel(PLAN_NAV_ITEM)).isExisting()).toBe(false);
     } finally {
       await action("restore");
     }

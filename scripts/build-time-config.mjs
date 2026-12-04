@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { forkFeatures } from "../packages/shared/src/fork-edition/contract.ts";
 
 /**
  * 桌面自动更新构建配置的解析入口。
@@ -47,6 +48,9 @@ export async function resolveBuildTimeConfig(
 
 export function createBuildTimeConfigDefines(config) {
   return {
-    __ZCODE_AUTO_UPDATE_ENABLED__: JSON.stringify(config.autoUpdateEnabled),
+    // 通用版预发行号会被上游正式版本判定为更旧，禁止使用上游安装包覆盖。
+    __ZCODE_AUTO_UPDATE_ENABLED__: JSON.stringify(
+      forkFeatures.officialAutoUpdate && config.autoUpdateEnabled,
+    ),
   };
 }

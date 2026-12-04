@@ -599,7 +599,7 @@ export const initialPromptPreferences = {
   draft: "",
   baseline: "",
   defaultSystemPrompt: "",
-  readState: "loading" as "loading" | "ready" | "error",
+  readState: "loading" as "loading" | "ready" | "saved-error" | "error",
   saving: false,
 };
 

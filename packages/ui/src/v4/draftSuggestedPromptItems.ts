@@ -1,4 +1,5 @@
 import type { ClientSceneConfig, ClientSceneItem } from "@zcode/services";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 
 export interface DraftSuggestedPromptLocalizedText {
   cn?: string;
@@ -77,25 +78,34 @@ export function mapClientScenesToDraftSuggestedPromptItems(
   const promptItems = scene?.options.prompts?.items;
   if (!scene || !promptItems) return [];
 
-  return promptItems.map((item) => {
-    const defaultItem = findDefaultItem(scene, item);
+  return promptItems.flatMap((item) => {
     const actions = parseDraftSuggestedPromptActions(item.on_finish);
+    // 目录仍会下发官方闲时模板，按动作过滤，避免靠各语言的标题猜测用途。
+    if (
+      !forkFeatures.offPeak &&
+      actions.includes(DRAFT_SUGGESTED_PROMPT_NAVIGATE_AUTOMATIONS_OFFPEAK)
+    ) {
+      return [];
+    }
+    const defaultItem = findDefaultItem(scene, item);
     const stableId = defaultItem?.contents.en?.trim() || defaultItem?.contents.cn?.trim();
-    return {
-      id: item.id,
-      ...(item.img?.trim() ? { iconName: item.img.trim() } : {}),
-      label: item.labels,
-      prompt: item.contents,
-      ...(actions.length > 0 ? { actions } : {}),
-      ...(defaultItem && stableId
-        ? {
-            plugin: {
-              stableId,
-              label: defaultItem.labels,
-            },
-          }
-        : {}),
-    };
+    return [
+      {
+        id: item.id,
+        ...(item.img?.trim() ? { iconName: item.img.trim() } : {}),
+        label: item.labels,
+        prompt: item.contents,
+        ...(actions.length > 0 ? { actions } : {}),
+        ...(defaultItem && stableId
+          ? {
+              plugin: {
+                stableId,
+                label: defaultItem.labels,
+              },
+            }
+          : {}),
+      },
+    ];
   });
 }
 

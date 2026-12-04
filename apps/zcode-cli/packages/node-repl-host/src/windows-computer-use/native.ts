@@ -156,9 +156,9 @@ const GA_ROOT = 2;
 const NAME_SAM_COMPATIBLE = 2;
 
 function getWindowsSessionId(koffi: typeof import("koffi")): number | undefined {
-  const getProcessSession = koffi.load("kernel32.dll").func(
-    "int ProcessIdToSessionId(uint32_t pid, _Out_ uint32_t *session)",
-  );
+  const getProcessSession = koffi
+    .load("kernel32.dll")
+    .func("int ProcessIdToSessionId(uint32_t pid, _Out_ uint32_t *session)");
   const session = [0];
   return getProcessSession(process.pid, session) ? session[0] : undefined;
 }
@@ -214,7 +214,7 @@ function createDesktopGuard(koffi: typeof import("koffi")): WindowsDriver["asser
     if (requireForeground) {
       // 切换窗口时 HWND 可以为空，交互桌面仍然可用。前台条件仅约束键盘。
       const foreground = getForegroundWindow();
-      const root = foreground ? getAncestor(foreground, GA_ROOT) ?? foreground : undefined;
+      const root = foreground ? (getAncestor(foreground, GA_ROOT) ?? foreground) : undefined;
       if (!root || koffi.address(root) !== target.windowId) {
         throw new WindowsComputerUseError(
           "FOREGROUND_REQUIRED",
@@ -234,32 +234,47 @@ function screenUnavailable() {
 
 export type ReleaseDesktopLease = () => Promise<void>;
 
-export async function acquireWindowsDesktopLease(): Promise<ReleaseDesktopLease> {
+let windowsDesktopLeaseAddress: Promise<string> | undefined;
+
+async function resolveWindowsDesktopLeaseAddress(): Promise<string> {
   const { default: koffi } = await import("koffi");
   const session = getWindowsSessionId(koffi);
   if (!session) throw screenUnavailable();
-  const getUserName = koffi.load("secur32.dll").func(
-    "uint8_t GetUserNameExW(int format, _Out_ void *name, _Inout_ uint32_t *size)",
-  );
+  const getUserName = koffi
+    .load("secur32.dll")
+    .func("uint8_t GetUserNameExW(int format, _Out_ void *name, _Inout_ uint32_t *size)");
   const accountBuffer = Buffer.alloc(1024);
   const size = [accountBuffer.length / 2];
   if (!getUserName(NAME_SAM_COMPATIBLE, accountBuffer, size)) {
-    throw new WindowsComputerUseError("HELPER_UNAVAILABLE", "The Windows account could not be identified.");
+    throw new WindowsComputerUseError(
+      "HELPER_UNAVAILABLE",
+      "The Windows account could not be identified.",
+    );
   }
   const account = accountBuffer.toString("utf16le", 0, size[0] * 2);
-  const user = createHash("sha256")
-    .update(account.toLowerCase())
-    .digest("hex")
-    .slice(0, 24);
+  const user = createHash("sha256").update(account.toLowerCase()).digest("hex").slice(0, 24);
   // 同名账户可跨域，终端服务也可有多个桌面。锁仅串行同一 Windows 会话与系统账户。
-  const address = `\\\\.\\pipe\\zcode-computer-use-${session}-${user}`;
+  return `\\\\.\\pipe\\zcode-computer-use-${session}-${user}`;
+}
+
+export async function acquireWindowsDesktopLease(): Promise<ReleaseDesktopLease> {
+  // 同一进程的 Windows 会话和账号身份固定，缓存地址，管道仍逐次获取。
+  const address = await (windowsDesktopLeaseAddress ??= resolveWindowsDesktopLeaseAddress().catch(
+    (error) => {
+      windowsDesktopLeaseAddress = undefined;
+      throw error;
+    },
+  ));
   // Windows 会在进程退出时收回 named pipe。绑定本身就是跨进程的独占获取，避免先查后写的竞态。
   const lease = createServer((socket) => {
     socket.destroy();
   });
   await new Promise<void>((resolve, reject) => {
     lease.once("error", reject);
-    lease.listen(address, resolve);
+    lease.listen(address, () => {
+      lease.off("error", reject);
+      resolve();
+    });
   }).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "EADDRINUSE") {
       throw new WindowsComputerUseError(

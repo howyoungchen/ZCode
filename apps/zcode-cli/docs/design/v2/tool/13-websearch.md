@@ -228,5 +228,6 @@ Trajectory：
 
 ## 剩余风险
 
-- 独立的 SDK `source` 事件记录于 Model I/O。内部流式 handler 的来源来自
-  `provider_tool_result` 中的结构化结果及摘要中的 Markdown 链接。
+- 独立的 SDK `source` 事件记录于 Model I/O。内部流式 handler 合并 URL 类型的
+  `source` 事件、`provider_tool_result` 的结构化结果及摘要中的 Markdown 链接。
+  忽略空白 URL，空标题以缺省值处理，重复 URL 沿用现有去重规则。

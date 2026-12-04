@@ -385,6 +385,7 @@ function startNewRun(ctx: DynamicWorkflowRunEntryContext, input: StartNewRunInpu
       compiled,
       cwd: input.cwd,
       deps,
+      executionTraceContext: input.trace,
       // name 与 scriptText / cwd 同一条元数据路：launch → harness 原样转交 EngineConfig，
       // 引擎在 createRun 时落 dwf_run.name。service 侧刻意不做第二次 UPDATE 补写——那会
       // 造出 dwf_run 的第二个写入者（文件头不变式 1 的同一条论证）。
@@ -427,6 +428,7 @@ function startNewRun(ctx: DynamicWorkflowRunEntryContext, input: StartNewRunInpu
 export async function resumeDynamicWorkflowRun(
   ctx: DynamicWorkflowRunEntryContext,
   runId: string,
+  executionTraceContext?: TraceContext,
 ): Promise<DynamicWorkflowRunResumeResult> {
   const { deps, runs, escalations } = ctx;
   const record = deps.journal.getRun(runId);
@@ -551,6 +553,8 @@ export async function resumeDynamicWorkflowRun(
       compiled,
       cwd: record.cwd ?? process.cwd(),
       deps,
+      // 冷恢复只接收本次手动命令携带的授权，日志中的原始启动数据不提供授权。
+      executionTraceContext,
       ...(record.name === undefined ? {} : { name: record.name }),
       // resume **重放**存下来的实参，永不接受新的：一次 run 的身份包含它的实参，
       // 与「只对 byte-identical 脚本有效」是同一条纪律。resume 入口刻意没有实参形参，

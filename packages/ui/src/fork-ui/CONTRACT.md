@@ -3,3 +3,4 @@
 - `GenericApiKeyForm` 持有配置表单草稿。保存交由已有 Model Provider Registry，提交结束后通知调用方刷新可用模型。
 - `useChatGptPlanSettings` 在供应商设置层挂载一次。订阅先于读取，最新 Main 广播覆盖并行回执。连接详情和首次确认弹窗读取同一投影。平台端口切换或设置卸载会释放订阅与本地操作状态。
 - `ConversationUsageIcons` 持有当前展开的统计卡片，仅在打开时通过既有会话查询读取 SQLite 投影。浮层关闭、触摸和键盘都更新同一个展开值。
+- `shouldShowDesktopUpdateEntry` 根据 `fork-edition` 与 Desktop 产品形态决定更新入口可见性。更新状态仍由 Main 提供，界面只投影标签与操作。

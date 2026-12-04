@@ -43,7 +43,12 @@ function ConversationUsageDetails({
 }) {
   const { intl, locale } = useZCodeIntl();
   const formatTokens = (value?: number) =>
-    value === undefined ? "—" : `${value.toLocaleString(locale)} tok`;
+    value === undefined
+      ? "—"
+      : intl.formatMessage(
+          { id: "chat.conversationUsage.tokenCount" },
+          { count: value.toLocaleString(locale) },
+        );
   const formatDuration = (ms: number | null | undefined) => {
     if (ms == null) return "—";
     if (ms >= 60_000) return formatConversationWorkDuration(ms, intl, locale);
@@ -71,7 +76,12 @@ function ConversationUsageDetails({
           ["ttft", formatDuration(data?.averageTtftMs)],
           [
             "tps",
-            tps == null ? "—" : `${tps.toLocaleString(locale, { maximumFractionDigits: 0 })} tok/s`,
+            tps == null
+              ? "—"
+              : intl.formatMessage(
+                  { id: "chat.conversationUsage.tokenRate" },
+                  { count: tps.toLocaleString(locale, { maximumFractionDigits: 0 }) },
+                ),
           ],
         ]
       : [
@@ -169,13 +179,18 @@ export function ConversationUsageIcons({ target, blocked }: ConversationUsageIco
             className="shrink-0 text-foreground-subtle"
             aria-label={label}
             aria-expanded={open}
-            aria-describedby={open ? contentId : undefined}
+            aria-controls={open ? contentId : undefined}
             data-testid={triggerId}
             data-conversation-usage-trigger=""
             onPointerDown={(event) => {
               // HoverCard 忽略触摸悬停，并阻止 touchstart 后的 click。
               if (event.pointerType === "touch") setOpen(!open);
             }}
+            onFocus={(event) => {
+              // 键盘焦点停在触发器，Enter/Space 再按原生按钮语义开合。
+              event.preventDefault();
+            }}
+            onClick={() => setOpen(!open)}
           >
             <Icon className="size-3.5" aria-hidden />
           </Button>

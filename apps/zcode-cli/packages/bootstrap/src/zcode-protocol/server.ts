@@ -978,6 +978,7 @@ export class ZCodeProtocolAgentServer {
         return {
           sessionLifecycleWorkspace: true,
           sessionWorkspaceRouting: true,
+          sessionAppRuntimePreferences: true,
           independentPlanState: true,
           highspeedCardOwner: true,
           historyFirst: true,

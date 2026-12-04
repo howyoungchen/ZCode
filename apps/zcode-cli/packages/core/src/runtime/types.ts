@@ -504,6 +504,7 @@ export interface ProviderRuntimeHeadersPort {
     accountAccess?: ZCodeProviderAccountAccess;
     expectedAccountScope?: string;
     rejectedProjectTokenFingerprint?: string;
+    rejectedChatGptPlanTokenFingerprint?: string;
     abortSignal?: AbortSignal;
     modelId: string;
     providerId: string;

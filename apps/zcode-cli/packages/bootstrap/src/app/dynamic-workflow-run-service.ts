@@ -146,6 +146,8 @@ const MAX_LIST_RUNS_LIMIT = 64;
 /** actor runtime 工厂的输入。runId 在内，因为会话 id 与 task link 都要 run 作用域。 */
 export interface DynamicWorkflowActorRuntimeInput {
   runId: string;
+  /** 本次启动的执行上下文，仅内存传递。 */
+  executionTraceContext?: TraceContext;
   sessionId: SessionId;
   actor: ActorRef;
   persona: PersonaSpec;
@@ -454,9 +456,14 @@ export function createDynamicWorkflowRunService(
       return retuneRunConcurrency({ runs, journal: deps.journal, defaultConcurrency }, request);
     },
 
-    async resume(runId: string): Promise<DynamicWorkflowRunResumeResult> {
+    async resume(
+      runId: string,
+      executionTraceContext?: TraceContext,
+    ): Promise<DynamicWorkflowRunResumeResult> {
       assertOpen();
-      return trackOperation(() => resumeDynamicWorkflowRun(entryContext, runId));
+      return trackOperation(() =>
+        resumeDynamicWorkflowRun(entryContext, runId, executionTraceContext),
+      );
     },
 
     async getActivityHistory() {

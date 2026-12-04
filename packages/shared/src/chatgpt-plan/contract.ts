@@ -96,7 +96,11 @@ export interface ChatGptPlanPlatformPort {
 export interface ChatGptPlanHostPort {
   getCatalog(): ChatGptPlanCatalog | undefined;
   onDidChange(listener: () => void): () => void;
-  authorize(providerId: string, modelId: string): Promise<string>;
+  authorize(
+    providerId: string,
+    modelId: string,
+    rejectedTokenFingerprint?: string,
+  ): Promise<string>;
 }
 
 export const chatGptPlanReadTokenSchema = z
@@ -104,6 +108,10 @@ export const chatGptPlanReadTokenSchema = z
     requestId: z.uuid(),
     providerId: chatGptPlanCatalogSchema.shape.providerId,
     modelId: chatGptPlanModelSchema.shape.id,
+    rejectedTokenFingerprint: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
   })
   .strict();
 

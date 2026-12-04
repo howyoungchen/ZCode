@@ -46,6 +46,7 @@ import {
   ModelRequestSessionFeature,
   traceContextToLogContext,
   type TraceContext,
+  CHATGPT_PLAN_USER_INPUT,
   type SessionId,
   createSessionId,
   createSessionEvent,
@@ -847,6 +848,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
               runSubagentModel,
               actorModel,
               subagentPermissionMode,
+              executionTraceContext,
               sessionId: actorSessionId,
               submitPort,
               submitProfile,
@@ -917,7 +919,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
                 // actor 自己的 sessionId）。actor runtime 在 run dispose 时 closeBrowserSession，
                 // 那一步连 tab 一起关并撤销登记（dynamic-workflow/docs/execution-engine.md「Subagent sessions」）。
                 ...(browserControlPort === undefined ? {} : { browserControlPort }),
-                traceContext,
+                traceContext: executionTraceContext ?? traceContext,
                 // submit profile → submit_result 形态：
                 // `untyped` 不注入端口（core 的注册门是端口在场，于是没有这个工具——全 untyped 的子代理
                 // 本来就无处可提交）；`mono` 注入端口 + typed 声明；`generic` 只注入端口（通用声明）。
@@ -1610,8 +1612,15 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       typeof dynamicWorkflowRunPort.resume !== "function"
         ? {}
         : {
-            resumeWorkflowRun: async (input: { workId: string; name?: string }) => {
-              const result = await dynamicWorkflowRunPort.resume!(input.workId);
+            resumeWorkflowRun: async (input: {
+              workId: string;
+              name?: string;
+              localChatGptPlanInput?: true;
+            }) => {
+              const resumeTrace = input.localChatGptPlanInput
+                ? { ...traceContext, [CHATGPT_PLAN_USER_INPUT]: true as const }
+                : traceContext;
+              const result = await dynamicWorkflowRunPort.resume!(input.workId, resumeTrace);
               if (result.ok) {
                 // 追踪重臂必须紧随成功的 resume：registry 登记（回收护栏）、backgroundWorks
                 // 条目（cancellable）、终态通知。port.resume 已先替换注册表条目，
@@ -1620,7 +1629,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
                   runId: result.runId,
                   ...(result.toolCallId === undefined ? {} : { toolCallId: result.toolCallId }),
                   ...(input.name === undefined ? {} : { name: input.name }),
-                  traceContext,
+                  traceContext: resumeTrace,
                 });
               }
               return result;
@@ -1638,9 +1647,17 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
               name: string;
               scope?: "project" | "global";
               args?: Record<string, unknown>;
+              localChatGptPlanInput?: true;
             }) => {
-              await prepareUserExecutionBoundary({ traceContext });
-              return await getRuntime().startSavedWorkflowRun({ ...input, traceContext });
+              const { localChatGptPlanInput, ...workflow } = input;
+              const launchTrace = localChatGptPlanInput
+                ? { ...traceContext, [CHATGPT_PLAN_USER_INPUT]: true as const }
+                : traceContext;
+              await prepareUserExecutionBoundary({ traceContext: launchTrace });
+              return await getRuntime().startSavedWorkflowRun({
+                ...workflow,
+                traceContext: launchTrace,
+              });
             },
           }),
       // GUI「配置」。它

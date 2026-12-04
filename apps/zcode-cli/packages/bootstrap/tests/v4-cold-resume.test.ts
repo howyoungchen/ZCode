@@ -58,6 +58,7 @@ import type {
 } from "@zcode/contracts";
 import {
   CompactTrigger,
+  createSessionId,
   PLUGIN_DISCOVERY_INPUT,
   SESSION_ENTRY_MODEL_SELECTION,
   SessionEventType,
@@ -1320,6 +1321,7 @@ describe("v4 冷恢复（集成：真 sqlite + server + binder）", () => {
     sentInputs: Array<{ text: string }>,
     probe?: ColdFakeAppProbe,
     createdAppOptions: ZCodeAppOptions[] = [],
+    readInitialModelSelection?: () => import("@zcode/shared").ModelSelection | undefined,
   ) {
     const store = await createSqliteSessionStore({ dbPath });
     const providerRegistry = createColdProviderRegistry();
@@ -1331,9 +1333,64 @@ describe("v4 冷恢复（集成：真 sqlite + server + binder）", () => {
       },
       cwd: WORKSPACE_PATH,
       sessionStore: store,
+      readInitialModelSelection,
     });
     return { server, store };
   }
+
+  it.each([
+    [
+      "配置中的结构化模型",
+      { modelSelection: { providerId: "chatgpt-plan-fixture", modelId: "fixture" } },
+      undefined,
+    ],
+    [
+      "旧版扁平配置",
+      { provider: "chatgpt-plan-fixture", model: "fixture", thought: "" },
+      undefined,
+    ],
+    ["工作区默认模型", undefined, { providerId: "chatgpt-plan-fixture", modelId: "fixture" }],
+  ] as const)("SIWC-07 在创建会话前拒绝非本机来源使用%s", async (_reason, config, fallback) => {
+    const created: ZCodeAppOptions[] = [];
+    const { server, store } = await bootRestartedServer(
+      join(tempRoot, `create-plan-${createSessionId()}.db`),
+      [],
+      undefined,
+      created,
+      () => fallback,
+    );
+    const id = createSessionId();
+    try {
+      const ack = await requestResult(server, {
+        id: "mobile-create-plan",
+        method: V4_METHODS.command,
+        params: {
+          baseRevision: 0,
+          clientId: "mobile",
+          commandId: "mobile-create-plan",
+          inputOrigin: "mobile",
+          issuedAt: Date.now(),
+          payload: {
+            workspaceId: WORKSPACE_PATH,
+            sessionId: id,
+            ...(config ? { config } : {}),
+            firstInput: { text: "remote input" },
+          },
+          sessionId: null,
+          type: "createSession",
+        },
+      });
+      expect(ack).toMatchObject({
+        status: "failed",
+        message: chatGptPlanLocalInputRequiredMessage(),
+      });
+      expect(created).toHaveLength(0);
+      expect(await store.getSession(id)).toBeNull();
+    } finally {
+      await server.shutdown();
+      store.close();
+    }
+  });
 
   it("SIWC-07 rejects mobile input before writing admission during the history-first cold open", async () => {
     const dbPath = join(tempRoot, "cold-plan.db");
@@ -1353,7 +1410,11 @@ describe("v4 冷恢复（集成：真 sqlite + server + binder）", () => {
       await requestResult(server, {
         id: "plan-opening",
         method: V4_METHODS.conversationSubscribe,
-        params: { ...subscribeParams(SESSION_ID), clientMode: "web-remote-replayable", historyFirst: true },
+        params: {
+          ...subscribeParams(SESSION_ID),
+          clientMode: "web-remote-replayable",
+          historyFirst: true,
+        },
       });
       const getSession = store.getSession.bind(store);
       vi.spyOn(store, "getSession").mockImplementationOnce(async (id) => {
@@ -1361,7 +1422,9 @@ describe("v4 冷恢复（集成：真 sqlite + server + binder）", () => {
         await release.promise;
         return getSession(id);
       });
-      const frame = conversationTopicFrameSchema.parse(takeInitialFrameParams(server, "plan-opening"));
+      const frame = conversationTopicFrameSchema.parse(
+        takeInitialFrameParams(server, "plan-opening"),
+      );
       if (frame.payload.kind !== "snapshot") throw new Error("Expected history snapshot");
       expect(frame.payload.snapshot.runtimeInitialization?.status).toBe("initializing");
       await entered.promise;
@@ -1383,14 +1446,37 @@ describe("v4 冷恢复（集成：真 sqlite + server + binder）", () => {
       });
       expect(ack).toMatchObject({ status: "rejected", reasonCode: "guard.runtimeInitializing" });
       // 模拟 inbox 已裁决、原 record 随后被摘除的窗口，验证 binder 准入本身仍按持久选模判定。
-      const { host } = (server as unknown as {
-        context: { v4Gateway: { host: Required<Pick<V4GatewayHost, "admitCommandInput">> } };
-      }).context.v4Gateway;
-      await expect(host.admitCommandInput(envelope, {
-        admissionSeq: 1, admittedAt: Date.now(), queueItemId: "queue_mobile-plan-input",
-      })).rejects.toThrow(chatGptPlanLocalInputRequiredMessage());
+      const { host } = (
+        server as unknown as {
+          context: { v4Gateway: { host: Required<Pick<V4GatewayHost, "admitCommandInput">> } };
+        }
+      ).context.v4Gateway;
+      await expect(
+        host.admitCommandInput(envelope, {
+          admissionSeq: 1,
+          admittedAt: Date.now(),
+          queueItemId: "queue_mobile-plan-input",
+        }),
+      ).rejects.toThrow(chatGptPlanLocalInputRequiredMessage());
       expect(saveInput).not.toHaveBeenCalled();
       expect(created).toHaveLength(0);
+      await expect(
+        host.admitCommandInput(
+          {
+            ...envelope,
+            commandId: "mobile-api-key-input",
+            payload: {
+              text: "remote input",
+              modelSelection: { providerId: "glm", modelId: "glm-4-air" },
+            },
+          },
+          {
+            admissionSeq: 2,
+            admittedAt: Date.now(),
+            queueItemId: "queue_mobile-api-key-input",
+          },
+        ),
+      ).resolves.toBeDefined();
     } finally {
       release.resolve();
       await server.shutdown();

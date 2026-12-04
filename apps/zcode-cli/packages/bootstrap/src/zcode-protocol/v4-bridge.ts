@@ -1,7 +1,10 @@
 import { SessionLifecycleError } from "../session-lifecycle/index.js";
 import { closeSessionRuntime, getSessionLifecycle } from "./session-residency.js";
 import { isReadonlyAgentSessionKind } from "@zcode/shared";
-import { chatGptPlanLocalInputRequiredMessage, isChatGptPlanProvider } from "@zcode/shared/chatgpt-plan";
+import {
+  chatGptPlanLocalInputRequiredMessage,
+  isChatGptPlanProvider,
+} from "@zcode/shared/chatgpt-plan";
 import { readBackgroundBashOutputFromOwner } from "./background-work-owner.js";
 // v4 网关 binder。
 // 定位：ConversationV4Gateway 是域无关的通道运行时，本文件把它绑到协议服务器上下文：
@@ -26,6 +29,7 @@ import {
   conversationInputIntentSchema,
   type AttachmentRef,
   type CommandEnvelope,
+  type CommandPayloadMap,
   type ConversationInputIntent,
   type ConversationSnapshot,
   type V4ConversationFileChangesResult,
@@ -33,6 +37,7 @@ import {
   type SessionSummary,
 } from "@zcode/shared/zcode-protocol-v4";
 import { V4CommandExecutor } from "../zcode-protocol-v4/commands/executor.js";
+import { resolveModelSelectionAtAdmission } from "../zcode-protocol-v4/commands/input-admission.js";
 import {
   V4QueueItemEditLockedError,
   V4QueuePromotionLeaseUnavailableError,
@@ -1570,28 +1575,25 @@ export function createConversationV4Gateway(
   };
   nativeExecutor = new V4CommandExecutor(coreHost);
   // 存储元信息 → SessionSummary；目录扫描与受管 worktree 白名单两条读取路径共用。
-  const storedSessionSummary = (
-    session: SessionInfo,
-    workspaceId: string,
-  ) => ({
-        sessionId: String(session.id),
-        workspaceId,
-        ...(session.parentID ? { parentSessionId: String(session.parentID) } : {}),
-        title: session.title ?? "",
-        titleSource: normalizeStoredTitleSource(session.titleSource),
-        phase:
-          session.lastOutcome === "error"
-            ? ("error" as const)
-            : session.lastOutcome === "interrupted"
-              ? ("completedInterrupted" as const)
-              : ("completedSuccess" as const),
-        ...(session.lastOutcome ? { lastOutcome: session.lastOutcome } : {}),
-        sessionEnded: true,
-        hasBackgroundWork: false,
-        hasCompactWork: false,
-        lastActivityAt: session.time?.updated ?? 0,
-        createdAt: session.time?.created ?? 0,
-      });
+  const storedSessionSummary = (session: SessionInfo, workspaceId: string) => ({
+    sessionId: String(session.id),
+    workspaceId,
+    ...(session.parentID ? { parentSessionId: String(session.parentID) } : {}),
+    title: session.title ?? "",
+    titleSource: normalizeStoredTitleSource(session.titleSource),
+    phase:
+      session.lastOutcome === "error"
+        ? ("error" as const)
+        : session.lastOutcome === "interrupted"
+          ? ("completedInterrupted" as const)
+          : ("completedSuccess" as const),
+    ...(session.lastOutcome ? { lastOutcome: session.lastOutcome } : {}),
+    sessionEnded: true,
+    hasBackgroundWork: false,
+    hasCompactWork: false,
+    lastActivityAt: session.time?.updated ?? 0,
+    createdAt: session.time?.created ?? 0,
+  });
   /**
    * 本地 workspace 下 cwd 位于受管 worktree 的会话（docs/git/worktree.md §6.6.2）：目录扫描看不到，
    * Host 从 tasks-index 精确提供 id。只读：逐个读取，校验 cwd 映射回该 workspace 目录后才返回，
@@ -1938,9 +1940,6 @@ export function createConversationV4Gateway(
         !envelope.localChatGptPlanInput &&
         (isInput ||
           envelope.type === "createSession" ||
-          envelope.type === "sendQueuedNow" ||
-          envelope.type === "editQueueItem" ||
-          envelope.type === "applyQueueItemsConfig" ||
           envelope.type === "resumeGoal" ||
           envelope.type === "createSelectionSideSession" ||
           envelope.type === "resolveInteraction");
@@ -1952,24 +1951,38 @@ export function createConversationV4Gateway(
           : undefined;
       if (needsLocalPlanCheck) {
         // 冷会话模型存于 selection entry。先读原有选择，再进入 ledger，且不为校验启动 runtime。
-        const storedSelection = stored && store && sessionId
-          ? await readSessionModelSelection(store, sessionId)
-          : undefined;
+        const storedSelection =
+          stored && store && sessionId
+            ? await readSessionModelSelection(store, sessionId)
+            : undefined;
         if (sessionId) record = context.sessions.get(sessionId);
-        const payload = envelope.payload as {
-          modelSelection?: { providerId?: string };
-          firstInput?: { modelSelection?: { providerId?: string } };
-        };
-        if (
-          isChatGptPlanProvider(
-            record?.app.runtime.getSessionModelSelection()?.providerId ??
-              record?.restoredModelSelection?.providerId ??
-              storedSelection?.providerId,
-          ) ||
-          isChatGptPlanProvider(
-            payload?.modelSelection?.providerId ?? payload?.firstInput?.modelSelection?.providerId,
-          )
-        ) {
+        const sessionSelection =
+          record?.app.runtime.getSessionModelSelection() ??
+          record?.restoredModelSelection ??
+          storedSelection;
+        const payload = envelope.payload as CommandPayloadMap["sendText"] &
+          Partial<CommandPayloadMap["createSession"] & CommandPayloadMap["editUserQuery"]>;
+        // 准入跟随本次的实际选模。队列命令按各自的冻结条目校验，不能用会话当前模型代替。
+        const canonicalSelection =
+          (envelope.type === "editUserQuery" || envelope.type === "retryTurn") &&
+          sessionId &&
+          payload.target
+            ? coreHost.resolveRowActionTarget?.(sessionId, payload.target, envelope.type)
+            : undefined;
+        const replayProviderId = canonicalSelection?.ok
+          ? canonicalSelection.editTarget?.intent.modelSelection?.providerId
+          : undefined;
+        const providerId =
+          resolveModelSelectionAtAdmission(sessionSelection, payload)?.providerId ??
+          payload.firstInput?.modelSelection?.providerId ??
+          payload.config?.modelSelection?.providerId ??
+          (payload.config?.provider?.trim() || undefined) ??
+          replayProviderId ??
+          sessionSelection?.providerId ??
+          (envelope.type === "createSession"
+            ? context.deps.readInitialModelSelection?.()?.providerId
+            : undefined);
+        if (isChatGptPlanProvider(providerId)) {
           throw new Error(chatGptPlanLocalInputRequiredMessage());
         }
       }

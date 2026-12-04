@@ -130,9 +130,8 @@ const toolShape = (request: ModelRequest | undefined) =>
     inputSchema,
   }));
 const snapshotOf = (value: ReturnType<typeof createStore>) =>
-  [...value.entries.values()].find((entry) => entry.type === SESSION_ENTRY_PROMPT_SNAPSHOT)?.data as
-    | (PromptSnapshot & { cleared?: true })
-    | undefined;
+  [...value.entries.values()].find((entry) => entry.type === SESSION_ENTRY_PROMPT_SNAPSHOT)
+    ?.data as (PromptSnapshot & { cleared?: true }) | undefined;
 const recordedSystem = (value: ReturnType<typeof createStore>) =>
   (snapshotOf(value)?.system ?? []).map((message) => String(message.content)).join("");
 const prefixSystem = (entries: readonly RuntimeMessageEntry[]) =>

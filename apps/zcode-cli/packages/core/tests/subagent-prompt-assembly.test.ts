@@ -167,129 +167,145 @@ function expectNoInjectedAgentsMd(request: any): void {
 }
 
 describe("subagent provider-visible prompt assembly", () => {
-  it("assembles Explore child system messages with ZCode prefix, agent prompt, notes, and environment context", async () => {
-    const sessionId = createSessionId("subagent-prompt-explore");
-    const contextSourcePort = createParentContextSourcePort();
-    const resolveContext = vi.spyOn(contextSourcePort, "resolveContextSources");
-    const eventStore = createTestSessionEventStore();
-    const childRequests: any[] = [];
-    let parentCallCount = 0;
+  it.each([
+    { nativeSearchEnhancementsEnabled: true, bashAllowed: true },
+    { nativeSearchEnhancementsEnabled: true, bashAllowed: false },
+    { nativeSearchEnhancementsEnabled: false, bashAllowed: true },
+  ])(
+    "assembles Explore child prompt and tools with search settings %o",
+    async ({ nativeSearchEnhancementsEnabled, bashAllowed }) => {
+      const sessionId = createSessionId("subagent-prompt-explore");
+      const contextSourcePort = createParentContextSourcePort();
+      const resolveContext = vi.spyOn(contextSourcePort, "resolveContextSources");
+      const eventStore = createTestSessionEventStore();
+      const childRequests: any[] = [];
+      let parentCallCount = 0;
 
-    const runtime = createTestAgentRuntime(
-      sessionId,
-      {
-        mode: "build",
-        modelSelection: createTestModelSelection(createMainModelSelection()),
-        bashShellSelection: {
-          dialect: "git-bash",
-          display: { name: "Git Bash" },
-          path: "C:\\Program Files\\Git\\bin\\bash.exe",
-          source: "user-config",
+      const runtime = createTestAgentRuntime(
+        sessionId,
+        {
+          mode: "build",
+          nativeSearchEnhancementsEnabled,
+          toolDisallowlist: bashAllowed ? undefined : ["Bash"],
+          modelSelection: createTestModelSelection(createMainModelSelection()),
+          bashShellSelection: {
+            dialect: "git-bash",
+            display: { name: "Git Bash" },
+            path: "C:\\Program Files\\Git\\bin\\bash.exe",
+            source: "user-config",
+          },
+          workingDirectory: "/Users/dev/Desktop/Z/z-code/apps/zcode-cli",
+          currentDate: "2026-06-04",
+          envInfo: {
+            cwd: "/Users/dev/Desktop/Z/z-code/apps/zcode-cli",
+            platform: "darwin",
+            shell: "zsh",
+            osVersion: "Darwin 24.3.0",
+            nodeVersion: "24.14.0",
+            isGitRepository: true,
+          },
         },
-        workingDirectory: "/Users/dev/Desktop/Z/z-code/apps/zcode-cli",
-        currentDate: "2026-06-04",
-        envInfo: {
-          cwd: "/Users/dev/Desktop/Z/z-code/apps/zcode-cli",
-          platform: "darwin",
-          shell: "zsh",
-          osVersion: "Darwin 24.3.0",
-          nodeVersion: "24.14.0",
-          isGitRepository: true,
-        },
-      },
-      {
-        contextSourcePort,
-        eventStore,
-        modelFactory: createTestModelFactory({
-          properties: { supportsNativeWebSearch: true },
-          async generateText(request: any) {
-            const toolNames = (request.tools ?? []).map((tool: any) => tool.name);
-            if (toolNames.includes("Agent")) {
-              parentCallCount++;
-              if (parentCallCount === 1) {
-                return {
-                  finishReason: "tool-calls",
-                  text: "",
-                  toolCalls: [
-                    {
-                      id: "call_explore",
-                      name: "Agent",
-                      input: {
-                        description: "Find runtime loop",
-                        prompt: "Find where the runtime injects tool results.",
-                        subagent_type: "Explore",
+        {
+          contextSourcePort,
+          eventStore,
+          modelFactory: createTestModelFactory({
+            properties: { supportsNativeWebSearch: true },
+            async generateText(request: any) {
+              const toolNames = (request.tools ?? []).map((tool: any) => tool.name);
+              if (toolNames.includes("Agent")) {
+                parentCallCount++;
+                if (parentCallCount === 1) {
+                  return {
+                    finishReason: "tool-calls",
+                    text: "",
+                    toolCalls: [
+                      {
+                        id: "call_explore",
+                        name: "Agent",
+                        input: {
+                          description: "Find runtime loop",
+                          prompt: "Find where the runtime injects tool results.",
+                          subagent_type: "Explore",
+                        },
                       },
-                    },
-                  ],
-                  usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                    ],
+                    usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                  };
+                }
+                return {
+                  finishReason: "stop",
+                  text: "parent used explore result",
+                  usage: { inputTokens: 2, outputTokens: 3, totalTokens: 5 },
                 };
               }
+              childRequests.push(request);
               return {
                 finishReason: "stop",
-                text: "parent used explore result",
-                usage: { inputTokens: 2, outputTokens: 3, totalTokens: 5 },
+                text: "Explore found the runtime path.",
+                usage: { inputTokens: 3, outputTokens: 4, totalTokens: 7 },
               };
-            }
-            childRequests.push(request);
-            return {
-              finishReason: "stop",
-              text: "Explore found the runtime path.",
-              usage: { inputTokens: 3, outputTokens: 4, totalTokens: 7 },
-            };
-          },
-        } as never),
-      },
-    );
+            },
+          } as never),
+        },
+      );
 
-    await runtime.executeTurn("Use an explore agent for this question");
+      await runtime.executeTurn("Use an explore agent for this question");
 
-    expect(childRequests).toHaveLength(1);
-    expectSystemMessagesCached(childRequests[0]);
-    const systems = systemContents(childRequests[0]);
-    expect(systems.map((content) => content.endsWith("\n"))).toEqual([false, false]);
-    expect(systems[0]).toBe("You are ZCode, an interactive agent");
-    expect(systems[1]).toMatch(/^\nYou are ZCode Explore/u);
-    expect(systems[1]).toContain("READ-ONLY MODE");
-    expect(systems[1]).toContain("\n\nNotes:");
-    expect(systems[1]).toContain("Agent threads always have their cwd reset between bash calls");
-    expect(systems[1]).toContain("the parent agent reads your text output");
-    expect(systems[1]).not.toContain("<env>");
-    expect(systems[1]).not.toContain("You are powered by");
-    const childMessages = childRequests[0].messages;
-    const environmentMessage = childMessages.find((message: any) =>
-      modelMessageContentToText(message.content).includes("# Environment\n"),
-    );
-    const taskIndex = childMessages.findIndex(
-      (message: any) =>
-        modelMessageContentToText(message.content) ===
-        "Find where the runtime injects tool results.",
-    );
-    // 不支持 MCS 时，环境是任务前的 user reminder。
-    expect(environmentMessage.role).toBe("user");
-    expect(childMessages.indexOf(environmentMessage)).toBeLessThan(taskIndex);
-    // 只有父级解析一次 context；child 初始化不再调用。
-    expect(resolveContext).toHaveBeenCalledTimes(1);
-    const childText = allMessageText(childRequests[0]);
-    expect(childText).toContain(
-      " - Primary working directory: /Users/dev/Desktop/Z/z-code/apps/zcode-cli",
-    );
-    expect(childText).toContain(" - Is a git repository: true");
-    expect(childText).toContain(" - Shell: Git Bash");
-    expect(
-      countOccurrences(
-        childText,
-        "You are powered by the model named anthropic/claude-haiku-4-5-20251001-cc.",
-      ),
-    ).toBe(1);
+      expect(childRequests).toHaveLength(1);
+      expectSystemMessagesCached(childRequests[0]);
+      const systems = systemContents(childRequests[0]);
+      expect(systems.map((content) => content.endsWith("\n"))).toEqual([false, false]);
+      expect(systems[0]).toBe("You are ZCode, an interactive agent");
+      expect(systems[1]).toMatch(/^\nYou are ZCode Explore/u);
+      expect(systems[1]).toContain("READ-ONLY MODE");
+      expect(systems[1]).toContain("\n\nNotes:");
+      const embedded = nativeSearchEnhancementsEnabled && bashAllowed;
+      const childToolNames = childRequests[0].tools.map((tool: { name: string }) => tool.name);
+      expect(childToolNames.includes("Bash")).toBe(bashAllowed);
+      expect(childToolNames.includes("Glob")).toBe(!embedded);
+      expect(childToolNames.includes("Grep")).toBe(!embedded);
+      expect(systems[1]).toContain(
+        embedded ? "Use `find` via Bash" : "Use Glob for broad file pattern matching",
+      );
+      expect(systems[1]).toContain("the parent agent reads your text output");
+      expect(systems[1]).not.toContain("<env>");
+      expect(systems[1]).not.toContain("You are powered by");
+      const childMessages = childRequests[0].messages;
+      const environmentMessage = childMessages.find((message: any) =>
+        modelMessageContentToText(message.content).includes("# Environment\n"),
+      );
+      const taskIndex = childMessages.findIndex(
+        (message: any) =>
+          modelMessageContentToText(message.content) ===
+          "Find where the runtime injects tool results.",
+      );
+      // 不支持 MCS 时，环境是任务前的 user reminder。
+      expect(environmentMessage.role).toBe("user");
+      expect(childMessages.indexOf(environmentMessage)).toBeLessThan(taskIndex);
+      // 只有父级解析一次 context；child 初始化不再调用。
+      expect(resolveContext).toHaveBeenCalledTimes(1);
+      const childText = allMessageText(childRequests[0]);
+      expect(childText).toContain(
+        " - Primary working directory: /Users/dev/Desktop/Z/z-code/apps/zcode-cli",
+      );
+      expect(childText).toContain(" - Is a git repository: true");
+      expect(childText).toContain(" - Shell: Git Bash");
+      expect(
+        countOccurrences(
+          childText,
+          "You are powered by the model named anthropic/claude-haiku-4-5-20251001-cc.",
+        ),
+      ).toBe(1);
 
-    const text = allMessageText(childRequests[0]);
-    expect(text).not.toContain(
-      "You help the user with software engineering work in the current workspace.",
-    );
-    expect(text).not.toContain("# user_instructions");
-    expect(text).not.toContain("Project context:");
-    expectNoInjectedAgentsMd(childRequests[0]);
-  });
+      const text = allMessageText(childRequests[0]);
+      expect(text).not.toContain(
+        "You help the user with software engineering work in the current workspace.",
+      );
+      expect(text).not.toContain("# user_instructions");
+      expect(text).not.toContain("Project context:");
+      expectNoInjectedAgentsMd(childRequests[0]);
+    },
+  );
 
   it("adds common notes and environment context to general-purpose child prompts", async () => {
     const sessionId = createSessionId("subagent-prompt-general-purpose");

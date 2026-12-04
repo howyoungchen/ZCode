@@ -27,6 +27,7 @@ import {
   ZAI_PROVIDER_ID,
 } from "@zcode/shared";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { Button } from "@/components/ui/button.js";
 import {
   ChatGptPlanConnection,
@@ -325,9 +326,7 @@ export function ModelProviderSection({
   // 登录/解绑后的 refreshCodingPlanProducts 契约调用（保持共享 helper 签名不变）。
   const [, setCodingPlanProductsRefreshToken] = useState(0);
   const [pendingCreatedProviderId, setPendingCreatedProviderId] = useState<string | null>(null);
-  const [addProviderView, setAddProviderView] = useState<
-    "templates" | "chatgpt-plan" | "chatgpt-plan-management" | null
-  >(null);
+  const [addProviderView, setAddProviderView] = useState<"templates" | "chatgpt-plan" | null>(null);
   const [creatingProvider, setCreatingProvider] = useState(false);
 
   useEffect(() => {
@@ -691,6 +690,7 @@ export function ModelProviderSection({
       modelProviders,
       entitledAccountProviderIds,
       modelProvidersLoading: loading,
+      chatGptPlanConnected: chatGptPlan.status?.phase === "connected",
       displayOrder,
       codingPlanEntitlements,
       subscribedTeamProducts,
@@ -1016,10 +1016,6 @@ export function ModelProviderSection({
 
   const handleSelectNavItem = useCallback((item: (typeof navigationItems)[number]) => {
     setInvalidProviderTarget(false);
-    if (item.type === "chatgptPlan") {
-      setAddProviderView("chatgpt-plan-management");
-      return;
-    }
     setSelectedNodeKey(resolveModelProviderSideSelectionKey(item));
     setAddProviderView(null);
   }, []);
@@ -1127,6 +1123,10 @@ export function ModelProviderSection({
   // 这里改为始终先渲染布局壳子，再按分组展示 loading，避免用户误以为页面坏了。
   const presetLoading = loading || modelProvidersRefreshing;
   const customLoading = loading || modelProvidersRefreshing;
+  const openingChatGptPlanFromTemplates = addProviderView === "chatgpt-plan";
+  const showChatGptPlan =
+    openingChatGptPlanFromTemplates ||
+    (!addProviderView && selectedNavItem?.type === "chatgptPlan");
 
   if (loadError) {
     return (
@@ -1149,19 +1149,24 @@ export function ModelProviderSection({
         customLoading={customLoading}
         onRefresh={() => {
           void (async () => {
-            try {
-              await oauthService.refreshAccountProfile();
-            } catch (error) {
-              logger.warn("[ModelProviderSection] 补关联失败，继续刷新已有套餐", {
-                name: error instanceof Error ? error.name : "unknown",
-              });
+            // 通用版仍可保存旧账号凭据，刷新本地供应商时不应使用这些凭据请求官方资料。
+            if (forkFeatures.officialAccount) {
+              try {
+                await oauthService.refreshAccountProfile();
+              } catch (error) {
+                logger.warn("[ModelProviderSection] 补关联失败，继续刷新已有套餐", {
+                  name: error instanceof Error ? error.name : "unknown",
+                });
+              }
             }
-            await refreshCodingPlanPurchaseTokenState();
+            if (forkFeatures.codingPlan) await refreshCodingPlanPurchaseTokenState();
             await refreshModelProviderSection({
               refresh,
-              refreshTeamPlanProducts: refreshAuthenticatedEnterpriseProducts,
+              refreshTeamPlanProducts: forkFeatures.codingPlan
+                ? refreshAuthenticatedEnterpriseProducts
+                : undefined,
             });
-            await refreshCodingPlanEntitlements();
+            if (forkFeatures.codingPlan) await refreshCodingPlanEntitlements();
           })().catch((error) =>
             logger.warn("[ModelProviderSection] 刷新套餐失败", {
               name: error instanceof Error ? error.name : "unknown",
@@ -1170,28 +1175,8 @@ export function ModelProviderSection({
         }}
         addProviderLabel={intl.formatMessage({ id: "settings.modelProvider.addProviderAction" })}
         onAddProvider={() => setAddProviderView("templates")}
-        navigationGroups={
-          chatGptPlan.status?.phase === "connected"
-            ? navigationGroups.map((group) =>
-                group.id === "custom"
-                  ? {
-                      ...group,
-                      items: [
-                        ...group.items,
-                        {
-                          key: "chatgpt-plan",
-                          type: "chatgptPlan",
-                          label: intl.formatMessage({ id: "chatgptPlan.title" }),
-                        },
-                      ],
-                    }
-                  : group,
-              )
-            : navigationGroups
-        }
-        selectedNodeKey={
-          addProviderView === "chatgpt-plan-management" ? "chatgpt-plan" : selectedNodeKey
-        }
+        navigationGroups={navigationGroups}
+        selectedNodeKey={addProviderView ? null : selectedNodeKey}
         onSelectNavItem={handleSelectNavItem}
         onReorderProviderIds={handleReorderProviderIds}
         reorderableProviderIds={reorderableProviderIds}
@@ -1205,13 +1190,17 @@ export function ModelProviderSection({
             })}
           </p>
         ) : null}
-        {(addProviderView === "chatgpt-plan" || addProviderView === "chatgpt-plan-management") &&
-        platform.chatGptPlan ? (
+        {showChatGptPlan && platform.chatGptPlan ? (
           <ChatGptPlanConnection
             connection={chatGptPlan}
-            onBack={() =>
-              setAddProviderView(addProviderView === "chatgpt-plan" ? "templates" : null)
+            onBack={
+              openingChatGptPlanFromTemplates ? () => setAddProviderView("templates") : undefined
             }
+            onDisconnect={() => {
+              // 断开后导航项消失，显式保留登录详情，允许用户从原位置重新连接。
+              setAddProviderView("chatgpt-plan");
+              void chatGptPlan.request("disconnect");
+            }}
           />
         ) : addProviderView ? (
           <ProviderTemplatePicker
@@ -1228,6 +1217,13 @@ export function ModelProviderSection({
               return handleCreateProvider({ providerName: label });
             }}
           />
+        ) : !customLoading &&
+          !selectedNavItem &&
+          navigationItems.length === 0 &&
+          (!platform.chatGptPlan || chatGptPlan.status || chatGptPlan.failed) ? (
+          <p data-testid="model-provider-empty" className="text-ui-base text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.modelProvider.empty" })}
+          </p>
         ) : (
           <ModelProviderSectionDetail
             connectionSelections={effectiveConnectionSelections}

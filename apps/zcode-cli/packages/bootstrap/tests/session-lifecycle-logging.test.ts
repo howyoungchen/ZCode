@@ -128,7 +128,11 @@ describe("session lifecycle diagnostics", () => {
         sessions: new Map([
           [
             "sess_draft",
-            { app: { runtime: { isSessionPersisted: () => false } }, persistence, stateRevision: 2 },
+            {
+              app: { runtime: { isSessionPersisted: () => false } },
+              persistence,
+              stateRevision: 2,
+            },
           ],
         ]),
       });

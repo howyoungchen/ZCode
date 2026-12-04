@@ -61,18 +61,18 @@ export class NodeHttpClientAdapter implements HttpClientPort {
       request.maxResponseBytes ?? this.options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
     const publicEgress = request.egressPolicy === "public";
     // 捕获的 shell 代理由外部决定 DNS。公网请求只采纳显式网络设置，不沿用该回退。
-    const proxyResolver = this.options.capturedUserProxyEnvFallback && !publicEgress
-      ? resolveWebFetchProxyForRequest
-      : resolveProxyForRequest;
+    const proxyResolver =
+      this.options.capturedUserProxyEnvFallback && !publicEgress
+        ? resolveWebFetchProxyForRequest
+        : resolveProxyForRequest;
     const proxy = proxyResolver(url, {
       env: this.options.env,
       httpProxy: this.options.proxyUrl,
       noProxy: this.options.noProxy,
     });
-    const publicDnsLookup =
-      publicEgress
-        ? (this.options.dnsLookup ?? defaultPublicDnsLookup())
-        : undefined;
+    const publicDnsLookup = publicEgress
+      ? (this.options.dnsLookup ?? defaultPublicDnsLookup())
+      : undefined;
     const tlsCaCertificates = this.resolveTlsCaCertificates();
     const egress = buildEgressInfo(proxy, tlsCaCertificates);
     const abortController = new AbortController();

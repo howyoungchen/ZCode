@@ -422,7 +422,7 @@ export async function* runStreamText(input: {
             requestHeaderCount,
             requestHeaders,
             repairThinkingSignatureRejection,
-            canRecoverProjectToken: (error) => authRetry.canRecoverProjectToken(error),
+            canRecoverAccountToken: (error) => authRetry.canRecoverAccountToken(error),
             countUnrecognizedCode,
             retryBudgetAttempt,
             startedAt,
@@ -1135,7 +1135,7 @@ async function handleStreamChunk(input: {
   };
   pendingRetrySafeEvents: ModelStreamEvent[];
   repairThinkingSignatureRejection: (error: unknown) => boolean;
-  canRecoverProjectToken: (error: unknown) => boolean;
+  canRecoverAccountToken: (error: unknown) => boolean;
   /** 记一次失败，返回不认识的业务码连续出现的次数（含这一次）。 */
   countUnrecognizedCode: (failure: ClassifiedModelFailure, error: unknown) => number;
   retryBudgetAttempt: number;
@@ -1331,7 +1331,7 @@ async function handleStreamErrorEvent(
   input: Parameters<typeof handleStreamChunk>[0],
   error: unknown,
 ): Promise<Awaited<ReturnType<typeof handleStreamChunk>>> {
-  if (isRequestVerificationRejection(error) || input.canRecoverProjectToken(error)) throw error;
+  if (isRequestVerificationRejection(error) || input.canRecoverAccountToken(error)) throw error;
   const retryWithRepairedHistory =
     !input.emittedRetryBoundaryEvent && input.repairThinkingSignatureRejection(error);
   const statusContext = retryWithRepairedHistory

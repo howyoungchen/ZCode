@@ -17,7 +17,8 @@
  */
 import { forkFeatures } from "@zcode/shared/fork-edition";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlarmClockIcon } from "lucide-react";
+import { AlarmClockIcon, GaugeIcon } from "lucide-react";
+import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { cn } from "@/components/lib/utils.js";
 import {
   BUILTIN_MODEL_PROVIDER_IDS,
@@ -1433,14 +1434,33 @@ function V4ComposerModelControlsImpl({
         />
       ) : null}
       {chatGptPlanAvailable && isChatGptPlanProvider(selectedProviderId) ? (
-        <button
-          type="button"
-          className="min-w-0 truncate rounded-md px-1.5 text-ui-sm text-foreground-subtle underline hover:text-foreground"
-          onClick={() => platform.openExternal(CHATGPT_PLAN_USAGE_URL)}
-          title={intl.formatMessage({ id: "chatgptPlan.manageUsage" })}
+        <div
+          data-composer-collapse-priority="extension"
+          className="group/plan-usage flex min-w-0 items-center gap-1 text-ui-sm text-foreground-subtle"
         >
-          {intl.formatMessage({ id: "chatgptPlan.using" })}
-        </button>
+          <span className="hidden truncate @md/composer:inline group-data-[composer-compact=true]/plan-usage:hidden">
+            {intl.formatMessage({ id: "chatgptPlan.using" })}
+          </span>
+          <ControlHintTooltip title={intl.formatMessage({ id: "chatgptPlan.manageUsage" })}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={intl.formatMessage({ id: "chatgptPlan.manageUsage" })}
+              className="min-w-0 px-1.5 group-data-[composer-compact=true]/plan-usage:size-6 group-data-[composer-compact=true]/plan-usage:p-0"
+              data-testid="chatgpt-plan-composer-usage"
+              onClick={() => platform.openExternal(CHATGPT_PLAN_USAGE_URL)}
+            >
+              <span className="truncate underline group-data-[composer-compact=true]/plan-usage:hidden">
+                {intl.formatMessage({ id: "chatgptPlan.manageUsage" })}
+              </span>
+              <GaugeIcon
+                className="hidden size-3.5 group-data-[composer-compact=true]/plan-usage:block"
+                aria-hidden
+              />
+            </Button>
+          </ControlHintTooltip>
+        </div>
       ) : null}
       {forkFeatures.highspeed && highspeedPresented && highspeedExpiresAt !== undefined ? (
         <HighspeedCountdown expiresAt={highspeedExpiresAt} />

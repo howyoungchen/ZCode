@@ -256,10 +256,12 @@ export function createSettingServiceWithMigrations(dependencies: SettingServiceD
 } {
   // 原因：每次 IO 动态读 HOME 会让旧异步投影写进后来实例的目录。
   // 在实例创建时取值，既支持测试/Host 注入，也让读取、文件锁与替换始终同源。
-  const settingsFile = join(resolveUserHomeDir(), ".zcode", "v2", "setting.json");
+  const settingsRoot = join(resolveUserHomeDir(), ".zcode");
+  const settingsFile = join(settingsRoot, "v2", "setting.json");
   // 个性化指令文件与 settingsFile 同理：实例创建时取值，读取与写入始终同源。
   const userInstructionsFile = getAgentUserInstructionsFilePath();
-  const systemPromptFile = join(dirname(userInstructionsFile), "system-prompt.json");
+  // 系统提示词属于桌面设置，必须使用与 setting.json 同一份隔离 home。
+  const systemPromptFile = join(settingsRoot, "system-prompt.json");
   // 修复原因（评审 CR-01）：atomicWriteText 只保证单次替换完整，不保证多次保存的提交顺序；
   // 慢 IO 下旧写的 rename 可能晚于新写落地，用旧内容覆盖已保存的新内容。个性化指令的
   // 写入必须进程内 FIFO 排队（组件按草稿新旧顺序入队，队尾即最新内容），跨实例写入由
@@ -309,7 +311,7 @@ export function createSettingServiceWithMigrations(dependencies: SettingServiceD
     commitAccountSelection?: boolean,
   ) =>
     writeSettingsAt(settingsFile, settings, shouldCommit, enterCommitPhase, commitAccountSelection);
-  let updateQueue = Promise.resolve();
+  let updateQueue: Promise<unknown> = Promise.resolve();
   let writeQueueGeneration = 0;
   let workspaceProjection:
     | ((settings: AppSettings) => Promise<WorkspaceSettingsProjection>)
@@ -319,8 +321,8 @@ export function createSettingServiceWithMigrations(dependencies: SettingServiceD
       ? appSettingsSchema.parse({ ...settings, ...(await workspaceProjection(settings)) })
       : settings;
 
-  const enqueueSettingsWrite = async (
-    runUpdate: (shouldCommit: () => boolean, enterCommitPhase: () => void) => Promise<void>,
+  const enqueueSettingsWrite = async <T>(
+    runUpdate: (shouldCommit: () => boolean, enterCommitPhase: () => void) => Promise<T>,
   ) => {
     const runCurrentUpdate = async () => {
       const currentGeneration = ++writeQueueGeneration;
@@ -344,7 +346,7 @@ export function createSettingServiceWithMigrations(dependencies: SettingServiceD
       () => runCurrentUpdate(),
     );
     updateQueue = queued.catch(() => {});
-    await queued;
+    return queued;
   };
 
   const service: ISettingService = {
@@ -466,7 +468,7 @@ export function createSettingServiceWithMigrations(dependencies: SettingServiceD
     async updateBuiltinToolPreference(change) {
       // 旧分支将缺少字段的对象当成 reset。只有显式、合法的 reset 才清空所有选择。
       const validated = builtinToolPreferenceChangeSchema.parse(change);
-      await enqueueSettingsWrite(async (shouldCommit, enterCommitPhase) => {
+      return enqueueSettingsWrite(async (shouldCommit, enterCommitPhase) => {
         const settings = await readSettings();
         const denylist = new Set(settings.builtinToolDenylist);
         if ("name" in validated) {
@@ -477,6 +479,7 @@ export function createSettingServiceWithMigrations(dependencies: SettingServiceD
         }
         settings.builtinToolDenylist = [...denylist];
         await writeSettings(await projectSettings(settings), shouldCommit, enterCommitPhase);
+        return settings.builtinToolDenylist;
       });
     },
 

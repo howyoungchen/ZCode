@@ -708,11 +708,13 @@ function summarizeConversationUsage(
 
   if (steps.size === 0) return null;
 
-  // 历史工具记录可能带负时长。过滤无效样本，避免合法统计被非负协议校验丢弃。
+  // 负耗时视为未知。保留行数，区分从未使用工具和使用过但没有有效耗时。
   const toolUsage = db
     .prepare(
-      `select case when count(*) = 0 then 0 else sum(duration_ms) end as durationMs
-       from tool_usage where session_id = ? and (duration_ms is null or duration_ms >= 0)`,
+      `select case when count(*) = 0 then 0
+                   else sum(case when duration_ms >= 0 then duration_ms end)
+              end as durationMs
+       from tool_usage where session_id = ?`,
     )
     .get(sessionId) as { durationMs: number | null };
   return {

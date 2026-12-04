@@ -5,6 +5,7 @@ import {
   type RemoteTarget,
   type WebRemoteControlStatus,
 } from "@zcode/shared";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { playTaskNotificationSound } from "@zcode/ui";
 import { resolveWebCommunityUrl, resolveWebHelpConfig } from "#src/communityUrl.js";
 import type { WebRemoteControlPlatformProxy } from "#src/platform/contract.js";
@@ -114,6 +115,7 @@ export function createWebPlatform(options?: {
       window.open(url, "_blank", "noopener,noreferrer");
     },
     openFeedback: async () => {
+      if (!forkFeatures.cloudFeedback) return;
       const feedbackUrl = await resolveFeedbackUrl();
       if (!feedbackUrl) {
         return;
@@ -121,6 +123,7 @@ export function createWebPlatform(options?: {
       window.open(feedbackUrl, "_blank", "noopener,noreferrer");
     },
     openCommunity: async () => {
+      if (!forkFeatures.officialAccount) return;
       // openCommunity() 不带参数；ZCodeIntlProvider 会把当前界面语言同步到 <html lang>，
       // 这里按界面语言解析，再收敛成中/英（社群链接只配了中英）。以前要求 lang 精确等于 "en-US"，
       // Web+Server 的 index.html 是 lang="en"，英/日/俄/韩都会被当成中文。
@@ -132,6 +135,7 @@ export function createWebPlatform(options?: {
       window.open(communityUrl, "_blank", "noopener,noreferrer");
     },
     canOpenCommunity: async (locale) => {
+      if (!forkFeatures.officialAccount) return false;
       const communityUrl = await resolveWebCommunityUrl(locale);
       return typeof communityUrl === "string" && communityUrl.length > 0;
     },

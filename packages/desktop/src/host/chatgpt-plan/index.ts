@@ -41,7 +41,7 @@ export function connectChatGptPlanHost(port: MessagePortMain): ChatGptPlanHostPo
         listeners.delete(listener);
       };
     },
-    authorize(providerId, modelId) {
+    authorize(providerId, modelId, rejectedTokenFingerprint) {
       if (closed || providerId !== catalog?.providerId)
         return Promise.reject(new Error(chatGptPlanUnavailableMessage()));
       const requestId = randomUUID();
@@ -56,7 +56,7 @@ export function connectChatGptPlanHost(port: MessagePortMain): ChatGptPlanHostPo
         timeout.unref();
         pending.set(requestId, finish);
         try {
-          port.postMessage({ requestId, providerId, modelId });
+          port.postMessage({ requestId, providerId, modelId, rejectedTokenFingerprint });
         } catch {
           finish();
         }

@@ -2376,6 +2376,80 @@ const ruRU: Record<string, string> = {
   "appHeader.openInFileManagerFailed": "Не удалось открыть в системном файловом менеджере",
   "appHeader.openInEditor": "Открыть в {editor}",
   "appHeader.selectOpenApp": "Выбрать приложение",
+  "settings.builtinTools.tool.SearchPlugins": "Ищет плагины для текущей задачи.",
+  "settings.builtinTools.tool.SuggestPluginInstall":
+    "Предлагает установить плагин с нужной функцией.",
+  "settings.builtinTools.tool.ListSessions": "Ищет доступные сеансы.",
+  "settings.builtinTools.tool.ReadSession": "Читает содержимое выбранного сеанса.",
+  "settings.builtinTools.tool.CreateSession": "Создаёт сеанс в указанной области.",
+  "settings.builtinTools.tool.ForkSession": "Создаёт ветку на основе существующего сеанса.",
+  "settings.builtinTools.tool.SendToSession": "Отправляет ввод в другой сеанс.",
+  "settings.builtinTools.tool.WaitSessions": "Ожидает завершения других сеансов.",
+  "settings.builtinTools.tool.InterruptSession": "Прерывает выбранный сеанс.",
+  "settings.builtinTools.tool.RenameSession": "Переименовывает сеанс.",
+  "settings.builtinTools.tool.ListProjects": "Показывает список доступных проектов.",
+  "settings.builtinTools.tool.OpenSession": "Открывает выбранный сеанс в приложении.",
+  "settings.builtinTools.tool.SetSessionArchived": "Архивирует сеанс или возвращает его из архива.",
+  "settings.builtinTools.tool.SetSessionPinned": "Закрепляет или открепляет сеанс.",
+  "settings.builtinTools.tool.ToolSearch": "Ищет по назначению инструменты, доступные по запросу.",
+  "settings.builtinTools.tool.DeferredToolCall":
+    "Вызывает загружаемый по запросу инструмент, найденный через ToolSearch.",
+  "settings.builtinTools.tool.Read": "Читает текстовые файлы, изображения и PDF.",
+  "settings.builtinTools.tool.Write": "Записывает содержимое в файл.",
+  "settings.builtinTools.tool.Edit": "Заменяет указанный фрагмент в файле.",
+  "settings.builtinTools.tool.Bash": "Выполняет команды оболочки.",
+  "settings.builtinTools.tool.Glob": "Ищет файлы по шаблону пути.",
+  "settings.builtinTools.tool.Grep": "Ищет по шаблону в содержимом файлов.",
+  "settings.builtinTools.tool.WebFetch": "Читает содержимое веб-страницы.",
+  "settings.builtinTools.tool.TodoRead": "Показывает текущий список задач.",
+  "settings.builtinTools.tool.TodoWrite": "Обновляет текущий список задач.",
+  "settings.builtinTools.tool.CronCreate": "Создаёт автоматизацию по расписанию.",
+  "settings.builtinTools.tool.CronList": "Показывает автоматизации по расписанию.",
+  "settings.builtinTools.tool.CronUpdate": "Редактирует автоматизацию по расписанию.",
+  "settings.builtinTools.tool.CronDelete": "Удаляет автоматизацию по расписанию.",
+  "settings.builtinTools.tool.CronPauseSelf":
+    "Приостанавливает текущую автоматизацию по расписанию.",
+  "settings.builtinTools.tool.OffPeakCreate": "Создаёт задачу для выполнения в непиковое время.",
+  "settings.builtinTools.tool.OffPeakList": "Показывает задачи для выполнения в непиковое время.",
+  "settings.builtinTools.tool.EnterPlanMode": "Включает режим планирования.",
+  "settings.builtinTools.tool.ExitPlanMode":
+    "Отправляет план и запрашивает выход из режима планирования.",
+  "settings.builtinTools.tool.AskUserQuestion": "Задаёт пользователю вопрос.",
+  "settings.builtinTools.tool.SendMessage": "Отправляет сообщение субагенту.",
+  "settings.builtinTools.tool.RespondToCoordinator":
+    "Возвращает результат подзадачи в координирующий сеанс.",
+  "settings.builtinTools.tool.submit_result":
+    "Отправляет структурированный результат подзадачи рабочего процесса.",
+  "settings.builtinTools.tool.escalate": "Сообщает координатору о препятствии в подзадаче.",
+  "settings.builtinTools.tool.TaskOutput": "Получает вывод фоновой задачи.",
+  "settings.builtinTools.tool.TaskStop": "Останавливает фоновую задачу.",
+  "settings.builtinTools.tool.ReadTopicResource": "Читает ресурс из связанной темы.",
+  "settings.builtinTools.tool.Agent": "Поручает задачу субагенту.",
+  "settings.builtinTools.tool.Task": "Запускает задачу субагента.",
+  "settings.builtinTools.tool.Skill": "Загружает инструкции выбранного навыка.",
+  "settings.builtinTools.tool.js": "Выполняет JavaScript в постоянном сеансе Node REPL.",
+  "settings.builtinTools.tool.CreateWorkflow": "Создаёт и запускает динамический рабочий процесс.",
+  "settings.builtinTools.tool.AmendWorkflow": "Изменяет существующий динамический рабочий процесс.",
+  "settings.builtinTools.tool.SaveWorkflow":
+    "Сохраняет определение рабочего процесса для повторного использования.",
+  "settings.builtinTools.tool.EvalWorkflowSnippet":
+    "Выполняет пробный запуск фрагмента сценария рабочего процесса.",
+  "settings.builtinTools.tool.ListWorkflowRuns":
+    "Показывает запуски динамических рабочих процессов.",
+  "settings.builtinTools.tool.GetWorkflowRun":
+    "Получает сведения о запуске динамического рабочего процесса.",
+  "settings.builtinTools.tool.ResumeWorkflowRun": "Возобновляет выполнение рабочего процесса.",
+  "settings.builtinTools.tool.ResolveWorkflowQuestion":
+    "Разрешает вопрос, возникший при выполнении рабочего процесса.",
+  "settings.builtinTools.tool.FillWorkflowHole":
+    "Заполняет незавершённый участок рабочего процесса.",
+  "settings.builtinTools.tool.ListSavedWorkflows": "Показывает сохранённые рабочие процессы.",
+  "settings.builtinTools.tool.ListModels": "Показывает доступные модели.",
+  "settings.builtinTools.tool.WaitForMcpServers": "Ожидает подключения серверов MCP.",
+  "settings.builtinTools.dependency.Read":
+    "Если отключить Read, в новых диалогах будет ограничен доступ к файлам и вложениям.",
+  "settings.builtinTools.dependency.ExitPlanMode":
+    "Если отключить ExitPlanMode, отправить план на утверждение из режима планирования будет невозможно.",
   "settings.builtinTools.tool.WebSearch":
     "Поиск в интернете. Требуются поддержка веб-поиска текущей моделью и разрешение поставщика.",
   "appHeader.copyPath": "Копировать путь",
@@ -3588,6 +3662,8 @@ const ruRU: Record<string, string> = {
   "settings.personalization.saved": "Сохранено. Применяется к новым диалогам.",
   "settings.personalization.saveFailed": "Не удалось сохранить промпты.",
   "settings.personalization.loadFailed": "Не удалось загрузить промпты.",
+  "settings.personalization.restoreAfterReadFailure":
+    "Не удалось прочитать сохранённый промпт. Восстановление значений по умолчанию заменит сохранённые настройки.",
   "settings.personalization.localOnly":
     "Для редактирования откройте «Настройки → Промпты» в настольном приложении.",
   "settings.personalization.unsaved": "Несохранённые изменения",
@@ -6290,6 +6366,8 @@ const ruRU: Record<string, string> = {
   "chat.conversationUsage.modelTime": "Время работы модели",
   "chat.conversationUsage.toolTime": "Время вызова инструментов",
   "chat.conversationUsage.ttft": "Среднее время до первого токена (TTFT)",
+  "chat.conversationUsage.tokenCount": "{count} ток.",
+  "chat.conversationUsage.tokenRate": "{count} ток./с",
   "chat.conversationUsage.tps": "Скорость вывода (TPS)",
   "chat.conversationUsage.cacheHit": "Попадания в кэш",
   "chat.conversationUsage.uncachedInput": "Ввод без кэша",
@@ -8804,7 +8882,7 @@ const ruRU: Record<string, string> = {
     "Синхронизацию не удалось выполнить на этом устройстве",
   "remoteSync.providers.error.unknown": "Неизвестная ошибка",
   "login.generic.description": "Подключите поставщика моделей с помощью API-ключа.",
-  "login.generic.anthropicFormat": "Anthropic Messages",
+  "login.generic.anthropicFormat": "Anthropic Messages (/v1/messages)",
   "login.generic.openSettings": "Открыть настройки моделей",
   "login.generic.invalidUrl": "Введите HTTP- или HTTPS-адрес без учётных данных в URL.",
   "login.generic.saveFailed":

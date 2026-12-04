@@ -2,13 +2,43 @@ import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import type { ClientScenesResponse } from "@zcode/services";
 
-/** 只给需要验证真实模板网格的 case 注入 Client Scenes，避免布局断言依赖远端目录。 */
+/** 只给需要验证模板目录的用例注入 Client Scenes。 */
 export const CLIENT_SCENES_AUTOMATIONS_HOME_SPEC = "off-peak-automations-home-layout.test.ts";
+const CLIENT_SCENES_GENERIC_FORK_WELCOME_SPEC = "generic-fork-welcome.test.ts";
+
+const draftSuggestions: ClientScenesResponse["data"][number] = {
+  namespace: "zcode",
+  scene: "draft-suggestion",
+  options: {
+    prompts: {
+      id: "draft-automation-prompts",
+      type: "prompts",
+      contents: {},
+      items: [
+        {
+          id: "e2e-idle-time-task",
+          type: "prompts",
+          labels: { en: "Idle-time task" },
+          contents: { en: "Set up an idle-time task" },
+          on_finish: "NAVIGATE:AUTOMATIONS:OFFPEAK",
+        },
+        {
+          id: "e2e-scheduled-task",
+          type: "prompts",
+          labels: { en: "Scheduled task" },
+          contents: { en: "Set up a scheduled task" },
+          on_finish: "NAVIGATE:AUTOMATIONS",
+        },
+      ],
+    },
+  },
+};
 
 export const AUTOMATIONS_HOME_CLIENT_SCENES_FIXTURE = {
   code: 0,
   msg: "",
   data: [
+    draftSuggestions,
     {
       namespace: "zcode",
       scene: "off-peak-task",
@@ -169,12 +199,26 @@ export function clearClientScenesMockEnv(
 }
 
 export function shouldUseClientScenesMock(specs: readonly string[]): boolean {
-  return specs.some((spec) => spec.includes(CLIENT_SCENES_AUTOMATIONS_HOME_SPEC));
+  return specs.some(
+    (spec) =>
+      spec.includes(CLIENT_SCENES_AUTOMATIONS_HOME_SPEC) ||
+      spec.includes(CLIENT_SCENES_GENERIC_FORK_WELCOME_SPEC),
+  );
 }
 
 export async function startClientScenesMockServer(): Promise<ClientScenesMockServer> {
+  let accountProfileRequests = 0;
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    if (request.method === "GET" && url.pathname === "/api/v1/oauth/profile") {
+      accountProfileRequests += 1;
+      writeJson(response, { code: 404, data: null, msg: "Unexpected account refresh" }, 404);
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/__e2e/client-scenes-requests") {
+      writeJson(response, { accountProfileRequests });
+      return;
+    }
     if (request.method === "GET" && url.pathname === "/api/v1/client/scenes") {
       writeJson(response, AUTOMATIONS_HOME_CLIENT_SCENES_FIXTURE);
       return;

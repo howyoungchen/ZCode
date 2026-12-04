@@ -124,7 +124,16 @@ describe("ContextBuilder meta user context", () => {
       ...defaults,
       appPromptPreferences: { mode: "append", content },
     }).build();
-    expect(result.systemMessages).toEqual([...base.systemMessages, { role: "system", content }]);
+    expect(result.systemMessages.map((message) => message.content)).toEqual([
+      ...base.systemMessages.map((message) => message.content),
+      `\n\n${content}`,
+    ]);
+    expect(result.systemMessages.map((message) => message.cacheControl)).toEqual([
+      undefined,
+      { type: "ephemeral" },
+      undefined,
+      { type: "ephemeral" },
+    ]);
     expect(result.metaUserAttachments).toEqual(base.metaUserAttachments);
   });
 

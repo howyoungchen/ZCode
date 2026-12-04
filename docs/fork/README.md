@@ -7,11 +7,13 @@
 | 规格                                        | 内容                                 |
 | ------------------------------------------- | ------------------------------------ |
 | [通用 Provider](01-generic-debranding.md)   | 首次引导、供应商配置、商业入口       |
-| [ChatGPT 套餐登录](chatgpt-plan.md)          | 桌面本机授权、模型目录和使用边界     |
+| [ChatGPT 套餐登录](chatgpt-plan.md)         | 桌面本机授权、模型目录和使用边界     |
 | [内置工具](02-builtin-tools-visibility.md)  | CLI 目录、内置工具选择与会话生效边界 |
 | [提示词](03-prompts-editor.md)              | 默认预览、系统提示词、全局与项目指令 |
 | [手机远控](04-mobile-remote-control.md)     | 桌面扫码入口和自托管直连边界         |
 | [启动与命令策略](05-remove-restrictions.md) | 本地灰度配置、普通 Bash 命令执行     |
+
+本地 Windows 安装包的构建与验证见 [Windows x64 打包](windows-x64-packaging.md)。
 
 电脑控制的开源驱动和验收范围见 [Windows 电脑控制](08-windows-computer-use.md)。
 
@@ -19,23 +21,23 @@
 
 `@zcode/shared/fork-edition` 的 `forkFeatures` 是只读源码配置。每个发行版在该模块选择能力，调用点读取相同配置。用户继续通过既有设置服务写入自己的偏好。发行策略无需远端配置、账号或新的持久化文件。
 
-| 配置                            | 通用版默认 | 作用                                 |
-| ------------------------------- | ---------- | ------------------------------------ |
-| `officialAccount`               | 关闭       | OAuth 恢复、账号入口、地区引导与迁移 |
-| `codingPlan`                    | 关闭       | 智谱账号套餐、套餐配额和升级         |
-| `chatGptPlan`                   | 可用       | 桌面本机的 ChatGPT 套餐登录           |
-| `rewards`                       | 关闭       | 邀请奖励                             |
-| `marketing`                     | 关闭       | 营销触达                             |
-| `automaticOccupationOnboarding` | 关闭       | 首次启动自动弹出职业问卷             |
-| `conversationSharing`           | 关闭       | 会话分享、管理和导入                 |
-| `highspeed`                     | 关闭       | 高速卡交互和专有模型标识             |
-| `offPeak`                       | 关闭       | 云端错峰任务                         |
-| `cloudFeedback`                 | 关闭       | 云端反馈工单                         |
-| `relayRemoteControl`            | 关闭       | 桌面扫码手机远控                     |
-| `forceUpdate`                   | 关闭       | 启动阶段远端强更                     |
-| `remoteFeatureRollouts`         | 关闭       | 远端客户端特性灰度                   |
+| 配置                            | 通用版默认 | 作用                                       |
+| ------------------------------- | ---------- | ------------------------------------------ |
+| `officialAccount`               | 关闭       | OAuth 恢复、账号入口、地区引导与迁移       |
+| `codingPlan`                    | 关闭       | 智谱账号套餐、套餐配额和升级               |
+| `chatGptPlan`                   | 可用       | 桌面本机的 ChatGPT 套餐登录                |
+| `rewards`                       | 关闭       | 邀请奖励                                   |
+| `marketing`                     | 关闭       | 营销触达                                   |
+| `automaticOccupationOnboarding` | 关闭       | 首次启动自动弹出职业问卷                   |
+| `conversationSharing`           | 关闭       | 会话分享、管理和导入                       |
+| `highspeed`                     | 关闭       | 高速卡交互和专有模型标识                   |
+| `offPeak`                       | 关闭       | 云端错峰任务                               |
+| `cloudFeedback`                 | 关闭       | 云端反馈工单                               |
+| `relayRemoteControl`            | 关闭       | 桌面扫码手机远控                           |
+| `forceUpdate`                   | 关闭       | 启动阶段远端强更                           |
+| `remoteFeatureRollouts`         | 关闭       | 远端客户端特性灰度                         |
 | `windowsComputerUse`            | 可用       | Windows x64 随附开源驱动，用户在设置中启用 |
-| `dynamicWorkflowDefaultMode`    | `onDemand` | 工作流本地缺省值                     |
+| `dynamicWorkflowDefaultMode`    | `onDemand` | 工作流本地缺省值                           |
 
 ```mermaid
 flowchart LR
@@ -65,13 +67,13 @@ flowchart LR
 
 ## 验收范围
 
-| 用例  | 场景                                       | 证据                                        |
-| ----- | ------------------------------------------ | ------------------------------------------- |
-| GF-01 | 清空测试用户启动，添加兼容供应商后新建任务 | 欢迎页、设置、回环模型服务的首个请求        |
-| GF-02 | 沿用已配置 Provider 启动，官方云端不可用   | 工作区、菜单、启动网络请求、独立直连        |
-| GF-03 | 工具切换、搜索联动、恢复默认               | 设置回读、后续会话请求中的工具表、CLI 回归  |
-| GF-04 | 编辑固定系统正文与恢复默认                 | 屏幕与文件、CLI 模型请求、已有会话快照      |
-| GF-05 | Shell 执行用户指定 `adb`                   | CLI 前后台命令与原权限检查                  |
+| 用例  | 场景                                       | 证据                                       |
+| ----- | ------------------------------------------ | ------------------------------------------ |
+| GF-01 | 清空测试用户启动，添加兼容供应商后新建任务 | 欢迎页、设置、回环模型服务的首个请求       |
+| GF-02 | 沿用已配置 Provider 启动，官方云端不可用   | 工作区、菜单、启动网络请求、独立直连       |
+| GF-03 | 工具切换、搜索联动、恢复默认               | 设置回读、后续会话请求中的工具表、CLI 回归 |
+| GF-04 | 编辑固定系统正文与恢复默认                 | 屏幕与文件、CLI 模型请求、已有会话快照     |
+| GF-05 | Shell 执行用户指定 `adb`                   | CLI 前后台命令与原权限检查                 |
 
 各规格记录复验入口。UI 验收关注中英文、Zai Light / Zai Dark 与窄窗口下的可达性。
 

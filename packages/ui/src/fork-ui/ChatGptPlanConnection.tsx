@@ -18,7 +18,11 @@ import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { ProviderTemplatePickerHeader } from "@/settings/model-provider-section/ProviderTemplatePicker.js";
 import type { ChatGptPlanConnectionProps, ChatGptPlanSettingsState } from "./contract.js";
 
-export function ChatGptPlanConnection({ connection, onBack }: ChatGptPlanConnectionProps) {
+export function ChatGptPlanConnection({
+  connection,
+  onBack,
+  onDisconnect,
+}: ChatGptPlanConnectionProps) {
   const { intl } = useZCodeIntl();
   const { openExternal } = usePlatform();
   const { status, failed, pending, request } = connection;
@@ -63,7 +67,7 @@ export function ChatGptPlanConnection({ connection, onBack }: ChatGptPlanConnect
               variant="outline"
               data-testid="chatgpt-plan-disconnect"
               disabled={busy}
-              onClick={() => void request("disconnect")}
+              onClick={onDisconnect}
             >
               {intl.formatMessage({ id: "chatgptPlan.disconnect" })}
             </Button>
@@ -99,7 +103,7 @@ export function ChatGptPlanConnection({ connection, onBack }: ChatGptPlanConnect
             {intl.formatMessage({ id: "chatgptPlan.privacy" })}{" "}
             <button
               type="button"
-              className="text-icon-blue underline"
+              className="cursor-pointer rounded-sm text-icon-blue underline focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => openExternal(CHATGPT_PLAN_TERMS_URL)}
             >
               {intl.formatMessage({ id: "chatgptPlan.terms" })}
@@ -108,8 +112,8 @@ export function ChatGptPlanConnection({ connection, onBack }: ChatGptPlanConnect
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
-              size="sm"
-              className="border border-white/30 bg-black text-white hover:bg-neutral-800"
+              size="lg"
+              className="border border-chatgpt-sign-in-border bg-chatgpt-sign-in text-chatgpt-sign-in-foreground hover:bg-chatgpt-sign-in-hover"
               data-oai-siwc-button=""
               data-testid="chatgpt-plan-connect"
               disabled={busy}
@@ -136,7 +140,7 @@ export function ChatGptPlanConnection({ connection, onBack }: ChatGptPlanConnect
                 size="sm"
                 variant="ghost"
                 disabled={busy}
-                onClick={() => void request("disconnect")}
+                onClick={onDisconnect}
               >
                 {intl.formatMessage({ id: "chatgptPlan.disconnect" })}
               </Button>
@@ -145,14 +149,17 @@ export function ChatGptPlanConnection({ connection, onBack }: ChatGptPlanConnect
         </>
       )}
       {issue ? (
-        <p role="status" className="text-ui-base text-foreground-subtle">
+        <p
+          role="alert"
+          className="rounded-lg bg-destructive-surface px-3 py-2 text-ui-base text-destructive-surface-foreground"
+        >
           {intl.formatMessage({ id: `chatgptPlan.issue.${issue}` })}
           {issue === "revocationUnconfirmed" || issue === "storageUnavailable" ? (
             <>
               {" "}
               <button
                 type="button"
-                className="text-icon-blue underline"
+                className="cursor-pointer rounded-sm font-medium underline focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={() => openExternal(CHATGPT_PLAN_CONNECTIONS_URL)}
               >
                 {intl.formatMessage({ id: "chatgptPlan.manageConnection" })}

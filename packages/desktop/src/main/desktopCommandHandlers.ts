@@ -698,6 +698,7 @@ export async function executeDesktopCommand(options: {
       );
       return;
     case DesktopCommandIds.CheckForUpdates:
+      if (!forkFeatures.officialAutoUpdate) return;
       // 按产品身份而不是后端环境放行：生产后端的 Preview 同样没有更新器。
       if (ZCODE_PRODUCT_FLAVOR === "production") {
         checkForUpdateMenuClick(targetWindow);
@@ -712,6 +713,7 @@ export async function executeDesktopCommand(options: {
       restartAppAfterCrash(options.logger);
       return;
     case DesktopCommandIds.OpenFeedback:
+      if (!forkFeatures.cloudFeedback) return;
       await openFeedback(options.logger, targetWindow, options.fetchHelpConfig);
       return;
     case DesktopCommandIds.OpenCommunity:
@@ -726,6 +728,7 @@ export async function executeDesktopCommand(options: {
       await exportLogs();
       return;
     case DesktopCommandIds.PullMobileLogs:
+      if (!forkFeatures.relayRemoteControl) return;
       await options.pullMobileLogs?.(targetWindow?.id);
       return;
     case DesktopCommandIds.ToggleDevTools:

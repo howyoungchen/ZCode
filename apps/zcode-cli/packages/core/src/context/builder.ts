@@ -293,6 +293,7 @@ export class ContextBuilder {
       });
     }
 
+    const addition = sections.find((section) => section.source === "app_system_prompt_append");
     const dynamicSystemContent = buildSectionContent(
       sections.filter(
         (section) =>
@@ -306,12 +307,18 @@ export class ContextBuilder {
         role: "system",
         // ZCode by design：Main Agent 的 dynamic system block 自带左边界，所有 provider 保持一致。
         content: `\n\n${dynamicSystemContent}`,
-        cacheControl: EPHEMERAL_CACHE_CONTROL,
+        ...(!addition ? { cacheControl: EPHEMERAL_CACHE_CONTROL } : {}),
       });
     }
 
-    const addition = sections.find((section) => section.source === "app_system_prompt_append");
-    if (addition) messages.push({ role: "system", content: addition.content });
+    if (addition) {
+      // 兼容适配器直接拼接 system 块。旧追加正文保留分段，并把末尾缓存断点向后移。
+      messages.push({
+        role: "system",
+        content: `\n\n${addition.content}`,
+        cacheControl: EPHEMERAL_CACHE_CONTROL,
+      });
+    }
 
     return messages;
   }

@@ -3,12 +3,13 @@ import {
   type ZCodeProductFlavor,
   type UpdateStatePayload,
 } from "@zcode/shared";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 
-// 更新入口跟随产品身份而不是后端环境：Preview 身份（含生产后端的 Preview）禁用更新器。
+// 通用版和 Preview 禁用官方更新，切换后端环境时也不开放更新入口。
 export function shouldShowDesktopUpdateEntry(
   flavor: ZCodeProductFlavor = ZCODE_PRODUCT_FLAVOR,
 ): boolean {
-  return flavor === "production";
+  return forkFeatures.officialAutoUpdate && flavor === "production";
 }
 
 export function getUpdateMenuLabelId(state: UpdateStatePayload | null) {

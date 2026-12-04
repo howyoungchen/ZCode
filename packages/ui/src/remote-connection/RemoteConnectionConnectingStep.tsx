@@ -1,5 +1,6 @@
 import { redactFeedbackText } from "@zcode/shared";
 import { forkFeatures } from "@zcode/shared/fork-edition";
+import { shouldShowDesktopUpdateEntry } from "@/lib/desktopUpdateMenu.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { RemotePasswordInput } from "@/remote-connection/RemotePasswordInput.js";
 import {
@@ -601,7 +602,8 @@ export function RemoteConnectionConnectingStep({
           </form>
         ) : null}
         <div className="flex flex-wrap gap-2 pt-1">
-          {!credentials ? (
+          {!credentials &&
+          (presentation.primaryAction !== "update-desktop" || shouldShowDesktopUpdateEntry()) ? (
             <Button
               type="button"
               size="sm"

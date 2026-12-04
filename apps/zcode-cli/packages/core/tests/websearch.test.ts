@@ -79,9 +79,9 @@ describe("provider-visible WebSearch wrapper", () => {
     expect(WebSearchInputSchema.safeParse(bothDomains).success).toBe(true);
     expect(webSearchToolEntry.validateInput?.(bothDomains, {})).toEqual(conflict);
     expect(await webSearchToolEntry.handler(bothDomains, {} as never)).toEqual(conflict);
-    expect(
-      webSearchToolEntry.validateInput?.({ ...bothDomains, allowed_domains: [] }, {}),
-    ).toEqual({ result: true });
+    expect(webSearchToolEntry.validateInput?.({ ...bothDomains, allowed_domains: [] }, {})).toEqual(
+      { result: true },
+    );
     expect(
       WebSearchInputSchema.safeParse({
         allowed_domains: ["https://example.com"],
@@ -283,9 +283,9 @@ describe("provider-visible WebSearch wrapper", () => {
             }
 
             searchRequests.push(request);
-            expect(
-              observation.invocationContext?.traceContext?.[CHATGPT_PLAN_USER_INPUT],
-            ).toBe(true);
+            expect(observation.invocationContext?.traceContext?.[CHATGPT_PLAN_USER_INPUT]).toBe(
+              true,
+            );
             yield { type: "start" };
             yield {
               type: "tool_call",
@@ -310,6 +310,19 @@ describe("provider-visible WebSearch wrapper", () => {
                 sourceType: "url",
                 title: "Second citation",
                 url: "https://example.com/second",
+              },
+            };
+            yield {
+              type: "source",
+              source: { type: "source", sourceType: "url", url: "   " },
+            };
+            yield {
+              type: "source",
+              source: {
+                type: "source",
+                sourceType: "url",
+                url: " https://example.com/untitled ",
+                title: null as unknown as string,
               },
             };
             yield { id: "text_1", type: "text_start" };
@@ -374,6 +387,10 @@ describe("provider-visible WebSearch wrapper", () => {
     expect(toolResult?.content).toContain("Search summary without inline links");
     expect(toolResult?.content).toContain("- [Example](https://example.com)");
     expect(toolResult?.content).toContain("- [Second citation](https://example.com/second)");
+    expect(toolResult?.content).toContain(
+      "- [https://example.com/untitled](https://example.com/untitled)",
+    );
+    expect(toolResult?.content).not.toContain("(   )");
     expect(toolResult?.content).not.toContain("No links found.");
 
     const storedEvents = await eventStore.getEvents(sessionId);

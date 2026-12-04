@@ -82,6 +82,7 @@ export interface ModelInvocationContext {
     accountAccess?: ZCodeProviderAccountAccess;
     expectedAccountScope?: string;
     rejectedProjectTokenFingerprint?: string;
+    rejectedChatGptPlanTokenFingerprint?: string;
     attempt: number;
     reason?: RequestVerificationReason;
     abortSignal?: AbortSignal;

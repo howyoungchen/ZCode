@@ -155,6 +155,8 @@ export const zcodeRuntimeCapabilitiesSchema = z.object({
   sessionLifecycleWorkspace: z.boolean().optional(),
   sessionDirectorySource: z.boolean().optional(),
   sessionWorkspaceRouting: z.boolean().optional(),
+  /** CLI 接受运行时偏好响应中的 App 提示词和工具禁用名单。 */
+  sessionAppRuntimePreferences: z.boolean().optional(),
   genUiContext: z.boolean().optional(),
   historyFirst: z.boolean().optional(),
   independentPlanState: z.boolean().optional(),
@@ -2243,6 +2245,12 @@ export type ZCodeSessionRuntimePreferencesResult = z.infer<
   typeof zcodeSessionRuntimePreferencesResultSchema
 >;
 
+// 旧 Agent 严格校验偏好响应，必须在 Host 返回前投影到这一版本的字段集合。
+export const zcodeLegacySessionRuntimePreferencesResultSchema =
+  zcodeSessionRuntimePreferencesResultSchema
+    .omit({ toolDenylist: true, appSystemPrompt: true, promptPreferences: true })
+    .strip();
+
 export const zcodeBuiltinToolDefinitionSchema = z
   .object({
     name: nonEmptyString,
@@ -2995,6 +3003,10 @@ export const zcodeProviderRuntimeHeadersRequestParamsSchema = z
       .regex(/^[a-f0-9]{64}$/)
       .optional(),
     rejectedProjectTokenFingerprint: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
+    rejectedChatGptPlanTokenFingerprint: z
       .string()
       .regex(/^[a-f0-9]{64}$/)
       .optional(),

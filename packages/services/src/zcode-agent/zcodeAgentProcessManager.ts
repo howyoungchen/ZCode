@@ -1742,7 +1742,7 @@ export class ZCodeAgentProcessManager {
     let inspectArgs = args;
     if (isBatch) {
       const tokens = [file, ...args];
-      if (tokens.some((token) => /["%!\r\n\0]/u.test(token))) {
+      if (tokens.some((token) => token.includes("\0") || /["%!\r\n]/u.test(token))) {
         throw new Error("Windows Agent inspection command contains unsupported batch arguments.");
       }
       file = commandEnv.ComSpec ?? "cmd.exe";

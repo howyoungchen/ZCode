@@ -22,17 +22,18 @@ flowchart LR
 - `Root` 的启动状态只在 Registry 完成读取时决定引导。用户直接打开模型设置时，暂停首次工作区恢复，避免启动时的工作区激活覆盖设置。退出设置后按当前模型可用性进入工作区或回到引导。已有家庭设置和协议字段继续可读。
 - 职业问卷按需从设置打开，首次添加模型和进入设置使用各自的页面入口。
 - 通用版关闭 OAuth 恢复、过期重登、账号家族迁移。独立 Web 直连已有 Host 连接与 Provider 配置方式继续使用原服务。
+- 模型供应商设置的刷新始终更新 Provider Registry。官方账号或套餐关闭时，刷新不读取其资料、购买状态或权益。目录加载完成且没有可选供应商时，详情显示空态，顶部可添加供应商。删除最后一个供应商后回到同一空态。已连接的 ChatGPT 套餐属于同一份导航，只有套餐时直接打开管理。
 
 ## GLM 的 API Key 接入
 
 「添加供应商」提供 BigModel（国内）和 Z.ai（国际）的 Coding Plan 与普通 API 模板。选择模板后填入对应平台和产品的 API Key 并保存。模板沿用目录中的模型与获取 Key 的入口。
 
-| 选项 | 模板 ID | 默认 Base URL |
-| --- | --- | --- |
-| BigModel Coding Plan | `bigmodel-api` | `https://open.bigmodel.cn/api/anthropic` |
-| Z.ai Coding Plan | `zai-api` | `https://api.z.ai/api/anthropic` |
-| BigModel API | `bigmodel-standard-api` | `https://open.bigmodel.cn/api/paas/v4` |
-| Z.ai API | `zai-standard-api` | `https://api.z.ai/api/paas/v4` |
+| 选项                 | 模板 ID                 | 默认 Base URL                            |
+| -------------------- | ----------------------- | ---------------------------------------- |
+| BigModel Coding Plan | `bigmodel-api`          | `https://open.bigmodel.cn/api/anthropic` |
+| Z.ai Coding Plan     | `zai-api`               | `https://api.z.ai/api/anthropic`         |
+| BigModel API         | `bigmodel-standard-api` | `https://open.bigmodel.cn/api/paas/v4`   |
+| Z.ai API             | `zai-standard-api`      | `https://api.z.ai/api/paas/v4`           |
 
 Coding Plan 模板使用 Anthropic Messages。适配器补齐 `/v1/messages`，用套餐 Key 做 Bearer 鉴权并直连配置的供应商。两家还提供 `/api/coding/paas/v4` 的套餐专用 Chat Completions 接口。[BigModel 套餐接入](https://docs.bigmodel.cn/cn/coding-plan/tool/claude) · [Z.ai 套餐接入](https://docs.z.ai/devpack/tool/claude) · [BigModel 套餐端点](https://docs.bigmodel.cn/cn/coding-plan/latest-model) · [Z.ai 套餐端点](https://docs.z.ai/devpack/latest-model)
 
@@ -67,9 +68,13 @@ Key 草稿 → 保存供应商 → Host 写入 Personal 配置 → Registry 更�
 ## 首次配置与发行入口补充
 
 - 引导打开设置时以 tab 状态控制工作区恢复。返回、快捷键关闭或其他 tab 关闭路径收口于同一启动守卫，模型仍不可用时回到引导。无效 URL 由应用表单显示本地化错误。
-- 禁用云反馈时 QuickPick 不注册反馈。隐藏 ZCode 官方帮助、社区入口和教程引流。可用插件卡片使用随包或通用本地图标，保留供应商端点、文档与授权链接。
+- 禁用云反馈时 QuickPick 不注册反馈，桌面命令与 Web 平台也拒绝打开反馈。社区随官方账号策略门控。独立 Web 的帮助按钮随可用菜单项显示，桌面仍有本地诊断和关于。关闭手机远控时，设置搜索同时隐藏手机推送，桌面命令不拉取手机日志。
+- 欢迎页的 API Key 表单通过按钮和回车执行同一校验。供应商名、Base URL、Key 和模型 ID 缺失时阻止保存。移动端输入沿用表单的安全字号，URL、Key 和模型 ID 用等宽字体。
+- 未开启官方套餐时，旧用量页面意图打开应用用量，支付回调不处理。未开启自动职业引导时，启动不请求职业状态或历史作答。用户从设置打开问卷后读取历史作答，预填不得覆盖用户已做出的选择。
+- 独立 CLI 与桌面 Host 在关闭远端灰度时使用随包的内置 Provider 配置。
+- 通用版侧栏底部的更多与设置使用方形图标按钮。会话用量弹出层支持键盘和触屏切换，令牌单位随界面语言显示。只有已知的非负耗时才参与速率计算，完全缺失时使用空值。
 - 通用版的手动 API Key 型 Provider（含普通 GLM Key）直接使用 Registry 中配置的端点。路由适配器不改写这些请求。
-- 推荐卡片使用随包图片或本地 Lucide 图标。实际候选池来自 `featureSuggestedPrompts.ts` 与 Client Scenes，旧办公推荐表已退出运行时。
+- 推荐卡片使用随包图片或本地 Lucide 图标。实际候选池来自 `featureSuggestedPrompts.ts` 与 Client Scenes，旧办公推荐表已退出运行时。闲时任务关闭时，在生成推荐候选池前丢弃依赖闲时任务的本地条目和带 `NAVIGATE:AUTOMATIONS:OFFPEAK` 的远端条目。普通定时任务与其他推荐沿用同一目录与轮换规则。
 
 ## UI 模块边界
 

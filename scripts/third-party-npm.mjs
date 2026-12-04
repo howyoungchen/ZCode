@@ -7,6 +7,15 @@ import { resolveSpawnRuntimeOptions } from "./spawn-command.mjs";
 
 const exec = promisify(execFile);
 export const hashBytes = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+export async function verifyReviewedPackageNotice(directory, reviewEvidence) {
+  const notice = reviewEvidence?.packageNotice;
+  if (!notice) return;
+  const path = join(directory, notice.member);
+  if (hashBytes(await readFile(path)) !== notice.sha256) {
+    throw new Error(`Changed reviewed npm notice: ${path}`);
+  }
+}
 const noticeName =
   /(?:^|[._-])(?:licen[sc]es?|copying|notice|copyright|unlicense|third.party|ofl)(?:[._-]|$)/iu;
 
@@ -279,6 +288,7 @@ export async function collectNpmNotices(root, overrides) {
     const { pkg, directory } = installedPackage;
     const notices = await readPackageNotices(directory);
     const override = overrides.find((record) => record.package === key);
+    await verifyReviewedPackageNotice(directory, override?.reviewEvidence);
     if (override?.file) {
       const bytes = await readFile(join(root, override.file));
       if (hashBytes(bytes) !== override.sha256) throw new Error(`Changed upstream notice: ${key}`);

@@ -37,15 +37,26 @@ const BLOCKED_IP_RANGES: BlockedIpRange[] = [
   { address: "192.0.2.0", family: "ipv4", prefix: 24, reason: "documentation IPv4 address" },
   { address: "198.51.100.0", family: "ipv4", prefix: 24, reason: "documentation IPv4 address" },
   { address: "203.0.113.0", family: "ipv4", prefix: 24, reason: "documentation IPv4 address" },
-  { address: "192.88.99.0", family: "ipv4", prefix: 24, reason: "deprecated 6to4 relay IPv4 address" },
+  {
+    address: "192.88.99.0",
+    family: "ipv4",
+    prefix: 24,
+    reason: "deprecated 6to4 relay IPv4 address",
+  },
   { address: "224.0.0.0", family: "ipv4", prefix: 4, reason: "multicast IPv4 address" },
   { address: "240.0.0.0", family: "ipv4", prefix: 4, reason: "reserved IPv4 address" },
   { address: "::", family: "ipv6", prefix: 128, reason: "unspecified IPv6 address" },
   { address: "::1", family: "ipv6", prefix: 128, reason: "loopback IPv6 address" },
   // DNS 与字面量走同一份特殊用途范围，拒绝通过 IPv6 过渡机制转发到不可验证的 IPv4 目标。
   { address: "::", family: "ipv6", prefix: 96, reason: "IPv4-compatible IPv6 address" },
+  { address: "::ffff:0:0:0", family: "ipv6", prefix: 96, reason: "IPv4-translated IPv6 address" },
   { address: "64:ff9b::", family: "ipv6", prefix: 96, reason: "IPv4/IPv6 translation address" },
-  { address: "64:ff9b:1::", family: "ipv6", prefix: 48, reason: "local-use IPv4/IPv6 translation address" },
+  {
+    address: "64:ff9b:1::",
+    family: "ipv6",
+    prefix: 48,
+    reason: "local-use IPv4/IPv6 translation address",
+  },
   { address: "100::", family: "ipv6", prefix: 64, reason: "discard-only IPv6 address" },
   { address: "2001::", family: "ipv6", prefix: 32, reason: "Teredo IPv6 address" },
   { address: "2001:2::", family: "ipv6", prefix: 48, reason: "benchmark IPv6 address" },
@@ -66,7 +77,11 @@ const BLOCKED_PUBLIC_EGRESS_RANGES = BLOCKED_IP_RANGES.map((range) => {
 });
 
 export function normalizeIpAddressLiteral(value: string): string {
-  return value.trim().toLowerCase().replace(/\.+$/, "").replace(/^\[|\]$/g, "");
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/\.+$/, "")
+    .replace(/^\[|\]$/g, "");
 }
 
 export function getIpAddressVersion(value: string): IpAddressVersion {

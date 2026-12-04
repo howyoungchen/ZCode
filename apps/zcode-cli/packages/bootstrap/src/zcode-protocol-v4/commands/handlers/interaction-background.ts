@@ -263,6 +263,7 @@ async function resumeWorkflowRun(
   const result = await record.app.resumeWorkflowRun({
     workId: payload.workId,
     ...(payload.name === undefined ? {} : { name: payload.name }),
+    ...(envelope.localChatGptPlanInput ? { localChatGptPlanInput: true } : {}),
   });
   if (!result.ok) throw new V4WorkflowRunResumeRejectedError(result.reason, result.message);
   return undefined;
@@ -303,6 +304,7 @@ async function startSavedWorkflow(
     name: payload.name,
     ...(payload.scope === undefined ? {} : { scope: payload.scope }),
     ...(payload.args === undefined ? {} : { args: payload.args }),
+    ...(envelope.localChatGptPlanInput ? { localChatGptPlanInput: true } : {}),
   });
   if (!result.ok) throw new V4SavedWorkflowStartRejectedError(result.reason, result.message);
   return { type: "startSavedWorkflow", runId: result.runId, toolCallId: result.toolCallId };

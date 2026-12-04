@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { projectAccessTokenFingerprint } from "@zcode/shared";
 import {
   createSystemCredentialCipher,
   writeCredentialRecordLocked,
@@ -139,23 +140,40 @@ export class ChatGptPlanAccount implements DesktopChatGptPlan {
     return this.#status();
   }
 
-  async authorize(providerId: string, modelId: string): Promise<string> {
+  async authorize(
+    providerId: string,
+    modelId: string,
+    rejectedTokenFingerprint?: string,
+  ): Promise<string> {
     await this.#load();
     if (this.#state || !this.#storageGuard || !this.#hasModel(providerId, modelId))
       throw new Error(chatGptPlanUnavailableMessage());
     return this.#serialize(async () => {
+      // 等待串行任务期间，连接或模型目录可能已被替换。拒绝过期引用时不修改账号状态。
+      const guard = this.#storageGuard;
+      if (!guard || this.#state || !this.#hasModel(providerId, modelId))
+        throw new Error(chatGptPlanUnavailableMessage());
+      let grant: NonNullable<Account["grant"]>;
       try {
-        const guard = this.#storageGuard;
-        if (!guard) throw new ChatGptPlanError("storageUnavailable");
-        const grant = await guard(() => this.#renewGrant());
-        if (this.#state || !this.#hasModel(providerId, modelId)) throw new Error();
-        return grant.accessToken;
+        grant = await guard(async () => {
+          const current = this.#account.grant;
+          // 并发请求可能已经完成轮换，只强制续期收到 401 的那一代。
+          const force = Boolean(
+            rejectedTokenFingerprint &&
+            current &&
+            (await projectAccessTokenFingerprint(current.accessToken)) === rejectedTokenFingerprint,
+          );
+          return this.#renewGrant(force);
+        });
       } catch (error) {
         this.#invalidateChangedStorage(error);
         this.#issue = this.#issueOf(error);
         this.#publish();
         throw new Error(chatGptPlanUnavailableMessage());
       }
+      if (this.#state || !this.#hasModel(providerId, modelId))
+        throw new Error(chatGptPlanUnavailableMessage());
+      return grant.accessToken;
     });
   }
 
@@ -192,6 +210,8 @@ export class ChatGptPlanAccount implements DesktopChatGptPlan {
   }
 
   #issueOf(error: unknown): ChatGptPlanIssue {
+    if ((error as NodeJS.ErrnoException | null)?.code === "ZCODE_CREDENTIAL_STORE_CHANGED")
+      return "storageUnavailable";
     return error instanceof ChatGptPlanError ? error.issue : "unavailable";
   }
 

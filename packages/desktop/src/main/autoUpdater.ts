@@ -64,10 +64,8 @@ const acknowledgedPostUpdateReleaseNotesVersions = new Set<string>();
 const cancelledDownloadTokens = new WeakSet<CancellationToken>();
 let pendingCancelledDownloadErrorCount = 0;
 let autoUpdaterSettingService: SettingServiceLike | undefined;
-// initAutoUpdater({ enabled: false }) 只清轮询并 return，electron-updater 实例保持未配置
-// （占位 feed、autoDownload 默认值）。任何漏改成按身份判断的入口若仍调用手动检查，
-// 都会对占位 feed 发真实请求。这里记住“本 flavor 已禁用”，让手动检查在模块内部 fail-closed。
-let autoUpdaterDisabledForProductFlavor = false;
+// 未启用更新器时，设置变更和无窗口入口也不能直接用 electron-updater 的默认 feed。
+let autoUpdaterDisabled = true;
 
 type SettingServiceLike = Pick<ISettingService, "get" | "update">;
 
@@ -179,7 +177,7 @@ function isDevAutoUpdateEnabled(): boolean {
 }
 
 function canUseAutoUpdaterInCurrentRuntime(): boolean {
-  return app.isPackaged || isDevAutoUpdateEnabled();
+  return !autoUpdaterDisabled && (app.isPackaged || isDevAutoUpdateEnabled());
 }
 
 function shouldRelaunchForDevAutoUpdateInstall(): boolean {
@@ -505,6 +503,10 @@ async function confirmLinuxPackageAuthorization(): Promise<boolean> {
 }
 
 async function quitAndInstallUpdate(rejectUnavailable = false, showLinuxAuthorization = true) {
+  if (autoUpdaterDisabled) {
+    if (rejectUnavailable) throw new Error("Automatic updates are disabled");
+    return;
+  }
   if (quitAndInstallState !== "idle") {
     logger.info("[auto-update] quitAndInstall already in flight");
     return;
@@ -1728,7 +1730,7 @@ export async function acknowledgePostUpdateReleaseNotes(
 
 export async function initAutoUpdater(options: InitAutoUpdaterOptions = {}): Promise<void> {
   if (options.enabled === false) {
-    autoUpdaterDisabledForProductFlavor = true;
+    autoUpdaterDisabled = true;
     if (autoUpdatePollTimer) {
       clearInterval(autoUpdatePollTimer);
       autoUpdatePollTimer = null;
@@ -1736,7 +1738,7 @@ export async function initAutoUpdater(options: InitAutoUpdaterOptions = {}): Pro
     logger.info("[auto-update] disabled for this desktop product flavor");
     return;
   }
-  autoUpdaterDisabledForProductFlavor = false;
+  autoUpdaterDisabled = false;
   if (!canUseAutoUpdaterInCurrentRuntime()) return;
 
   onBeforeQuitAndInstall = options.onBeforeQuitAndInstall;
@@ -2182,6 +2184,8 @@ export function requestAutoUpdateCheckWithoutWindow(reason = "force-update") {
 }
 
 export function checkForUpdateMenuClick(originWindow?: BrowserWindow | null) {
+  // 发行策略禁用时，手动命令不应走开发环境提示或启动更新请求。
+  if (autoUpdaterDisabled) return;
   if (quitAndInstallState !== "idle") return;
   logger.info("[auto-update] user clicked Check for Updates");
 
@@ -2198,16 +2202,7 @@ export function checkForUpdateMenuClick(originWindow?: BrowserWindow | null) {
   }
 
   if (!canUseAutoUpdaterInCurrentRuntime()) {
-    logger.info("[auto-update] skip manual check: not packaged");
-    targetWindow.webContents.send(PlatformChannels.UpdateCheckResult, {
-      kind: "dev-skipped",
-    } satisfies UpdateCheckResultPayload);
-    return;
-  }
-
-  if (autoUpdaterDisabledForProductFlavor) {
-    // 入口本应已按产品身份隐藏；这里是最后一道闸，不让未初始化的 updater 实例向占位 feed 发请求。
-    logger.info("[auto-update] skip manual check: updater disabled for this product flavor");
+    logger.info("[auto-update] skip manual check: updater unavailable");
     targetWindow.webContents.send(PlatformChannels.UpdateCheckResult, {
       kind: "dev-skipped",
     } satisfies UpdateCheckResultPayload);

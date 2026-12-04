@@ -57,13 +57,13 @@ test("私有默认配置格式错误时直接报错，不静默关闭", async ()
   await assert.rejects(resolveBuildTimeConfig({}, { defaultsPath }), /必须是 JSON 对象/);
 });
 
-test("define 以 JSON 字面量注入", () => {
+test("通用版给显式请求开启更新的构建注入关闭值", () => {
   assert.deepEqual(
     createBuildTimeConfigDefines({
       autoUpdateEnabled: true,
     }),
     {
-      __ZCODE_AUTO_UPDATE_ENABLED__: "true",
+      __ZCODE_AUTO_UPDATE_ENABLED__: "false",
     },
   );
 });

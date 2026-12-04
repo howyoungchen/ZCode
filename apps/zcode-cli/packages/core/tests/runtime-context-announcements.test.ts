@@ -605,7 +605,11 @@ describe("runtime context announcements", () => {
     await runtime.executeTurn("first");
     const messages = requests[0]!.messages;
     expect(messages[0]).toMatchObject({ role: "system", content: systemPrompt });
-    expect(messages.some(({ content }) => String(content).includes("# Output Style: Learning\nExplain tradeoffs."))).toBe(true);
+    expect(
+      messages.some(({ content }) =>
+        String(content).includes("# Output Style: Learning\nExplain tradeoffs."),
+      ),
+    ).toBe(true);
   });
 
   it("announces output style instructions after the model once per change and resets when cleared", async () => {

@@ -13,6 +13,7 @@ import {
   observeProviderFetch,
 } from "../src/model/model-execution.js";
 import { CHATGPT_PLAN_API } from "@zcode/shared/chatgpt-plan";
+import { projectAccessTokenFingerprint } from "@zcode/shared";
 import { AiSdkModelAdapter } from "../src/model/runner.js";
 import { TestProviderConfigFixture } from "./test-provider-config.js";
 
@@ -36,8 +37,8 @@ describe("AI SDK Provider execution", () => {
       type: "response.failed",
       response: { error: { code, message: "Fixture error" } },
     });
-    const request = createChatGptPlanResponsesFetch(async () =>
-      new Response(new TextEncoder().encode(frame)),
+    const request = createChatGptPlanResponsesFetch(
+      async () => new Response(new TextEncoder().encode(frame)),
     );
     const result = await request(`${CHATGPT_PLAN_API}/responses`, {
       method: "POST",
@@ -50,19 +51,26 @@ describe("AI SDK Provider execution", () => {
 
   it("records the first headerless content frame without waiting for a small stream to finish", async () => {
     const encoder = new TextEncoder();
-    const delta = encoder.encode(sseFrame("response.output_text.delta", {
-      type: "response.output_text.delta",
-      delta: "ok",
-    }));
-    const completed = encoder.encode(sseFrame("response.completed", {
-      type: "response.completed",
-      response: { id: "fixture", status: "completed" },
-    }));
+    const delta = encoder.encode(
+      sseFrame("response.output_text.delta", {
+        type: "response.output_text.delta",
+        delta: "ok",
+      }),
+    );
+    const completed = encoder.encode(
+      sseFrame("response.completed", {
+        type: "response.completed",
+        response: { id: "fixture", status: "completed" },
+      }),
+    );
     const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
     const writer = writable.getWriter();
     const streamTiming: { firstContentAt?: number } = {};
-    const request = createChatGptPlanResponsesFetch(async () =>
-      new Response(readable, { headers: { "content-length": String(delta.length + completed.length) } }),
+    const request = createChatGptPlanResponsesFetch(
+      async () =>
+        new Response(readable, {
+          headers: { "content-length": String(delta.length + completed.length) },
+        }),
       streamTiming,
     );
     const before = Date.now();
@@ -79,6 +87,49 @@ describe("AI SDK Provider execution", () => {
     expect(await reader.read()).toEqual({ done: false, value: completed });
     expect(await reader.read()).toEqual({ done: true, value: undefined });
     await closed;
+  });
+
+  it("SIWC-08 refreshes authorization once for a model HTTP 401 before output", async () => {
+    const providerId = "chatgpt-plan-fixture";
+    const modelId = "fixture";
+    const {
+      registryProviders: [provider],
+    } = new ProviderConfigResolver().resolve({
+      accountProviders: ProviderConfigMap.empty(),
+      personalProviders: ProviderConfigMap.empty(),
+      personalModels: new ModelConfigRules([]),
+      zcodeBuiltinProviders: ProviderConfigMap.empty(),
+      zcodeBuiltinModelRules: new ModelConfigRules([]),
+      chatGptPlan: { providerId, revision: "fixture", models: [{ id: modelId, name: "Fixture" }] },
+    });
+    const transport = vi.fn<typeof fetch>(async () =>
+      Response.json({ error: { message: "Fixture authorization expired" } }, { status: 401 }),
+    );
+    const model = new AiSdkModelAdapter({ env: {}, transport }).createModel({
+      providerId,
+      modelId,
+      providerConfig: provider!.config,
+      modelConfig: provider!.models[0]!.config,
+      options: { reasoningLevel: "default", maxOutputTokens: 1_000 },
+    });
+    const refresh = vi
+      .fn()
+      .mockResolvedValueOnce({ headersApplied: true, requestAuth: { apiKey: "fixture-expired" } })
+      .mockResolvedValueOnce({ headersApplied: true, requestAuth: { apiKey: "fixture-rotated" } });
+    await expect(
+      runWithModelInvocationContext({ refreshRuntimeHeadersBeforeAttempt: refresh }, () =>
+        Array.fromAsync(model.streamText({ messages: [{ role: "user", content: "test" }] })),
+      ),
+    ).rejects.toThrow();
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(refresh).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        rejectedChatGptPlanTokenFingerprint: await projectAccessTokenFingerprint("fixture-expired"),
+      }),
+    );
+    expect(
+      transport.mock.calls.map(([, init]) => new Headers(init?.headers).get("authorization")),
+    ).toEqual(["Bearer fixture-expired", "Bearer fixture-rotated"]);
   });
 
   it("cancels the plan stream while waiting for a non-streaming result", async () => {
@@ -234,7 +285,9 @@ describe("AI SDK Provider execution", () => {
   it("SIWC-06 sends hosted search and exposes its URL citations in the model stream", async () => {
     const providerId = "chatgpt-plan-fixture";
     const modelId = "fixture";
-    const { registryProviders: [provider] } = new ProviderConfigResolver().resolve({
+    const {
+      registryProviders: [provider],
+    } = new ProviderConfigResolver().resolve({
       accountProviders: ProviderConfigMap.empty(),
       personalProviders: ProviderConfigMap.empty(),
       personalModels: new ModelConfigRules([]),
@@ -284,21 +337,25 @@ describe("AI SDK Provider execution", () => {
         }),
       },
       () =>
-        Array.fromAsync(model.streamText({
-          messages: [{ role: "user", content: "Search for fixture references" }],
-          tools: [{
-            name: "web_search",
-            capability: "web_search",
-            description: "Search the web",
-            executionMode: "providerNative",
-            inputSchema: { type: "object" },
-            outputSchema: { type: "object" },
-            providerNative: {
-              ...WEBSEARCH_PROVIDER_NATIVE_SPEC,
-              args: { allowedDomains: ["example.com"] },
-            },
-          }],
-        })),
+        Array.fromAsync(
+          model.streamText({
+            messages: [{ role: "user", content: "Search for fixture references" }],
+            tools: [
+              {
+                name: "web_search",
+                capability: "web_search",
+                description: "Search the web",
+                executionMode: "providerNative",
+                inputSchema: { type: "object" },
+                outputSchema: { type: "object" },
+                providerNative: {
+                  ...WEBSEARCH_PROVIDER_NATIVE_SPEC,
+                  args: { allowedDomains: ["example.com"] },
+                },
+              },
+            ],
+          }),
+        ),
     );
     expect(transport).toHaveBeenCalledTimes(1);
     expect(JSON.parse(String(transport.mock.calls[0]?.[1]?.body))).toMatchObject({
@@ -307,10 +364,15 @@ describe("AI SDK Provider execution", () => {
       store: false,
       stream: true,
     });
-    expect(events).toContainEqual(expect.objectContaining({
-      type: "source",
-      source: expect.objectContaining({ url: "https://example.com/reference", title: "Reference" }),
-    }));
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "source",
+        source: expect.objectContaining({
+          url: "https://example.com/reference",
+          title: "Reference",
+        }),
+      }),
+    );
   });
 
   it("SIWC-05 rejects a response with an explicit non-SSE Content-Type", async () => {
@@ -479,39 +541,41 @@ describe("AI SDK Provider execution", () => {
     }
   });
 
-  it.each([
-    "https://open.bigmodel.cn/api/paas/v4",
-    "https://api.z.ai/api/paas/v4",
-  ])("sends a manual GLM key straight to %s", async (baseURL) => {
-    const resolve = vi.fn(async () => ({
-      routed: true as const,
-      url: "https://routing-fixture.invalid/v1/chat/completions",
-    }));
-    const transport = vi.fn<typeof globalThis.fetch>(async () =>
-      Response.json({
-        id: "glm-fixture",
-        model: "glm-5.1",
-        object: "chat.completion",
-        choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
-        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-      }),
-    );
-    const registry = new TestProviderConfigFixture(
-      {
-        env: {},
-        endpointRoutingPort: { resolve },
-        providers: { glm: { kind: "openai-compatible", baseURL, apiKey: "fixture-key" } },
-      },
-      { transport },
-    );
-    await expect(
-      generateText({ model: registry.resolve("glm/glm-5.1").model, prompt: "hello" }),
-    ).resolves.toMatchObject({ text: "ok" });
-    expect(resolve).not.toHaveBeenCalled();
-    const [url, request] = transport.mock.calls[0]!;
-    expect(String(url)).toBe(`${baseURL}/chat/completions`);
-    expect(new Headers(request?.headers).get("authorization")).toBe("Bearer fixture-key");
-  });
+  it.each(["https://open.bigmodel.cn/api/paas/v4", "https://api.z.ai/api/paas/v4"])(
+    "sends a manual GLM key straight to %s",
+    async (baseURL) => {
+      const resolve = vi.fn(async () => ({
+        routed: true as const,
+        url: "https://routing-fixture.invalid/v1/chat/completions",
+      }));
+      const transport = vi.fn<typeof globalThis.fetch>(async () =>
+        Response.json({
+          id: "glm-fixture",
+          model: "glm-5.1",
+          object: "chat.completion",
+          choices: [
+            { index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" },
+          ],
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        }),
+      );
+      const registry = new TestProviderConfigFixture(
+        {
+          env: {},
+          endpointRoutingPort: { resolve },
+          providers: { glm: { kind: "openai-compatible", baseURL, apiKey: "fixture-key" } },
+        },
+        { transport },
+      );
+      await expect(
+        generateText({ model: registry.resolve("glm/glm-5.1").model, prompt: "hello" }),
+      ).resolves.toMatchObject({ text: "ok" });
+      expect(resolve).not.toHaveBeenCalled();
+      const [url, request] = transport.mock.calls[0]!;
+      expect(String(url)).toBe(`${baseURL}/chat/completions`);
+      expect(new Headers(request?.headers).get("authorization")).toBe("Bearer fixture-key");
+    },
+  );
 
   it("preserves separate Memory selector user messages in the final Anthropic body", async () => {
     const requestBodies: Record<string, unknown>[] = [];

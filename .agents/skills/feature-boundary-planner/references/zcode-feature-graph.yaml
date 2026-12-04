@@ -476,7 +476,12 @@ nodes:
     kind: "capability"
     label: "Community and feedback client configuration"
     aliases: ["用户社群", "帮助配置", "feedbackUrl"]
-    docs: ["docs/fork/01-generic-debranding.md", "docs/ui/settings-community-link-config.md", "docs/testing/help-client-config-e2e.md"]
+    docs:
+      [
+        "docs/fork/01-generic-debranding.md",
+        "docs/ui/settings-community-link-config.md",
+        "docs/testing/help-client-config-e2e.md",
+      ]
     codeSeeds:
       - file: "packages/shared/src/helpAppConfig.ts"
         symbol: "createHelpAppConfigReader"
@@ -780,7 +785,8 @@ nodes:
   - id: "capability.chatgpt-plan"
     kind: "capability"
     label: "ChatGPT plan sign-in for local desktop conversations"
-    aliases: ["Sign in with ChatGPT", "ChatGPT subscription", "ChatGPT 套餐", "OpenAI 订阅", "订阅登录"]
+    aliases:
+      ["Sign in with ChatGPT", "ChatGPT subscription", "ChatGPT 套餐", "OpenAI 订阅", "订阅登录"]
     docs: ["docs/fork/chatgpt-plan.md", "docs/testing/desktop-auth-config-e2e-cases.md"]
     codeSeeds:
       - symbol: "useChatGptPlanSettings"
@@ -1763,6 +1769,7 @@ nodes:
       - symbol: "parseSubagentMarkdownSelection"
         file: "packages/shared/src/subagent-markdown-selection.ts"
     invariants:
+      - "Built-in Explore shares the parent session's native search preference and Bash availability. Its tool allowlist and prompt switch together to direct Glob/Grep when embedded search is unavailable, while inherited deny rules still apply."
       - "Host and standalone Agent await offline migration of user-directory Markdown and builtin state before formal reads. Markdown keeps model/thoughtLevel; intermediate modelSelection is not consumed. Only user Markdown provider values are rewritten, preserving unrelated bytes; project/plugin files and symlinks are excluded. JSON uses builtInModelSelectionOverrides after one-way import. Ordinary readers do not remap legacy identities or fall back to old fields. Explicit execution still validates its concrete selection; Host effective-selection protocol remains a separate Todo96 decision."
 
   - id: "capability.provider-registry"

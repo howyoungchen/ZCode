@@ -1,4 +1,5 @@
 import { forkFeatures } from "@zcode/shared/fork-edition";
+import { shouldShowDesktopUpdateEntry } from "@/lib/desktopUpdateMenu.js";
 import { BuiltinToolsSection } from "@/builtin-tool-settings/index.js";
 import { useSetInterfaceModeWithTelemetry } from "@/lib/appTelemetry.js";
 import { DataSyncSection } from "@/data-sync/index.js";
@@ -572,7 +573,7 @@ export function SettingsPage({
   );
   const [usageActiveTab, setUsageActiveTab] = useState<UsageStatsSectionTab>(() => {
     const pendingTab = consumePendingSettingsUsageTab();
-    return pendingTab === "codingPlan" ? "codingPlan" : (pendingTab ?? "app");
+    return (forkFeatures.codingPlan ? pendingTab : undefined) ?? "app";
   });
   const usagePersonalCodingPlanSources = useMemo(() => {
     const sources: CodingPlanUsageSource[] = [];
@@ -908,7 +909,7 @@ export function SettingsPage({
           section === "remoteDevices" && detail?.sourceServerDetails === true,
         );
         if (section === "usage" && detail?.usageTab) {
-          setUsageActiveTab(detail.usageTab);
+          setUsageActiveTab(forkFeatures.codingPlan ? detail.usageTab : "app");
         }
         // MCP 独立分区也接收工作区意图，否则会话内审核会误落到用户配置。
         setPluginScopeKey(detail?.pluginScopeKey);
@@ -1612,6 +1613,8 @@ export function SettingsPage({
                   sections={settingsSections}
                   availability={{
                     desktop: Boolean(isDesktop),
+                    desktopUpdates: Boolean(isDesktop && shouldShowDesktopUpdateEntry()),
+                    relayRemoteControl: Boolean(isDesktop && forkFeatures.relayRemoteControl),
                     windowsHost: hostPlatform === "win32",
                     tray: Boolean(isWindowsDesktop || isLinuxDesktop),
                     notWindows: !isWindowsDesktop,

@@ -33,6 +33,7 @@ export interface AiSdkModelTextRequest extends ModelTextRequest {
     accountAccess?: ZCodeProviderAccountAccess;
     expectedAccountScope?: string;
     rejectedProjectTokenFingerprint?: string;
+    rejectedChatGptPlanTokenFingerprint?: string;
     attempt: number;
     reason?: RequestVerificationReason;
     abortSignal?: AbortSignal;

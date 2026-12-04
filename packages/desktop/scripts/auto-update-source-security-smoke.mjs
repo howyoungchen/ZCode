@@ -36,11 +36,12 @@ import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import pkg from 'electron-updater';
-import { initAutoUpdater, resolveUpdateFeedSourceFromStartupConfig } from './src/main/autoUpdater.ts';
+import { initAutoUpdater, refreshAutoUpdaterReleaseChannel, requestAutoUpdateCheckWithoutWindow, requestForceAutoUpdate, resolveUpdateFeedSourceFromStartupConfig } from './src/main/autoUpdater.ts';
 import { setSecuritySmokeOrigin } from 'security-smoke-origin';
 import { extractDeepLinkUrlFromArgs } from './src/main/desktopDeepLinkUrl.ts';
 const scenario = JSON.parse(process.env.ZCODE_SECURITY_SCENARIO);
 const root = process.env.ZCODE_SECURITY_ROOT;
+const smokeStart = new Promise((resolve) => { globalThis.startUpdateSourceSmoke = resolve; });
 app.setPath('userData', root);
 Object.defineProperty(app, 'isPackaged', { value: scenario.packaged });
 process.env.ZCODE_AUTO_UPDATE_DEV = '1';
@@ -66,6 +67,7 @@ async function listen(label) {
 }
 (async () => {
   await app.whenReady();
+  await smokeStart;
   const trusted = await listen('trusted');
   const override = await listen('override');
   setSecuritySmokeOrigin(trusted.url);
@@ -78,6 +80,17 @@ async function listen(label) {
   const configPath = resolve(root, 'app-update.yml');
   await writeFile(configPath, 'provider: generic\\nurl: ' + trusted.url + '\\nupdaterCacheDirName: security-smoke\\n');
   autoUpdater.updateConfigPath = configPath;
+  // 关闭发行更新时，设置变化和无窗口入口也不能启动更新器。
+  await initAutoUpdater({ enabled: false });
+  const originalCheck = autoUpdater.checkForUpdates;
+  const disabledChecks = [];
+  autoUpdater.checkForUpdates = async () => { disabledChecks.push('check'); return null; };
+  refreshAutoUpdaterReleaseChannel(true);
+  requestAutoUpdateCheckWithoutWindow();
+  const disposeForceCheck = requestForceAutoUpdate(() => {});
+  disposeForceCheck();
+  autoUpdater.checkForUpdates = originalCheck;
+  if (disabledChecks.length) throw new Error('Disabled updater attempted to check for updates');
   const completed = new Promise((done, fail) => {
     autoUpdater.once('update-not-available', done);
     autoUpdater.once('error', fail);
@@ -254,6 +267,10 @@ for (const scenario of cases) {
     output += chunk;
   });
   try {
+    // 先订阅真实进程日志，再启动夹具，避免 Playwright 启动完成前已打印并退出。
+    await electronApp.evaluate(() => {
+      Reflect.get(globalThis, "startUpdateSourceSmoke")();
+    });
     // app.exit 关闭调试连接；进程退出是这里的完成信号，不靠固定延时判断网络结果。
     if (child.exitCode === null) await onceExit(child);
     const { readFile } = await import("node:fs/promises");

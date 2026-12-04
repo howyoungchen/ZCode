@@ -1,5 +1,6 @@
 import type { RequestVerificationReason } from "@zcode/shared";
 import { projectAccessTokenFingerprint, isRequestSecurityFailure } from "@zcode/shared";
+import { isChatGptPlanProvider } from "@zcode/shared/chatgpt-plan";
 import type { Logger, ModelRequestAuth } from "@zcode/contracts";
 import { RequestVerificationRetry } from "./request-security-edition/recovery.js";
 import { inspectProviderFailure } from "./failure-classifier.js";
@@ -12,6 +13,7 @@ import type { AiSdkModelTextRequest, ResolvedAiSdkModel } from "./runner-runtime
 
 export class AccountRequestRetry {
   readonly #verification: RequestVerificationRetry;
+  readonly #chatGptPlan: boolean;
   #used = false;
   #pending = false;
   #auth?: ModelRequestAuth;
@@ -22,6 +24,7 @@ export class AccountRequestRetry {
     private readonly logger?: Logger,
   ) {
     this.#verification = new RequestVerificationRetry(request, model);
+    this.#chatGptPlan = isChatGptPlanProvider(String(model.providerId));
   }
 
   get extraAttempts(): number {
@@ -43,16 +46,22 @@ export class AccountRequestRetry {
         this.#pending = false;
         this.#auth = undefined;
         const token = previous && this.#token(previous);
-        const result = await refresh({
-          ...input,
-          ...(recover && token && previous?.accountScope
+        const fingerprint =
+          recover && token ? await projectAccessTokenFingerprint(token) : undefined;
+        const recovery = this.#chatGptPlan
+          ? { rejectedChatGptPlanTokenFingerprint: fingerprint }
+          : fingerprint && previous?.accountScope
             ? {
                 expectedAccountScope: previous.accountScope,
-                rejectedProjectTokenFingerprint: await projectAccessTokenFingerprint(token),
+                rejectedProjectTokenFingerprint: fingerprint,
               }
-            : {}),
-        });
-        if (recover && result.requestAuth?.accountScope !== previous?.accountScope)
+            : {};
+        const result = await refresh({ ...input, ...recovery });
+        if (
+          recover &&
+          !this.#chatGptPlan &&
+          result.requestAuth?.accountScope !== previous?.accountScope
+        )
           throw new Error("project_token_scope_invalidated");
         this.#auth = result.headersApplied ? result.requestAuth : undefined;
         return result;
@@ -62,11 +71,13 @@ export class AccountRequestRetry {
 
   claim(error: unknown, blocked = false): boolean {
     if (this.#verification.claim(error, blocked)) return true;
-    if (!this.canRecoverProjectToken(error, blocked)) return false;
+    if (!this.canRecoverAccountToken(error, blocked)) return false;
     this.#used = true;
     this.#pending = true;
-    this.logger?.warn("Model PAT rejected; refreshing once before retry", {
-      event: "model.project_token.refresh_retry",
+    this.logger?.warn("Model account token rejected; refreshing once before retry", {
+      event: this.#chatGptPlan
+        ? "model.chatgpt_plan.refresh_retry"
+        : "model.project_token.refresh_retry",
       providerId: String(this.model.providerId),
       modelId: String(this.model.modelId),
       traceId: this.request.traceContext?.traceId,
@@ -75,20 +86,24 @@ export class AccountRequestRetry {
     return true;
   }
 
-  canRecoverProjectToken(error: unknown, blocked = false): boolean {
-    const mode = this.model.accountAccess?.mode;
+  canRecoverAccountToken(error: unknown, blocked = false): boolean {
     if (
       blocked ||
       this.#used ||
       this.request.abortSignal?.aborted ||
       !this.request.refreshRuntimeHeadersBeforeAttempt ||
-      !["individual-coding-plan", "team-coding-plan", "off-peak"].includes(mode ?? "") ||
-      !this.#auth?.accountScope ||
-      !this.#token(this.#auth) ||
-      !isProjectTokenRejection(error)
+      !this.#auth ||
+      !this.#token(this.#auth)
     )
       return false;
-    return true;
+    // 推理 401 只触发一次本机 token 轮换。调用方已经排除输出交付后的重试。
+    if (this.#chatGptPlan) return getHttpResponseStatus(unwrapRetryError(error)) === 401;
+    const mode = this.model.accountAccess?.mode;
+    return Boolean(
+      ["individual-coding-plan", "team-coding-plan", "off-peak"].includes(mode ?? "") &&
+      this.#auth.accountScope &&
+      isProjectTokenRejection(error),
+    );
   }
 
   #token(auth: ModelRequestAuth): string | undefined {

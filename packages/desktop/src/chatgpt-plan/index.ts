@@ -32,9 +32,9 @@ export function exposeChatGptPlanToHost(port: MessagePortMain, account: DesktopC
   const onMessage = ({ data }: { data: unknown }) => {
     const parsed = chatGptPlanReadTokenSchema.safeParse(data);
     if (!parsed.success) return;
-    const { requestId, providerId, modelId } = parsed.data;
+    const { requestId, providerId, modelId, rejectedTokenFingerprint } = parsed.data;
     void account
-      .authorize(providerId, modelId)
+      .authorize(providerId, modelId, rejectedTokenFingerprint)
       .catch(() => undefined)
       .then((token) => {
         send({ type: "authorization", requestId, token });

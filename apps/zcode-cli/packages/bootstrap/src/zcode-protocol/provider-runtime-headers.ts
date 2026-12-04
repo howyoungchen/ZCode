@@ -54,6 +54,9 @@ export function createProviderRuntimeHeadersPort(
             ...(input.rejectedProjectTokenFingerprint
               ? { rejectedProjectTokenFingerprint: input.rejectedProjectTokenFingerprint }
               : {}),
+            ...(input.rejectedChatGptPlanTokenFingerprint
+              ? { rejectedChatGptPlanTokenFingerprint: input.rejectedChatGptPlanTokenFingerprint }
+              : {}),
             reason: input.reason,
           },
           zcodeProviderRuntimeHeadersResponseSchema,

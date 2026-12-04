@@ -9,7 +9,10 @@ import type {
   CommandResult,
 } from "@zcode/shared/zcode-protocol-v4";
 import { isHighspeedProviderId } from "@zcode/shared";
-import { chatGptPlanLocalInputRequiredMessage, isChatGptPlanProvider } from "@zcode/shared/chatgpt-plan";
+import {
+  chatGptPlanLocalInputRequiredMessage,
+  isChatGptPlanProvider,
+} from "@zcode/shared/chatgpt-plan";
 import { createModelExecutionContext } from "../../../session-execution/index.js";
 import { mapAttachmentRefsToTurnAttachments } from "../attachment-refs.js";
 import { inputIntentMetadataFromQueueItem } from "../input-intent.js";
@@ -22,7 +25,10 @@ import {
   startManualCompact,
   V4GoalCompactRejectedError,
 } from "./goal-compact.js";
-import { resolveSessionFallbackModelSelection, V4InputAdmissionRejectedError } from "../input-admission.js";
+import {
+  resolveSessionFallbackModelSelection,
+  V4InputAdmissionRejectedError,
+} from "../input-admission.js";
 import { preemptActiveTurnAndWait } from "./session-flow.js";
 import { V4CommandNoopError } from "../../v4-gateway.js";
 import { commandExecutionContextOf } from "../executor.js";
@@ -90,12 +96,12 @@ export class V4QueuePromotionLeaseUnavailableError extends Error {
   }
 }
 
-function requireLocalPlanQueueInput(
-  providerId: string | undefined,
-  local: true | undefined,
-): void {
+function requireLocalPlanQueueInput(providerId: string | undefined, local: true | undefined): void {
   if (!local && isChatGptPlanProvider(providerId)) {
-    throw new V4InputAdmissionRejectedError("guard.chatGptPlanLocalInput", chatGptPlanLocalInputRequiredMessage());
+    throw new V4InputAdmissionRejectedError(
+      "guard.chatGptPlanLocalInput",
+      chatGptPlanLocalInputRequiredMessage(),
+    );
   }
 }
 
@@ -139,7 +145,13 @@ async function editQueueItem(
     // 但 commandKind 仍是 compact，消费时产生与 UI 文案不一致的压缩副作用。
     throw new V4QueueItemNotEditableError(payload.queueItemId);
   }
-  requireLocalPlanQueueInput(queueItem?.modelSelection?.providerId, envelope.localChatGptPlanInput);
+  requireLocalPlanQueueInput(
+    payload.modelSelection?.providerId ??
+      queueItem?.modelSelection?.providerId ??
+      record.app.runtime.getSessionModelSelection?.()?.providerId ??
+      record.restoredModelSelection?.providerId,
+    envelope.localChatGptPlanInput,
+  );
   // 附件映射在写回前完成：引用失效要在改写队列项之前暴露。
   const attachments = payload.attachments
     ? await mapAttachmentRefsToTurnAttachments(record.app, payload.attachments)
@@ -177,7 +189,8 @@ async function editQueueItem(
     host.deleteQueuedTurnExecution?.(record.app.sessionId, queueItem.sourceCommandId);
   }
   // 非本机编辑过的正文不能沿用原本机输入的套餐授权。
-  if (!envelope.localChatGptPlanInput) record.localChatGptPlanQueueItems?.delete(payload.queueItemId);
+  if (!envelope.localChatGptPlanInput)
+    record.localChatGptPlanQueueItems?.delete(payload.queueItemId);
   // 编辑提交同时解锁；冻结的若是队首，需要重评自动续跑。
   await host.afterLegacyStateMutation?.(record, "queue_item_edited");
   return undefined;
@@ -195,10 +208,12 @@ async function applyQueueItemsConfig(
   const payload = envelope.payload as CommandPayloadMap["applyQueueItemsConfig"];
   const record = requireRecord(host, envelope.sessionId);
   requireLocalPlanQueueInput(payload.modelSelection?.providerId, envelope.localChatGptPlanInput);
-  if (!envelope.localChatGptPlanInput) {
+  if (!envelope.localChatGptPlanInput && !payload.modelSelection) {
     for (const id of payload.queueItemIds) {
       requireLocalPlanQueueInput(
-        host.getQueueItem?.(record.app.sessionId, id)?.modelSelection?.providerId,
+        host.getQueueItem?.(record.app.sessionId, id)?.modelSelection?.providerId ??
+          record.app.runtime.getSessionModelSelection?.()?.providerId ??
+          record.restoredModelSelection?.providerId,
         undefined,
       );
     }
@@ -398,11 +413,7 @@ async function sendQueuedNow(
     }
     if (queueItem.kind === "compact") {
       // 旧提升只传 commandId，丢失入队时的 B；与普通输入一样恢复完整意图，禁止重读 Composer。
-      const intent = inputIntentMetadataFromQueueItem(
-        queueItem,
-        queueItem.text,
-        locallyActivated,
-      );
+      const intent = inputIntentMetadataFromQueueItem(queueItem, queueItem.text, locallyActivated);
       intent.modelSelection ??= resolveSessionFallbackModelSelection(record);
       await startManualCompact(host, record, {
         inputId: queueItem.sourceCommandId,
@@ -430,11 +441,7 @@ async function sendQueuedNow(
       });
       leaseReleaseOwnedByBackground = goalContinuationWillStart;
     } else {
-      const intent = inputIntentMetadataFromQueueItem(
-        queueItem,
-        queueItem.text,
-        locallyActivated,
-      );
+      const intent = inputIntentMetadataFromQueueItem(queueItem, queueItem.text, locallyActivated);
       // 手动提升允许 Renderer 为同一张卡补一份新执行材料；卡不同一律忽略，避免跨卡换凭据。
       const refreshedHighspeedMatchesQueue =
         payload.highspeedMeta !== undefined &&

@@ -4,7 +4,7 @@
  */
 export const forkUiModule = {
   id: "fork-ui",
-  requires: ["chatgpt-plan-contract", "shared", "ui"],
+  requires: ["chatgpt-plan-contract", "fork-edition", "shared", "ui"],
   provides: ["fork-ui"],
-  publicEntrypoints: ["index.ts", "contract.ts"],
+  publicEntrypoints: ["index.ts", "contract.ts", "../lib/desktopUpdateMenu.ts"],
 } as const;

@@ -17,6 +17,7 @@ export function createRefreshRuntimeHeadersBeforeModelAttempt(
       accountAccess?: ZCodeProviderAccountAccess;
       expectedAccountScope?: string;
       rejectedProjectTokenFingerprint?: string;
+      rejectedChatGptPlanTokenFingerprint?: string;
       attempt: number;
       reason?: RequestVerificationReason;
       abortSignal?: AbortSignal;
@@ -48,6 +49,7 @@ export function createRefreshRuntimeHeadersBeforeModelAttempt(
       accountAccess: attemptInput.accountAccess,
       expectedAccountScope: attemptInput.expectedAccountScope,
       rejectedProjectTokenFingerprint: attemptInput.rejectedProjectTokenFingerprint,
+      rejectedChatGptPlanTokenFingerprint: attemptInput.rejectedChatGptPlanTokenFingerprint,
       abortSignal: attemptInput.abortSignal ?? input.abortSignal,
       modelId: String(input.model.modelId),
       providerId: String(input.model.providerId),

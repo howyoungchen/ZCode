@@ -534,11 +534,11 @@ function assertPackagedCuaSharp(context) {
   }
 }
 
-function assertPackagedCuaKoffi(context) {
-  if (bundlesWindowsComputerUse(targetPlatform.key)) return;
+function assertPackagedCuaKoffi(context, packagedTargetPlatform) {
+  if (bundlesWindowsComputerUse(packagedTargetPlatform.key)) return;
   const problems = verifyStagedKoffi({
     resourcesDir: resolvePackagedResourcesDir(context),
-    targetPlatform,
+    targetPlatform: packagedTargetPlatform,
   });
   if (problems.length > 0) {
     throw new Error(
@@ -765,11 +765,14 @@ export default {
       assertPackagedNodePtyPrebuild(context),
     );
     runTimedSync("afterPack:assertPackagedCuaSharp", () => assertPackagedCuaSharp(context));
-    runTimedSync("afterPack:assertPackagedCuaKoffi", () => assertPackagedCuaKoffi(context));
+    const packagedTarget = actualWindowsTarget ?? targetPlatform;
+    runTimedSync("afterPack:assertPackagedCuaKoffi", () =>
+      assertPackagedCuaKoffi(context, packagedTarget),
+    );
     await runTimedAsync("afterPack:assertBundledWindowsComputerUse", () =>
       assertBundledWindowsComputerUse({
         glmDir: resolve(resolvePackagedResourcesDir(context), "glm"),
-        platformKey: actualWindowsTarget?.key ?? targetPlatform.key,
+        platformKey: packagedTarget.key,
       }),
     );
     runTimedSync("afterPack:assertPackagedCuaHelper", () => assertPackagedCuaHelper(context));

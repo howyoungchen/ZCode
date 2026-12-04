@@ -10,6 +10,7 @@ import {
   resolveRuntimeZCodeEndpointOrigin,
   ZCODE_VERSION,
 } from "@zcode/shared";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { dirname, join } from "node:path";
 import type { ChatGptPlanCatalog } from "@zcode/shared/chatgpt-plan";
 import {
@@ -62,9 +63,10 @@ export async function startProcessProviderRegistryRuntime(
     : undefined;
   const runtime = new NodeProviderRegistryRuntime({
     ...paths,
-    ...(bundledFile
+    zcodeBuiltinFilePath: bundledFile || paths.zcodeBuiltinFilePath,
+    ...(bundledFile && forkFeatures.remoteFeatureRollouts
       ? {
-          zcodeBuiltinFilePath: bundledFile,
+          // 通用版不读取旧远端下发的活动副本，也不装配远端刷新。
           zcodeBuiltinActiveFilePath: paths.zcodeBuiltinFilePath,
           zcodeBuiltinRemote: {
             controlFilePath: join(

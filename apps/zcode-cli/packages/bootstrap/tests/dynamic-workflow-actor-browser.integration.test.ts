@@ -18,7 +18,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSqliteSessionStore } from "@zcode/adapters/storage";
-import { ESCALATE_TOOL_NAME, type ModelRequest, type ModelResult } from "@zcode/contracts";
+import {
+  CHATGPT_PLAN_USER_INPUT,
+  ESCALATE_TOOL_NAME,
+  getCurrentModelInvocationContext,
+  type ModelRequest,
+  type ModelResult,
+} from "@zcode/contracts";
 import { saveSavedWorkflow } from "@zcode/core";
 import { createProtocolBrowserControlBroker } from "../src/zcode-protocol/browser-control-broker.js";
 import type { ZCodeProtocolAgentServerContext } from "../src/zcode-protocol/server-types.js";
@@ -66,127 +72,138 @@ describe("dwf 子代理的 Browser Use（真 app 装配）", () => {
     await rm(root, { force: true, recursive: true });
   });
 
-  it("actor 的浏览器请求以自己的 sessionId、父会话的 workspace 到达桌面；run 结束连 tab 一起关", async () => {
-    const desktopCalls: DesktopCall[] = [];
-    // 假桌面：只记录 interaction/browserList / browserExecute 的 params 并回成功。
-    const requestClient = vi.fn(async (method: string, params: unknown) => {
-      const p = params as Omit<DesktopCall, "method">;
-      desktopCalls.push({
-        method,
-        sessionId: p.sessionId,
-        workspaceKey: p.workspaceKey,
-        workspacePath: p.workspacePath,
-        ...(p.command === undefined ? {} : { command: p.command }),
-      });
-      if (method.endsWith("browserList"))
+  it.each([false, true])(
+    "actor 浏览器与单次执行链的本机授权（本机输入 %s）",
+    async (localInput) => {
+      const desktopCalls: DesktopCall[] = [];
+      // 假桌面：只记录 interaction/browserList / browserExecute 的 params 并回成功。
+      const requestClient = vi.fn(async (method: string, params: unknown) => {
+        const p = params as Omit<DesktopCall, "method">;
+        desktopCalls.push({
+          method,
+          sessionId: p.sessionId,
+          workspaceKey: p.workspaceKey,
+          workspacePath: p.workspacePath,
+          ...(p.command === undefined ? {} : { command: p.command }),
+        });
+        if (method.endsWith("browserList"))
+          return {
+            browsers: [
+              {
+                id: IAB_BROWSER_ID,
+                generation: IAB_GENERATION,
+                type: "iab",
+                name: "Browser",
+                capabilities: { browser: [], tab: [] },
+                metadata: { controlScopes: "1" },
+              },
+            ],
+          };
         return {
-          browsers: [
-            {
-              id: IAB_BROWSER_ID,
-              generation: IAB_GENERATION,
-              type: "iab",
-              name: "Browser",
-              capabilities: { browser: [], tab: [] },
-              metadata: { controlScopes: "1" },
-            },
-          ],
+          ok: true,
+          elapsedMs: 0,
+          ...(p.command?.method === "openScope"
+            ? { scope: { id: p.controlScopeId, state: "open" } }
+            : {}),
+          ...(p.command?.method === "releaseScope"
+            ? { scope: { id: p.controlScopeId, state: "released" } }
+            : {}),
         };
-      return {
-        ok: true,
-        elapsedMs: 0,
-        ...(p.command?.method === "openScope"
-          ? { scope: { id: p.controlScopeId, state: "open" } }
-          : {}),
-        ...(p.command?.method === "releaseScope"
-          ? { scope: { id: p.controlScopeId, state: "released" } }
-          : {}),
-      };
-    });
-    const sessions = new Map<string, unknown>();
-    const context = {
-      requestClient,
-      sessions,
-    } as unknown as ZCodeProtocolAgentServerContext;
-    // 同一 context 两个实例：app 的 runtime 端口（交给 createZCodeApp），与进程级 node_repl broker 的那个。
-    const appPort = createProtocolBrowserControlBroker(context);
-    const nodeReplPort = createProtocolBrowserControlBroker(context);
+      });
+      const sessions = new Map<string, unknown>();
+      const context = {
+        requestClient,
+        sessions,
+      } as unknown as ZCodeProtocolAgentServerContext;
+      // 同一 context 两个实例：app 的 runtime 端口（交给 createZCodeApp），与进程级 node_repl broker 的那个。
+      const appPort = createProtocolBrowserControlBroker(context);
+      const nodeReplPort = createProtocolBrowserControlBroker(context);
 
-    let actorSessionId: string | undefined;
-    let actorBrowserResult: unknown;
-    saveSavedWorkflow({
-      cwd: root,
-      name: WORKFLOW_NAME,
-      scope: "project",
-      script: 'await agent("browser-user").ask("Open example.com in the browser.");\nreturn 1;',
-      meta: { description: "open a page" },
-    });
-
-    const app = await createZCodeApp({
-      env: {},
-      browserControlPort: appPort,
-      modelExecutor: {
-        async generateText(request) {
-          if (!isActorRequest(request)) return textResult("ok");
-          if (actorSessionId === undefined) {
-            const listed = await sessionStore.listSessions();
-            actorSessionId = listed.find((session) =>
-              String(session.id).startsWith(ACTOR_SESSION_PREFIX),
-            )?.id;
-            // node_repl 的那一跳：actor 自己的 session_id 进进程级实例。
-            await nodeReplPort.list({ sessionId: String(actorSessionId) });
-            actorBrowserResult = await nodeReplPort.execute({
-              browserId: IAB_BROWSER_ID,
-              browserGeneration: IAB_GENERATION,
-              sessionId: String(actorSessionId),
-              command: { method: "newTab" },
-            });
-          }
-          return textResult("opened example.com");
-        },
-      },
-      runtimeConfig: { workingDirectory: root, dynamicWorkflowEnabled: true },
-      sessionStore,
-      skipUserConfig: true,
-    });
-    try {
-      // 协议 server 只认识这一个会话（桌面创建的那个）。
-      sessions.set(app.sessionId, {
-        deliveryKind: "desktop-continuous",
-        workspace: { workspaceKey: root, workspacePath: root },
+      let actorSessionId: string | undefined;
+      let actorBrowserResult: unknown;
+      saveSavedWorkflow({
+        cwd: root,
+        name: WORKFLOW_NAME,
+        scope: "project",
+        script: 'await agent("browser-user").ask("Open example.com in the browser.");\nreturn 1;',
+        meta: { description: "open a page" },
       });
 
-      const started = await app.startSavedWorkflow?.({ name: WORKFLOW_NAME, scope: "project" });
-      expect(started).toMatchObject({ ok: true });
-
-      await vi.waitFor(
-        () => {
-          expect(desktopCalls.some((call) => call.command?.method === "releaseScope")).toBe(true);
+      const app = await createZCodeApp({
+        env: {},
+        browserControlPort: appPort,
+        modelExecutor: {
+          async generateText(request) {
+            if (!isActorRequest(request)) return textResult("ok");
+            expect(
+              getCurrentModelInvocationContext()?.traceContext?.[CHATGPT_PLAN_USER_INPUT],
+            ).toBe(localInput ? true : undefined);
+            if (actorSessionId === undefined) {
+              const listed = await sessionStore.listSessions();
+              actorSessionId = listed.find((session) =>
+                String(session.id).startsWith(ACTOR_SESSION_PREFIX),
+              )?.id;
+              // node_repl 的那一跳：actor 自己的 session_id 进进程级实例。
+              await nodeReplPort.list({ sessionId: String(actorSessionId) });
+              actorBrowserResult = await nodeReplPort.execute({
+                browserId: IAB_BROWSER_ID,
+                browserGeneration: IAB_GENERATION,
+                sessionId: String(actorSessionId),
+                command: { method: "newTab" },
+              });
+            }
+            return textResult("opened example.com");
+          },
         },
-        { timeout: SETTLE_TIMEOUT_MS, interval: 50 },
-      );
+        runtimeConfig: { workingDirectory: root, dynamicWorkflowEnabled: true },
+        sessionStore,
+        skipUserConfig: true,
+      });
+      try {
+        // 协议 server 只认识这一个会话（桌面创建的那个）。
+        sessions.set(app.sessionId, {
+          deliveryKind: "desktop-continuous",
+          workspace: { workspaceKey: root, workspacePath: root },
+        });
 
-      expect(actorSessionId).toMatch(new RegExp(`^${ACTOR_SESSION_PREFIX}`));
-      expect(actorBrowserResult).toMatchObject({ ok: true });
-      expect(
-        desktopCalls
-          .filter((call) => call.command)
-          .map((call) => ({ method: call.command?.method, sessionId: call.sessionId })),
-      ).toEqual([
-        { method: "openScope", sessionId: actorSessionId },
-        { method: "newTab", sessionId: actorSessionId },
-        { method: "turnEnded", sessionId: actorSessionId },
-        { method: "releaseScope", sessionId: actorSessionId },
-      ]);
-      // tab 归属是 actor 自己的会话；workspace 是父会话的。
-      expect(desktopCalls.every((call) => call.workspaceKey === root)).toBe(true);
-      expect(desktopCalls.every((call) => call.workspacePath === root)).toBe(true);
-      expect(desktopCalls.at(-1)?.command).toEqual({ method: "releaseScope", closeTabs: true });
-      // dispose 之后登记已撤销：迟到的 actor 请求与从未登记的一样被拒。
-      await expect(nodeReplPort.list({ sessionId: String(actorSessionId) })).rejects.toThrow(
-        `Session is not active: ${actorSessionId}`,
-      );
-    } finally {
-      await app.close();
-    }
-  }, 30_000);
+        const started = await app.startSavedWorkflow?.({
+          name: WORKFLOW_NAME,
+          scope: "project",
+          ...(localInput ? { localChatGptPlanInput: true } : {}),
+        });
+        expect(started).toMatchObject({ ok: true });
+
+        await vi.waitFor(
+          () => {
+            expect(desktopCalls.some((call) => call.command?.method === "releaseScope")).toBe(true);
+          },
+          { timeout: SETTLE_TIMEOUT_MS, interval: 50 },
+        );
+
+        expect(actorSessionId).toMatch(new RegExp(`^${ACTOR_SESSION_PREFIX}`));
+        expect(actorBrowserResult).toMatchObject({ ok: true });
+        expect(
+          desktopCalls
+            .filter((call) => call.command)
+            .map((call) => ({ method: call.command?.method, sessionId: call.sessionId })),
+        ).toEqual([
+          { method: "openScope", sessionId: actorSessionId },
+          { method: "newTab", sessionId: actorSessionId },
+          { method: "turnEnded", sessionId: actorSessionId },
+          { method: "releaseScope", sessionId: actorSessionId },
+        ]);
+        // tab 归属是 actor 自己的会话；workspace 是父会话的。
+        expect(desktopCalls.every((call) => call.workspaceKey === root)).toBe(true);
+        expect(desktopCalls.every((call) => call.workspacePath === root)).toBe(true);
+        expect(desktopCalls.at(-1)?.command).toEqual({ method: "releaseScope", closeTabs: true });
+        // dispose 之后登记已撤销：迟到的 actor 请求与从未登记的一样被拒。
+        await expect(nodeReplPort.list({ sessionId: String(actorSessionId) })).rejects.toThrow(
+          `Session is not active: ${actorSessionId}`,
+        );
+      } finally {
+        await app.close();
+      }
+    },
+    30_000,
+  );
 });

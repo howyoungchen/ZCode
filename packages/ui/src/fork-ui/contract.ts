@@ -15,7 +15,8 @@ export interface ChatGptPlanSettingsState {
 
 export interface ChatGptPlanConnectionProps {
   connection: ChatGptPlanSettingsState;
-  onBack: () => void;
+  onBack?: () => void;
+  onDisconnect: () => void;
 }
 
 export interface ConversationUsageIconsProps {

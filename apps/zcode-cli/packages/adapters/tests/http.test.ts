@@ -17,6 +17,29 @@ import {
   resolveTlsCaCertFile,
 } from "../src/network/http-config.js";
 import { createNetworkProxyFetch } from "../src/network/proxy-fetch.js";
+import { createPublicEgressLookup } from "../src/http/public-egress-policy.js";
+
+describe("public egress socket lookup", () => {
+  it("returns only the requested family from the already approved records", () => {
+    const ipv4 = { address: "8.8.8.8", family: 4 };
+    const ipv6 = { address: "2606:4700:4700::1111", family: 6 };
+    const lookup = createPublicEgressLookup("https://example.com", [ipv4, ipv6]);
+    const done = vi.fn();
+    lookup("example.com", done);
+    expect(done).toHaveBeenLastCalledWith(null, ipv4.address, 4);
+    lookup("example.com", { family: "IPv6", all: true }, done);
+    expect(done).toHaveBeenLastCalledWith(null, [ipv6]);
+    lookup("example.com", 6, done);
+    expect(done).toHaveBeenLastCalledWith(null, ipv6.address, 6);
+
+    createPublicEgressLookup("https://example.com", [ipv4])("example.com", { family: 6 }, done);
+    expect(done).toHaveBeenLastCalledWith(
+      expect.objectContaining({ code: "egress_blocked" }),
+      "",
+      0,
+    );
+  });
+});
 
 describe("NodeHttpClientAdapter", () => {
   afterEach(() => {
@@ -306,7 +329,11 @@ describe("NodeHttpClientAdapter", () => {
     });
 
     try {
-      await writeFile(certPath, "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----\n", "utf8");
+      await writeFile(
+        certPath,
+        "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----\n",
+        "utf8",
+      );
       const baseUrl = await listenServer(server);
       const fetch = createNetworkProxyFetch({ caCertFile: certPath });
       const abortController = new AbortController();
@@ -342,7 +369,11 @@ describe("NodeHttpClientAdapter", () => {
     });
 
     try {
-      await writeFile(certPath, "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----\n", "utf8");
+      await writeFile(
+        certPath,
+        "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----\n",
+        "utf8",
+      );
       const baseUrl = await listenServer(server);
       const fetch = createNetworkProxyFetch({ caCertFile: certPath });
       const abortController = new AbortController();
@@ -363,11 +394,12 @@ describe("NodeHttpClientAdapter", () => {
   it("fails before reading responses that exceed the declared content length budget", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        new Response("too large", {
-          headers: { "content-length": "9" },
-          status: 200,
-        }),
+      vi.fn(
+        async () =>
+          new Response("too large", {
+            headers: { "content-length": "9" },
+            status: 200,
+          }),
       ),
     );
     const adapter = createNodeHttpClientAdapter();
@@ -544,10 +576,15 @@ describe("NodeHttpClientAdapter", () => {
         }),
       },
     });
-    await expect(adapter.request({
-      egressPolicy: "public",
-      url: "https://public.example/status",
-    })).rejects.toMatchObject({ code: "egress_blocked", message: expect.stringContaining("non-public address") });
+    await expect(
+      adapter.request({
+        egressPolicy: "public",
+        url: "https://public.example/status",
+      }),
+    ).rejects.toMatchObject({
+      code: "egress_blocked",
+      message: expect.stringContaining("non-public address"),
+    });
     expect(dnsLookup).toHaveBeenCalledTimes(1);
   });
 

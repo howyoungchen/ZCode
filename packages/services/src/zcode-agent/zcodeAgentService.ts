@@ -191,6 +191,7 @@ import {
   zcodeSessionMessagesResultSchema,
   zcodeSessionEventSchema,
   zcodeSessionSendResultSchema,
+  zcodeLegacySessionRuntimePreferencesResultSchema,
   zcodeSessionRequestRuntimePreferencesParamsSchema,
   zcodeRuntimeCapabilitiesSchema,
   zcodeSessionRuntimePreferencesResultSchema,
@@ -1720,6 +1721,16 @@ export function createZCodeAgentService(
   const waitingWorkspaceStartups = new Map<string, WaitingWorkspaceStartup>();
   /** 在 runtime/capabilities 中声明 worktreeCwd 的 CLI 连接（docs/git/worktree.md §9.3）。 */
   const worktreeCwdClients = new WeakSet<ZCodeProtocolClient>();
+  const sessionAppRuntimePreferencesClients = new WeakSet<ZCodeProtocolClient>();
+  function runtimePreferencesForClient(
+    client: ZCodeProtocolClient,
+    preferences: ZCodeSessionRuntimePreferencesResult,
+  ) {
+    // 旧 Agent 对未知字段返回校验错误，导致本机与远程会话在物化前失败。
+    return sessionAppRuntimePreferencesClients.has(client)
+      ? preferences
+      : zcodeLegacySessionRuntimePreferencesResultSchema.parse(preferences);
+  }
   /**
    * 在 runtime/capabilities 中声明 extensionInputSource 的 CLI 连接
    * （apps/zcode-cli/docs/design/v2/conversation-input-source.md §7）。
@@ -1885,7 +1896,12 @@ export function createZCodeAgentService(
       | undefined;
     try {
       if (isChatGptPlanProvider(pending.request.providerId)) {
-        const { modelSelection, providerId, localChatGptPlanInput } = pending.request;
+        const {
+          modelSelection,
+          providerId,
+          localChatGptPlanInput,
+          rejectedChatGptPlanTokenFingerprint,
+        } = pending.request;
         const localInput =
           localChatGptPlanInput &&
           !workspace.workspaceIdentity?.trim() &&
@@ -1894,7 +1910,11 @@ export function createZCodeAgentService(
           const token =
             localInput && options?.chatGptPlan && providerId === modelSelection.providerId
               ? await options.chatGptPlan
-                  .authorize(providerId, modelSelection.modelId)
+                  .authorize(
+                    providerId,
+                    modelSelection.modelId,
+                    rejectedChatGptPlanTokenFingerprint,
+                  )
                   .catch(() => undefined)
               : undefined;
           if (pendingProviderRuntimeHeaders.get(key) !== pending) return;
@@ -3228,7 +3248,7 @@ export function createZCodeAgentService(
               }
               // 响应发送失败表示 transport 已关闭，不能再把它当成设置读取失败
               // 并尝试发送第二个 error response。
-              await client.respond(request.id, preferences);
+              await client.respond(request.id, runtimePreferencesForClient(client, preferences));
             })().catch(reportResponseFailure);
             return;
           }
@@ -4180,6 +4200,9 @@ export function createZCodeAgentService(
         // worktree 任务只在 CLI 声明该能力时启用：旧 CLI 会静默丢弃 cwd / targetCwd，
         // 把会话建在 workspace 目录（docs/git/worktree.md §9.3），所以 Host 不能盲发。
         if (capabilities.worktreeCwd === true) worktreeCwdClients.add(client);
+        if (capabilities.sessionAppRuntimePreferences === true) {
+          sessionAppRuntimePreferencesClients.add(client);
+        }
         // 扩展来源只发给声明该能力的 CLI：旧 CLI 对 sendText 整条拒绝，对 createSession.firstInput
         // 静默剥掉来源，消息会被当成用户亲自输入。
         if (capabilities.extensionInputSource === true) extensionInputSourceClients.add(client);
@@ -6721,7 +6744,10 @@ export function createZCodeAgentService(
         return;
       }
       // 发送失败表示 transport 已关闭，不能误判为偏好校验失败并发送第二个响应。
-      await pending.client.respond(pending.protocolRequestId, preferences);
+      await pending.client.respond(
+        pending.protocolRequestId,
+        runtimePreferencesForClient(pending.client, preferences),
+      );
       logger.info(undefined, "运行时偏好响应已回传 Agent", responseContext);
     },
 

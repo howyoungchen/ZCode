@@ -34,6 +34,8 @@ describe("GF-03 内置工具设置", () => {
     }
 
     const search = browser.$(sel("builtin-tool-search"));
+    expect(await browser.$(sel("builtin-tool-OffPeakCreate")).isExisting()).toBe(false);
+    expect(await browser.$(sel("builtin-tool-OffPeakList")).isExisting()).toBe(false);
     await search.setValue("DeferredToolCall");
     await waitForTestIdByDom("builtin-tool-DeferredToolCall");
     expect(await browser.$(sel("builtin-tool-toggle-DeferredToolCall")).isExisting()).toBe(false);

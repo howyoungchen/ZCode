@@ -47,12 +47,23 @@ function PromptPreferencesEditor() {
           {intl.formatMessage({ id: "common.loading" })}
         </p>
       ) : null}
-      {prompt.readState === "error" ? (
+      {prompt.readState === "error" || prompt.readState === "saved-error" ? (
         <div className="space-y-2">
           <p role="alert" className="text-ui-base text-destructive">
-            {intl.formatMessage({ id: "settings.personalization.loadFailed" })}
+            {intl.formatMessage({
+              id:
+                prompt.readState === "saved-error"
+                  ? "settings.personalization.restoreAfterReadFailure"
+                  : "settings.personalization.loadFailed",
+            })}
           </p>
-          <Button type="button" variant="outline" size="sm" onClick={() => void prompt.load()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={prompt.saving}
+            onClick={() => void prompt.load()}
+          >
             {intl.formatMessage({ id: "common.retry" })}
           </Button>
         </div>
@@ -109,8 +120,10 @@ function PromptPreferencesEditor() {
           type="button"
           variant="outline"
           size="lg"
+          // 俄语等长文案在单个按钮已占满一行时仍需完整显示。
+          className="h-auto min-h-8 max-w-full whitespace-normal"
           disabled={!prompt.canReset}
-          onClick={prompt.reset}
+          onClick={() => void prompt.reset()}
           data-testid="system-prompt-reset"
         >
           {intl.formatMessage({ id: "settings.personalization.resetSystem" })}

@@ -1,4 +1,8 @@
-import { getIpAddressVersion, getPublicEgressIpBlockReason, normalizeIpAddressLiteral } from "@zcode/contracts";
+import {
+  getIpAddressVersion,
+  getPublicEgressIpBlockReason,
+  normalizeIpAddressLiteral,
+} from "@zcode/contracts";
 import { webFetchError } from "./webfetch-errors.js";
 
 export function assertWebFetchLiteralEgress(url: URL): void {

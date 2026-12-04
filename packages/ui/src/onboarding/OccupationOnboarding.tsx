@@ -7,7 +7,7 @@ import { occupations, type OccupationValue } from "@/onboarding/occupationOption
 import { OnboardingModeSelector } from "@/onboarding/OnboardingModeSelector.js";
 import { OnboardingOccupationGrid } from "@/onboarding/OnboardingOccupationGrid.js";
 import { useOnboardingTrigger } from "@/onboarding/useOnboardingTrigger.js";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useSettings } from "@/hooks/useSettingService.js";
 import { useOnboardingRecordService } from "@/hooks/useOnboardingRecordService.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
@@ -78,6 +78,7 @@ export function OccupationOnboarding({
   const [dismissed, setDismissed] = useState(false);
   const loadDeviceMid = useCallback(() => platform.getDeviceId(), [platform]);
   const [needsOnboarding, markOnboarded] = useOnboardingTrigger({
+    enabled: forkFeatures.automaticOccupationOnboarding,
     onboardingRecord,
     userId,
     loadDeviceMid,
@@ -163,32 +164,12 @@ export function OccupationOnboarding({
     setInterfaceMode,
     mode,
   ]);
-  // 引导再次打开（换账号触发 / 快捷键手动打开）时，用该用户在 record 里的最近作答预填，
-  // 而不是每次都从写死的默认选项开始；跳过页记 null 的字段落默认值。
-  const [latestEntry, setLatestEntry] = useState<OnboardingRecordEntry | null>(null);
-  // 预填异步后到时不得覆盖用户已经做出的选择。
   const userEditedRef = useRef(false);
-  useEffect(() => {
-    if (!onboardingRecord) return;
-    let cancelled = false;
-    onboardingRecord.getLatestEntry().then(
-      (entry) => {
-        if (!cancelled) setLatestEntry(entry);
-      },
-      (cause) => {
-        logger.warn("[occupation-onboarding] 读取预填作答失败", { error: String(cause) });
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [onboardingRecord, userId]);
   const markUserEdited = () => {
     userEditedRef.current = true;
   };
 
-  const applyLatestEntry = () => {
-    const entry = latestEntry;
+  const applyLatestEntry = useEffectEvent((entry: OnboardingRecordEntry | null) => {
     setStep(0);
     setOccupation(
       entry?.occupation && (occupations as readonly string[]).includes(entry.occupation)
@@ -202,19 +183,27 @@ export function OccupationOnboarding({
     setSuggestions(entry?.proactiveSuggestionsEnabled ?? initialMode === "office");
     setMigration(false);
     setError(false);
-  };
+  });
   useEffect(() => {
-    if (!requested) return;
+    // 自动引导关闭时等用户打开问卷才读记录，迟到的预填不能覆盖已编辑的答案。
+    if (!onboardingVisible) return;
     userEditedRef.current = false;
     suggestionsEditedRef.current = false;
-    applyLatestEntry();
-    // latestEntry 异步到达时若引导已打开，重新预填一次（用户未交互前覆盖默认值）。
-  }, [requested]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!onboardingVisible || userEditedRef.current) return;
-    applyLatestEntry();
-    // eslint-disable-line react-hooks/exhaustive-deps
-  }, [latestEntry]);
+    applyLatestEntry(null);
+    if (!onboardingRecord) return;
+    let cancelled = false;
+    void onboardingRecord.getLatestEntry().then(
+      (entry) => {
+        if (!cancelled && !userEditedRef.current) applyLatestEntry(entry);
+      },
+      (cause) => {
+        logger.warn("[occupation-onboarding] 读取预填作答失败", { error: String(cause) });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [onboardingVisible, onboardingRecord, userId]);
   if (!settings) return showChildrenWhileLoading ? <>{children}</> : null;
   // 判定进行中先不渲染，避免引导闪现后立即消失（判定为需引导）或先闪引导再进主界面。
   // 只有疑似首跑（settings 里也没有职业）才等待记录判定；存量用户（已有

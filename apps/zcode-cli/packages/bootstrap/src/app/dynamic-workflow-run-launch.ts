@@ -16,6 +16,7 @@ import {
   ZCODE_DWF_CHILD_COMMAND,
   type CreateSessionTaskLinkInput,
   type SessionId,
+  type TraceContext,
 } from "@zcode/contracts";
 import type { AgentRuntime } from "@zcode/core";
 import { parseModelPickerValue, type ModelSelection } from "@zcode/shared/model-selection";
@@ -85,6 +86,7 @@ interface LaunchDynamicWorkflowRunInput {
   compiled: CompiledDynamicWorkflowScript;
   cwd: string;
   deps: DynamicWorkflowRunServiceDeps;
+  executionTraceContext?: TraceContext;
   /** run 的展示名（`CreateWorkflow` 的可选 `input.name`）：随 EngineConfig 在 createRun 时落 dwf_run.name。 */
   name?: string;
   /**
@@ -311,6 +313,7 @@ export function launchDynamicWorkflowRun(
     }) => {
       const runtime = await deps.createActorRuntime({
         runId,
+        executionTraceContext: input.executionTraceContext,
         sessionId,
         actor,
         persona,

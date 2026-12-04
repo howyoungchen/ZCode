@@ -133,9 +133,13 @@ export async function androidEnv(): Promise<Record<string, string | undefined>> 
     root ? path.join(root, "tools", "bin") : undefined,
     ...(await pathDirectories()),
   ].filter((item): item is string => Boolean(item));
-  const safePaths = await Promise.all(paths.map((item) => externalPath(item, "directory", {
-    allowWorkspace: item === platformTools && sdk?.allowWorkspace === true,
-  })));
+  const safePaths = await Promise.all(
+    paths.map((item) =>
+      externalPath(item, "directory", {
+        allowWorkspace: item === platformTools && sdk?.allowWorkspace === true,
+      }),
+    ),
+  );
   return {
     JAVA_HOME: java,
     ANDROID_HOME: root,

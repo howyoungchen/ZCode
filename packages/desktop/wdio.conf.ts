@@ -4785,10 +4785,11 @@ async function seedUpstreamE2EModelConfig(specs: string[] = []) {
   if (
     isOAuthCredentialRecoverySpec(specs) ||
     usesProviderReadinessColdStartFixture(specs) ||
+    workerSpecsContain(specs, "chatgpt-plan.test.ts") ||
     workerSpecsContain(specs, "generic-fork-welcome.test.ts")
   ) {
     // Bugfix: OAuth 凭据恢复及 provider-readiness 冷启动 fixture 必须保持
-    // 无可用本地模型配置，避免默认 上游 回放 provider 绕过登录/执行门禁。
+    // 无可用本地模型配置，避免默认上游回放 provider 绕过门禁或掩盖只有 ChatGPT 套餐的导航。
     return;
   }
 

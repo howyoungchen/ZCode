@@ -1744,7 +1744,7 @@ const zhCN: Record<string, string> = {
   "welcome.loginFailed": "登录失败",
   "login.title": "欢迎来到 ZCode",
   "login.generic.description": "使用 API Key 连接模型供应商。",
-  "login.generic.anthropicFormat": "Anthropic Messages",
+  "login.generic.anthropicFormat": "Anthropic Messages (/v1/messages)",
   "login.generic.openSettings": "打开模型设置",
   "login.generic.invalidUrl": "请输入 HTTP 或 HTTPS 端点，地址中请勿包含用户名或密码。",
   "login.generic.saveFailed": "无法保存供应商。请检查配置后重试。",
@@ -3713,6 +3713,9 @@ const zhCN: Record<string, string> = {
   "settings.builtinTools.condition.workflow": "随动态工作流模式生效",
   "settings.builtinTools.condition.offPeak": "需要错峰任务能力",
   "settings.builtinTools.condition.runtime": "随会话类型或依赖能力加载",
+  "settings.builtinTools.dependency.Read": "关闭 Read 会限制新会话读取文件和附件。",
+  "settings.builtinTools.dependency.ExitPlanMode":
+    "关闭 ExitPlanMode 后，计划模式将无法提交计划供用户批准。",
   "settings.builtinTools.tool.WebSearch":
     "搜索网页。需要当前模型支持原生网页搜索，且供应商授权可用。",
   "settings.builtinTools.category.files": "文件与 Shell",
@@ -3793,6 +3796,8 @@ const zhCN: Record<string, string> = {
   "settings.personalization.saved": "已保存，新会话生效",
   "settings.personalization.saveFailed": "保存提示词失败。",
   "settings.personalization.loadFailed": "读取提示词失败。",
+  "settings.personalization.restoreAfterReadFailure":
+    "无法读取已保存的提示词。恢复默认会替换已保存的配置。",
   "settings.personalization.localOnly": "请在桌面端打开「设置 → 提示词」进行编辑。",
   "settings.personalization.unsaved": "有未保存的修改",
   "settings.personalization.sizeOverLimit": "系统提示词最多 100 KB，请缩短文本后再保存。",
@@ -6315,6 +6320,8 @@ const zhCN: Record<string, string> = {
   "chat.conversationUsage.modelTime": "模型用时",
   "chat.conversationUsage.toolTime": "工具调用用时",
   "chat.conversationUsage.ttft": "首 token 平均（TTFT）",
+  "chat.conversationUsage.tokenCount": "{count} 个词元",
+  "chat.conversationUsage.tokenRate": "{count} 词元/秒",
   "chat.conversationUsage.tps": "输出速度（TPS）",
   "chat.conversationUsage.cacheHit": "缓存命中",
   "chat.conversationUsage.uncachedInput": "未缓存输入",

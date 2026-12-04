@@ -48,6 +48,7 @@ import type { ISourceServerManagementService } from "@zcode/services";
 import { getPathLeaf } from "@/lib/path.js";
 import { toast } from "@/components/ui/toast.js";
 import { getSourceServerManagementErrorMessage } from "@/lib/sourceServerManagementError.js";
+import { shouldShowDesktopUpdateEntry } from "@/lib/desktopUpdateMenu.js";
 import { Button } from "@/components/ui/button.js";
 import { Switch } from "@/components/ui/switch.js";
 import { cn } from "@/components/lib/utils.js";
@@ -798,6 +799,7 @@ export function SourceServerManagementPanel({
       return;
     switch (presentation.primaryAction) {
       case "update-desktop":
+        if (!shouldShowDesktopUpdateEntry()) return;
         void run("desktop-update", async () => {
           await platform?.executeDesktopCommand(DesktopCommandIds.CheckForUpdates);
         });
@@ -897,7 +899,9 @@ export function SourceServerManagementPanel({
               )}
             </span>
           ) : null}
-          {!isOnline && !identityChangePending ? (
+          {!isOnline &&
+          !identityChangePending &&
+          (presentation.primaryAction !== "update-desktop" || shouldShowDesktopUpdateEntry()) ? (
             <Button
               type="button"
               variant="outline"
@@ -1231,7 +1235,8 @@ export function SourceServerManagementPanel({
               const expanded = expandedDevices.has(server.sourceServerId);
               const showsPrimaryAction =
                 presentation.primaryAction !== "none" &&
-                presentation.primaryAction !== "disconnect";
+                presentation.primaryAction !== "disconnect" &&
+                (presentation.primaryAction !== "update-desktop" || shouldShowDesktopUpdateEntry());
               return (
                 <SourceServerDeviceRow
                   key={server.sourceServerId}
@@ -1675,7 +1680,9 @@ export function SourceServerManagementPanel({
                       ) : null}
                       {serverState.state !== "updating" &&
                       presentation.primaryAction !== "update-server" &&
-                      presentation.primaryAction !== "update-desktop" ? (
+                      presentation.primaryAction !== "update-desktop" &&
+                      (serverState.upgradeTarget !== "controller" ||
+                        shouldShowDesktopUpdateEntry()) ? (
                         <Button
                           type="button"
                           variant="outline"

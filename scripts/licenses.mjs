@@ -16,6 +16,7 @@ import { readVerifiedNotices } from "./third-party-notices.mjs";
 import {
   isAllowedLicenseIdentifier,
   isReviewedLegacyLicense,
+  isReviewedProductionMplLicense,
   legacyLicenseIdentifier,
 } from "./license-identifiers.mjs";
 import { readFile } from "node:fs/promises";
@@ -23,6 +24,7 @@ import {
   readWorkspaceProductionGraph,
   scanInstalledPackages,
   missingProductionPackages,
+  verifyReviewedPackageNotice,
 } from "./third-party-npm.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -79,7 +81,12 @@ function classify(raw) {
     .split(/\s+AND\s+/i)
     .map((x) => x.trim())
     .filter(Boolean);
-  if (and.length > 1 && and.every((x) => isAllowedLicenseIdentifier(x))) return "green";
+  if (and.length > 1 && or.length === 1) {
+    const nonPermissive = and.filter((identifier) => !isAllowedLicenseIdentifier(identifier));
+    if (nonPermissive.length === 0) return "green";
+    // AND 要同时满足全部条款，宽松的一项不能掩盖另一项的审核要求。
+    if (nonPermissive.length === 1) return classify(nonPermissive[0]);
+  }
   const t = or[0] || and[0] || s;
   if (/\bAGPL/i.test(t)) return "red-agpl";
   if (/\bLGPL/i.test(t)) return "yellow-lgpl";
@@ -127,22 +134,33 @@ function weakAllowReason(r) {
 }
 
 if (command === "check") {
+  const overrides = JSON.parse(
+    await readFile(path.join(ROOT, "third-party/npm-overrides.json"), "utf8"),
+  );
+  const mplReviews = new Map(
+    overrides
+      .filter((item) => item.reviewEvidence?.reviewedLicense)
+      .map((item) => [item.package, item]),
+  );
   const bad = [];
-  for (const r of installed.values()) {
+  for (const [key, r] of installed) {
     if (r.bucket === "green" || isReviewedLegacyLicense(r)) continue;
     // 已登记 WEAK_ALLOW 复核结论的构建依赖允许 missing/unresolved 桶：这类包的 license 字段
     // 常缺失或写成 SEE LICENSE IN <file>，无法自动归入 yellow；人工复核记录本身就是放行结论。
     if (!r.isProd && weakAllowReason(r)) continue;
     if (r.bucket.startsWith("yellow") && weakAllowReason(r)) continue;
+    const mplReview = mplReviews.get(key);
+    if (r.isProd && isReviewedProductionMplLicense(r, mplReview)) {
+      await verifyReviewedPackageNotice(scanned.get(key).directory, mplReview.reviewEvidence);
+      continue;
+    }
     bad.push(r);
   }
   if (bad.length) {
     console.error(`✗ license 检查失败：${bad.length} 个包超出 allowlist：`);
     for (const r of bad.sort((a, b) => a.name.localeCompare(b.name)))
       console.error(`  [${r.bucket}] ${r.name}@${r.version} → ${r.license}`);
-    console.error(
-      "\n处置：替换依赖，或在 scripts/licenses.mjs 的 WEAK_ALLOW（构建依赖）/ PROD_REVIEWED（生产依赖）登记人工复核结论。",
-    );
+    console.error("\n处置：替换依赖，或根据 third-party/SPEC.md 核对材料并登记复核结论。");
     process.exit(1);
   }
   await readVerifiedNotices(ROOT, { requireComplete: process.argv.includes("--strict") });

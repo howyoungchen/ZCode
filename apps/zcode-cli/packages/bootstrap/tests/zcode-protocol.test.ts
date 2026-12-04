@@ -3900,6 +3900,11 @@ describe("ZCodeProtocolAgentServer", () => {
       modelContextBudgetStrategy,
     }));
 
+    // Host 用旧请求参数探测能力；只有看到声明才发送新增的严格响应字段。
+    expect(
+      await requestResult(server, { id: 0, method: zcodeProtocolMethods.runtimeCapabilities }),
+    ).toMatchObject({ sessionAppRuntimePreferences: true });
+
     const disabled = zcodeSessionStateSnapshotSchema.parse(
       await requestResult(server, {
         id: 1,

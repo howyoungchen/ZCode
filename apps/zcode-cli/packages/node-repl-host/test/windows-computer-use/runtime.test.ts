@@ -78,7 +78,12 @@ describe("Windows Computer Use runtime", () => {
     const { run, driver, runtime } = fixture();
     await run("get_app_state", { app_ref: appRef });
     expect(await run("key", { app_ref: appRef, text })).not.toMatchObject({ isError: true });
-    expect(driver.key).toHaveBeenCalledWith(expect.anything(), chord, expect.anything(), expect.anything());
+    expect(driver.key).toHaveBeenCalledWith(
+      expect.anything(),
+      chord,
+      expect.anything(),
+      expect.anything(),
+    );
     await runtime.dispose();
   });
 
@@ -91,9 +96,13 @@ describe("Windows Computer Use runtime", () => {
   it("releases the desktop lease immediately after a driver load failure", async () => {
     const { run, loadDriver, acquireLease, release, runtime } = fixture();
     loadDriver.mockRejectedValueOnce(new Error("fixture load failure"));
-    expect(await run("list_apps")).toMatchObject({ structuredContent: { code: "HELPER_UNAVAILABLE" } });
+    expect(await run("list_apps")).toMatchObject({
+      structuredContent: { code: "HELPER_UNAVAILABLE" },
+    });
     expect(release).toHaveBeenCalledOnce();
-    expect(await run("list_apps", {}, { ...context, callId: "second-call" })).not.toMatchObject({ isError: true });
+    expect(await run("list_apps", {}, { ...context, callId: "second-call" })).not.toMatchObject({
+      isError: true,
+    });
     expect(acquireLease).toHaveBeenCalledTimes(2);
     await runtime.dispose();
   });
@@ -101,7 +110,9 @@ describe("Windows Computer Use runtime", () => {
   it("keeps driver cancellation separate from an unconfirmed action", async () => {
     const { run, driver, runtime } = fixture();
     await run("get_app_state", { app_ref: appRef });
-    vi.mocked(driver.type).mockRejectedValueOnce(new DOMException("fixture cancelled", "AbortError"));
+    vi.mocked(driver.type).mockRejectedValueOnce(
+      new DOMException("fixture cancelled", "AbortError"),
+    );
     expect(await run("type", { app_ref: appRef, text: "fixture" })).toMatchObject({
       structuredContent: { code: "CONTROL_STOPPED", action_sent: false },
     });

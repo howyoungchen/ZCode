@@ -15,7 +15,12 @@ import {
   TID_SETTINGS_SECTION_NAV,
   testId,
 } from "@zcode/shared/test-ids";
-import { clickTestIdByDom, readModelProviders, waitForTestIdByDom } from "#e2e/helpers/desktop-app";
+import {
+  clickTestIdByDom,
+  readModelProviders,
+  seedCredentials,
+  waitForTestIdByDom,
+} from "#e2e/helpers/desktop-app";
 import { sel } from "#e2e/helpers/selectors";
 import { openModelProviderSettings } from "#e2e/helpers/settings-model-provider-boundary";
 
@@ -51,6 +56,15 @@ describe("GF-01 通用版首次启动", () => {
     expect(await browser.$(sel(testId(TID_SETTINGS_SECTION_NAV, "shares"))).isExisting()).toBe(
       false,
     );
+    await $('[data-model-provider-detail-scroll="true"]').waitForDisplayed();
+    await waitForTestIdByDom("model-provider-empty");
+    await $('[data-model-provider-navigation-scroll="true"]').waitForExist({ reverse: true });
+    // 模拟通用版打开保留旧登录资料的存储，刷新仍应只更新供应商目录。
+    await seedCredentials("e2e-legacy-zcode-account");
+    const sceneOrigin = await browser.electron.execute(() => process.env.ZCODE_TEST_BASE_URL);
+    if (!sceneOrigin?.startsWith("http://127.0.0.1:"))
+      throw new Error("Missing Client Scenes fixture");
+    await $('button[aria-label="Refresh"]').click();
     await clickTestIdByDom(TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON);
     await waitForTestIdByDom(testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, "custom"));
     expect(await browser.$('[data-provider-template-group="zhipu"]').isExisting()).toBe(false);
@@ -76,6 +90,16 @@ describe("GF-01 通用版首次启动", () => {
     }, DesktopCommandIds.CloseActiveContext);
     await waitForTestIdByDom("generic-provider-setup");
 
+    await browser.$(sel("generic-provider-base-url")).setValue("https://api.example.test/v1");
+    await browser.execute(() => {
+      document
+        .querySelector<HTMLInputElement>('[data-testid="generic-provider-base-url"]')
+        ?.form?.requestSubmit();
+    });
+    expect(await readModelProviders()).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ baseUrl: "https://api.example.test/v1" })]),
+    );
+    await waitForTestIdByDom("generic-provider-setup");
     await browser.$(sel("generic-provider-name")).setValue("GF-01 local API");
     await browser.$(sel("generic-provider-base-url")).setValue("invalid");
     await browser.$(sel(TID_LOGIN_API_KEY_INPUT)).setValue("e2e-generic-fork-fixture");
@@ -98,6 +122,8 @@ describe("GF-01 通用版首次启动", () => {
     await browser.refresh();
     await waitForTestIdByDom(TID_LOGIN_TRIGGER);
     expect(await browser.$(sel("generic-provider-setup")).isExisting()).toBe(false);
+    await $('[data-draft-suggested-prompt="e2e-scheduled-task"]').waitForDisplayed();
+    expect(await $('[data-draft-suggested-prompt="e2e-idle-time-task"]').isExisting()).toBe(false);
     expect(
       await browser
         .$('[aria-label="Mobile remote control"], [aria-label="移动端远程控制"]')
@@ -105,6 +131,7 @@ describe("GF-01 通用版首次启动", () => {
     ).toBe(false);
 
     await openModelProviderSettings();
+    await $('[data-model-provider-navigation-scroll="true"]').waitForDisplayed();
     for (const [id, name, baseUrl, format] of GLM_TEMPLATES) {
       await clickTestIdByDom(TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON);
       await clickTestIdByDom(testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, id));
@@ -123,5 +150,7 @@ describe("GF-01 通用版首次启动", () => {
       );
       expect(await $(sel(TID_OAUTH_LOGIN_BUTTON)).isExisting()).toBe(false);
     }
+    const requests = await fetch(new URL("/__e2e/client-scenes-requests", sceneOrigin));
+    expect(await requests.json()).toEqual({ accountProfileRequests: 0 });
   });
 });

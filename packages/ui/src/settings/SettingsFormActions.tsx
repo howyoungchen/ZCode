@@ -8,9 +8,11 @@ export function SettingsFormActions({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center">
+    <div className="flex flex-wrap items-center gap-2 pt-1">
       {leadingAction}
-      <div className="flex items-center justify-end gap-2 sm:ml-auto">{children}</div>
+      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+        {children}
+      </div>
     </div>
   );
 }

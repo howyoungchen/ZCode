@@ -1,5 +1,5 @@
+import type { LookupOptions } from "node:dns";
 import { lookup as defaultDnsLookup } from "node:dns/promises";
-import http from "node:http";
 import {
   createHttpClientError,
   getIpAddressVersion,
@@ -13,7 +13,11 @@ export type DnsLookup = (
   options: { all: true; verbatim: true },
 ) => Promise<DnsLookupAddress[]>;
 
-type NodeLookupFunction = NonNullable<http.RequestOptions["lookup"]>;
+type LookupCallback = (
+  error: NodeJS.ErrnoException | null,
+  address: string | DnsLookupAddress[],
+  family?: number,
+) => void;
 
 interface PublicEgressLookupOptions {
   signal?: AbortSignal;
@@ -26,16 +30,37 @@ export function defaultPublicDnsLookup(): DnsLookup {
 export function createPublicEgressLookup(
   url: string,
   addresses: DnsLookupAddress[],
-): NodeLookupFunction {
-  return (_hostname, lookupOptions, callback) => {
+): {
+  (hostname: string, callback: LookupCallback): void;
+  (hostname: string, options: LookupOptions | number, callback: LookupCallback): void;
+} {
+  return (
+    _hostname,
+    options: LookupOptions | number | LookupCallback,
+    callback?: LookupCallback,
+  ) => {
+    const done = typeof options === "function" ? options : callback;
+    if (!done) return;
+    const requestedFamily = typeof options === "object" ? options.family : options;
+    const family =
+      requestedFamily === "IPv4" ? 4 : requestedFamily === "IPv6" ? 6 : requestedFamily;
     // 只交付已校验的同一批地址，避免第二次解析更换真正的连接目标。
-    if (lookupOptions.all === true) {
-      callback(null, addresses);
-      return;
+    const eligible =
+      family === 4 || family === 6
+        ? addresses.filter((record) => record.family === family)
+        : addresses;
+    const first = eligible[0];
+    if (!first) {
+      done(
+        createEgressBlockedError(url, "HTTP public egress DNS lookup returned no addresses"),
+        "",
+        0,
+      );
+    } else if (typeof options === "object" && options.all === true) {
+      done(null, eligible);
+    } else {
+      done(null, first.address, first.family);
     }
-    const first = addresses[0];
-    if (first) callback(null, first.address, first.family);
-    else callback(createEgressBlockedError(url, "HTTP public egress DNS lookup returned no addresses"), "", 0);
   };
 }
 export async function resolvePublicEgressAddresses(

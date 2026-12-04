@@ -1184,9 +1184,16 @@ function syncImmediateAppSettings(patch: ReturnType<typeof appSettingsPatchSchem
   if (patch.shortcutBindings !== undefined) {
     // 快捷键改绑：
     // 落盘已完成（useSettings.update 先 await settingService.update 再走本通道），
-    // 这里重建应用菜单 accelerator，并通知所有窗口刷新设置快照 —— 其他窗口的
-    // useAppKeyboard 生效表与设置页跟随更新。先例：setAutoDownloadAndInstallUpdates 的全窗口广播。
+    // 这里重建应用菜单 accelerator，其他窗口通过设置广播重读生效表。
     rebuildMenu();
+  }
+  if (
+    patch.shortcutBindings !== undefined ||
+    patch.builtinToolDenylist !== undefined ||
+    patch.nativeSearchEnhancementsEnabled !== undefined ||
+    patch.dynamicWorkflowMode !== undefined
+  ) {
+    // 内置工具目录依赖提交后的三项设置。各窗口重读同一设置服务，Main 仅转发失效通知。
     for (const win of getApplicationWindowsExcludingCuaIndicator()) {
       if (!win.isDestroyed()) {
         win.webContents.send(PlatformChannels.SettingsChanged);
@@ -2374,15 +2381,19 @@ app.whenReady().then(async () => {
     logger.warn("[embedded-browser-permission] policy bootstrap failed:", error);
   }
 
-  await hydratePendingPostUpdateReleaseNotes(mainSettingService);
+  const desktopAutoUpdateEnabled =
+    forkFeatures.officialAutoUpdate &&
+    ZCODE_PRODUCT_FLAVOR === "production" &&
+    ZCODE_AUTO_UPDATE_ENABLED;
+  if (desktopAutoUpdateEnabled) await hydratePendingPostUpdateReleaseNotes(mainSettingService);
   logWindowsBundledRuntimeIntegrityDiagnostic();
 
   // 启动自动更新检查（后台执行，不阻塞主界面）
   // Preview 身份无论连接哪个后端都不自动更新：stable feed 上只分发正式 ZCode 安装包，
-  // 不向 Preview 渠道提供更新。构建期未启用自动更新时同样不更新
+  // 不向 Preview 渠道提供更新。构建开关与发行策略共同决定正式形态能否更新
   // （见 docs/desktop/build-time-optional-capabilities.md）。
   void initAutoUpdater({
-    enabled: ZCODE_PRODUCT_FLAVOR === "production" && ZCODE_AUTO_UPDATE_ENABLED,
+    enabled: desktopAutoUpdateEnabled,
     onBeforeQuitAndInstall: async () => {
       notifyStabilityLifecycle("update_install");
       await prepareAppQuit("auto-update quitAndInstall", "update-install");

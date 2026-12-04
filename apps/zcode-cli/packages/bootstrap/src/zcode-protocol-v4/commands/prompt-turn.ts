@@ -5,12 +5,17 @@ import { OFF_PEAK_EXECUTION_TOOL_DENYLIST } from "@zcode/shared";
 // activeAbortController，也不等待 projection commit。这样 TurnStarted 之后的任意 Core
 // starting/active 状态都会继续挡住同一 session 的第二次 start。
 import {
+  CHATGPT_PLAN_USER_INPUT,
   type ModelSelection,
   type TurnBackgroundAttribution,
   type TurnInputIntentMetadata,
 } from "@zcode/contracts";
 import type { TurnAttachment } from "@zcode/core";
 import type { ZCodeAutomationBotDeliveryTarget } from "@zcode/shared";
+import {
+  chatGptPlanLocalInputRequiredMessage,
+  isChatGptPlanProvider,
+} from "@zcode/shared/chatgpt-plan";
 import type { SendInputOptions, SendInputResult } from "../../app/types.js";
 import { runWithSessionResidencyFinalization } from "../../session-execution/index.js";
 import type { V4CommandCoreHost, V4SessionRecordView } from "./types.js";
@@ -150,7 +155,11 @@ export class V4PromptRejectedError extends Error {
   readonly turnStartUncertain = false;
 
   constructor(
-    readonly reasonCode: "restoreWarning" | "activePrompt" | typeof MODEL_UNAVAILABLE_REASON_CODE,
+    readonly reasonCode:
+      | "restoreWarning"
+      | "activePrompt"
+      | "fault.command.inputRejected"
+      | typeof MODEL_UNAVAILABLE_REASON_CODE,
     message: string,
   ) {
     super(message);
@@ -172,6 +181,17 @@ export async function preflightPromptTurn(
   record: V4SessionRecordView,
   params: StartPromptTurnParams,
 ): Promise<void> {
+  // 配置应用降级或队列提升可能改变真实选模。以将要交给 Core 的 intent 再校验一次。
+  const providerId =
+    params.intent?.modelSelection?.providerId ??
+    record.app.runtime?.getSessionModelSelection?.()?.providerId ??
+    record.restoredModelSelection?.providerId;
+  if (isChatGptPlanProvider(providerId) && !params.intent?.[CHATGPT_PLAN_USER_INPUT]) {
+    throw new V4PromptRejectedError(
+      "fault.command.inputRejected",
+      chatGptPlanLocalInputRequiredMessage(),
+    );
+  }
   // 排队输入的 execution 只在提升边界应用，准入阶段一律按普通 Selection 预检，供卡失效后提升。
   const usesExecutionSelection =
     params.modelExecution?.selectionScope === "execution" && !params.requireQueue;

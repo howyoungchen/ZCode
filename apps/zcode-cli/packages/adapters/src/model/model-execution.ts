@@ -312,8 +312,7 @@ export class AiSdkModelExecution {
     const isChatGptPlan = providerConfig.access.type === "chatgpt-plan";
     // 静态路由只看 URL，会把手动 Key 一并转发到 ZCode 网关。通用版按 Access 直连供应商。
     const usesDirectEndpoint =
-      isChatGptPlan ||
-      (!forkFeatures.officialAccount && isApiKeyAccess(providerConfig.access));
+      isChatGptPlan || (!forkFeatures.officialAccount && isApiKeyAccess(providerConfig.access));
     const providerTransport =
       this.endpointRoutingPort && !usesDirectEndpoint
         ? createProviderEndpointRoutingFetch({
@@ -1158,7 +1157,8 @@ export function createChatGptPlanResponsesFetch(
       const contentType = response.headers.get("content-type");
       if (
         !response.body ||
-        (contentType !== null && contentType.split(";", 1)[0]?.trim().toLowerCase() !== "text/event-stream")
+        (contentType !== null &&
+          contentType.split(";", 1)[0]?.trim().toLowerCase() !== "text/event-stream")
       ) {
         void response.body?.cancel().catch(() => {});
         throw new ModelProtocolError(
@@ -1171,7 +1171,11 @@ export function createChatGptPlanResponsesFetch(
       // 套餐可能省略 Content-Type。先补头再识别业务错误和首字，避免走小响应整包读取。
       const headers = new Headers(response.headers);
       headers.set("content-type", "text/event-stream");
-      return new Response(response.body, { headers, status: response.status, statusText: response.statusText });
+      return new Response(response.body, {
+        headers,
+        status: response.status,
+        statusText: response.statusText,
+      });
     },
   });
   return async (input, init) => {

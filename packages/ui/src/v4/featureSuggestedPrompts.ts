@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- 推荐语料按表格逐条维护，集中放置便于对照审核。 */
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import finderIcon from "@/onboarding/assets/finder.png";
 import terminalIcon from "@/onboarding/assets/terminal.png";
 import feishuIcon from "@/onboarding/assets/feishu.png";
@@ -10,6 +11,7 @@ import type { DraftSuggestedPromptItem } from "@/v4/draftSuggestedPromptItems.js
 
 type FeatureRecommendedPrompt = DraftSuggestedPromptItem & {
   mode: "office" | "coding";
+  requiresOffPeak?: true;
 };
 
 // 本期推荐按模式硬分池；展示文案和填入正文分别维护。
@@ -137,6 +139,7 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
   {
     id: "feature-recvvsS2usyGu7",
     mode: "office",
+    requiresOffPeak: true,
     iconName: "monitor",
     iconStyle: "plugin",
     label: {
@@ -459,6 +462,7 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
   {
     id: "feature-recvvsWf8gXmsB",
     mode: "coding",
+    requiresOffPeak: true,
     iconName: "git-branch",
     iconStyle: "plugin",
     label: {
@@ -473,6 +477,7 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
   {
     id: "feature-recvvsWf8g0Cg0",
     mode: "coding",
+    requiresOffPeak: true,
     iconName: "git-branch",
     iconStyle: "plugin",
     label: {
@@ -487,6 +492,7 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
   {
     id: "feature-recvvsWf8grDkJ",
     mode: "coding",
+    requiresOffPeak: true,
     iconName: "git-branch",
     iconStyle: "plugin",
     label: {
@@ -547,6 +553,7 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
   {
     id: "feature-coding-idle-external-failures",
     mode: "coding",
+    requiresOffPeak: true,
     iconName: "git-branch",
     iconStyle: "plugin",
     label: {
@@ -562,5 +569,8 @@ export const featureSuggestedPrompts: FeatureRecommendedPrompt[] = [
 
 export function getRecommendedPromptPool(isOfficeMode: boolean): DraftSuggestedPromptItem[] {
   const mode = isOfficeMode ? "office" : "coding";
-  return featureSuggestedPrompts.filter((item) => item.mode === mode);
+  // 闲时专用语料在轮换前就要退出候选池，普通定时任务仍可参与推荐。
+  return featureSuggestedPrompts.filter(
+    (item) => item.mode === mode && (forkFeatures.offPeak || !item.requiresOffPeak),
+  );
 }

@@ -45,9 +45,9 @@ describe("WebFetch tool", () => {
     context.traceContext = { traceId: context.traceId, [CHATGPT_PLAN_USER_INPUT]: true };
     const generate = vi.mocked(model.generateText).getMockImplementation()!;
     vi.mocked(model.generateText).mockImplementationOnce(async (request) => {
-      expect(
-        getCurrentModelInvocationContext()?.traceContext?.[CHATGPT_PLAN_USER_INPUT],
-      ).toBe(true);
+      expect(getCurrentModelInvocationContext()?.traceContext?.[CHATGPT_PLAN_USER_INPUT]).toBe(
+        true,
+      );
       return generate(request);
     });
 
@@ -154,25 +154,28 @@ describe("WebFetch tool", () => {
     expect(getContentRequestCalls(httpClient)).toHaveLength(1);
   });
 
-  it.each(["api.localhost", "api.localhost..", "localhost.."])("rejects local hostname %s before fetching", async (hostname) => {
-    const httpClient = createHttpClient([]);
-    const model = createTestModel("unused");
+  it.each(["api.localhost", "api.localhost..", "localhost.."])(
+    "rejects local hostname %s before fetching",
+    async (hostname) => {
+      const httpClient = createHttpClient([]);
+      const model = createTestModel("unused");
 
-    await expect(
-      webFetchHandler(
-        { url: `https://${hostname}/status`, prompt: "Summarize" },
-        createContext({ httpClient, model }),
-      ),
-    ).rejects.toMatchObject({
-      context: {
-        hostname: hostname.replace(/\.+$/, ""),
-        webFetchCode: "webfetch_invalid_url",
-      },
-    });
-    expect(dnsLookupMock).not.toHaveBeenCalled();
-    expect(httpClient.request).not.toHaveBeenCalled();
-    expect(model.generateText).not.toHaveBeenCalled();
-  });
+      await expect(
+        webFetchHandler(
+          { url: `https://${hostname}/status`, prompt: "Summarize" },
+          createContext({ httpClient, model }),
+        ),
+      ).rejects.toMatchObject({
+        context: {
+          hostname: hostname.replace(/\.+$/, ""),
+          webFetchCode: "webfetch_invalid_url",
+        },
+      });
+      expect(dnsLookupMock).not.toHaveBeenCalled();
+      expect(httpClient.request).not.toHaveBeenCalled();
+      expect(model.generateText).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     ["10.0.0.12", "private IPv4"],

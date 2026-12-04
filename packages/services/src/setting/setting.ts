@@ -24,7 +24,7 @@ export interface ISettingService {
   updateDataBaseDir(newDir: string | undefined): Promise<void>;
   updateBuiltinToolPreference?(
     change: { name: string; enabled: boolean } | { reset: true },
-  ): Promise<void>;
+  ): Promise<AppSettings["builtinToolDenylist"]>;
   /**
    * 读取用户级默认指令文件 `~/.zcode/AGENTS.md`。
    * 文件缺失时返回空 content；filePath 用于排查与 Agent 实际读取路径是否一致。

@@ -44,9 +44,21 @@ test("协议入口识别与普通 prompt 调用保持分离", () => {
 });
 
 test("协议一次性诊断与常驻服务、普通输入分离", () => {
-  assert.equal(contract.isProtocolInspectionInvocation(["app-server", "--inspect", "fixed-system-prompt"]), true);
-  assert.equal(contract.isProtocolInspectionInvocation(["agent-server", "--inspect=system-prompt"]), true);
+  assert.equal(
+    contract.isProtocolInspectionInvocation(["app-server", "--inspect", "fixed-system-prompt"]),
+    true,
+  );
+  assert.equal(
+    contract.isProtocolInspectionInvocation(["agent-server", "--inspect=system-prompt"]),
+    true,
+  );
   assert.equal(contract.isProtocolInspectionInvocation(["app-server", "--stdio"]), false);
-  assert.equal(contract.isProtocolInspectionInvocation(["app-server", "--", "--inspect=system-prompt"]), false);
-  assert.equal(contract.isProtocolInspectionInvocation(["--prompt", "app-server --inspect system-prompt"]), false);
+  assert.equal(
+    contract.isProtocolInspectionInvocation(["app-server", "--", "--inspect=system-prompt"]),
+    false,
+  );
+  assert.equal(
+    contract.isProtocolInspectionInvocation(["--prompt", "app-server --inspect system-prompt"]),
+    false,
+  );
 });

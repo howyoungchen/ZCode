@@ -3,6 +3,7 @@ import { createTestModelSelection } from "./test-model-selection.js";
 import { createTestModelFormatProperties } from "./test-runtime-model.js";
 import { join, resolve } from "node:path";
 import {
+  CHATGPT_PLAN_USER_INPUT,
   CoreErrorType,
   READ_IMAGE_MAX_BASE64_BYTES,
   READ_IMAGE_TARGET_BYTES,
@@ -4182,6 +4183,7 @@ describe("AgentRuntime session persistence", () => {
     const modelRequests: ModelInputMessage[][] = [];
     const reasoningLevels: Array<string | undefined> = [];
     const objective = "帮我写一篇 AI 存在意义论文";
+    const localTitleAuthorizations: Array<true | undefined> = [];
     const defaultModel = createTestModelSelection("test-provider/default-model", {});
     const runtime = createTestAgentRuntime(
       sessionId,
@@ -4199,6 +4201,9 @@ describe("AgentRuntime session persistence", () => {
           async generateText(request, observation) {
             modelRequests.push(request.messages);
             reasoningLevels.push(observation.model.options.reasoningLevel);
+            localTitleAuthorizations.push(
+              observation.invocationContext?.traceContext?.[CHATGPT_PLAN_USER_INPUT],
+            );
             return {
               finishReason: "stop",
               text: '{"title":"AI 存在意义论文"}',
@@ -4214,6 +4219,7 @@ describe("AgentRuntime session persistence", () => {
     const target = await store.setTarget({ objective, sessionID: sessionId, status: "active" });
     await runtime.recordExternalUserPrompt(objective, {
       goalSummaryTargetID: target.targetID,
+      intent: { [CHATGPT_PLAN_USER_INPUT]: true },
     });
     await waitFor(async () => {
       const storedTarget = await store.readTarget({ sessionID: sessionId });
@@ -4231,6 +4237,7 @@ describe("AgentRuntime session persistence", () => {
 
     expect(modelRequests).toHaveLength(1);
     expect(reasoningLevels).toEqual(["low"]);
+    expect(localTitleAuthorizations).toEqual([true]);
     expect(session?.title).toBe("AI 存在意义论文");
     expect(storedTarget?.summaryTitle).toBe("AI 存在意义论文");
     expect(summaryEvent?.payload).toMatchObject({

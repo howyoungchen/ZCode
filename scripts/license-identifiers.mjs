@@ -16,3 +16,14 @@ export function legacyLicenseIdentifier(pkg) {
 export function isReviewedLegacyLicense(pkg) {
   return reviewed.has(`${pkg.name}@${pkg.version}`) && pkg.license === "MIT/X11";
 }
+
+export function isReviewedProductionMplLicense(pkg, record) {
+  // 复核绑定实际发布的版本与完整许可表达式，不能只匹配 MPL 前缀或包名。
+  return (
+    (pkg.license === "MPL-2.0" || pkg.license === "MIT AND MPL-2.0") &&
+    record?.package === `${pkg.name}@${pkg.version}` &&
+    record.reviewEvidence?.reviewedLicense === pkg.license &&
+    Boolean(record.reviewEvidence.correspondingSources?.length) &&
+    (pkg.license === "MPL-2.0" || Boolean(record.reviewEvidence.packageNotice))
+  );
+}

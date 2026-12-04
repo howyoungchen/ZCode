@@ -34,7 +34,7 @@ WebFetch 从当前 Agent runtime 发出请求。每个 GET（含允许的重定�
 - 每次真实 GET 前必须执行 URL 字面量 egress guard：拒绝 `.localhost`、loopback、
   link-local、private、carrier-grade NAT、multicast、unspecified、broadcast、reserved 等
   非公网字面量 IP。移除域名末尾的全部点再识别 localhost。`public-egress-ip.ts` 负责
-  字面量和 DNS 地址分类。IPv4-mapped IPv6 沿用 IPv4 限制，地址转换、隧道、丢弃和文档等特殊网段拒绝出站。
+  字面量和 DNS 地址分类。IPv4-mapped IPv6 沿用 IPv4 限制，地址转换（含 IPv4-translated IPv6）、隧道、丢弃和文档等特殊网段拒绝出站。连接阶段按 Node 查询选项从预检通过的结果选择地址族。
 - prompt 不能为空，最大 8000 字符。
 - prompt 描述要提取的信息，不能替代权限。
 - 如果有 MCP 提供的认证 web fetch，应优先使用 MCP 工具。

@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { AppInfo, WindowInfo, WindowStateOutput } from "@trycua/cua-driver";
 import { z } from "zod";
-import { isAbortError, jsonBlock, WindowsComputerUseError, type ComputerUseResult } from "./error.js";
+import {
+  isAbortError,
+  jsonBlock,
+  WindowsComputerUseError,
+  type ComputerUseResult,
+} from "./error.js";
 import type { WindowTarget, WindowsActionReceipt, WindowsDriver } from "./native.js";
 
 const appRefSchema = z.union([
@@ -48,19 +53,26 @@ const schemas = {
   type: z.strictObject({ ...actionOptions, text: z.string().min(1).max(8192) }),
   key: z.strictObject({
     ...actionOptions,
-    text: z.string().trim().min(1).max(64).transform((text, ctx) => {
-      // 末尾的加号可以是实际按键。先识别它，再验证分隔后的每个修饰项。
-      if (text === "+") return { key: "+", modifiers: [] };
-      const beforeLast = text.slice(0, -1).trimEnd();
-      const isPlus = text.endsWith("+") && beforeLast.endsWith("+");
-      const parts = (isPlus ? beforeLast.slice(0, -1) : text).split("+").map((part) => part.trim());
-      const key = isPlus ? "+" : parts.pop();
-      if (!key || parts.some((part) => !part)) {
-        ctx.addIssue({ code: "custom", message: "A key and nonempty modifiers are required" });
-        return z.NEVER;
-      }
-      return { key, modifiers: parts };
-    }),
+    text: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .transform((text, ctx) => {
+        // 末尾的加号可以是实际按键。先识别它，再验证分隔后的每个修饰项。
+        if (text === "+") return { key: "+", modifiers: [] };
+        const beforeLast = text.slice(0, -1).trimEnd();
+        const isPlus = text.endsWith("+") && beforeLast.endsWith("+");
+        const parts = (isPlus ? beforeLast.slice(0, -1) : text)
+          .split("+")
+          .map((part) => part.trim());
+        const key = isPlus ? "+" : parts.pop();
+        if (!key || parts.some((part) => !part)) {
+          ctx.addIssue({ code: "custom", message: "A key and nonempty modifiers are required" });
+          return z.NEVER;
+        }
+        return { key, modifiers: parts };
+      }),
     repeat: z.literal(1).optional(),
   }),
   request_access: z.strictObject({ capabilities: z.array(z.string()).optional() }),

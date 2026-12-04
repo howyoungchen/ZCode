@@ -8,6 +8,10 @@ WebFetch 字面量与实际连接的 DNS 结果共用公网过滤。工具端禁
 
 WebFetch 的每次实际 GET 走 HTTP adapter 的公网出口策略，检查决策应用到连接使用的地址。工具按原权限流程处理 URL、重定向、取消与大小限制。代理侧解析无法验证时请求按公网出口策略失败，并报告具体限制。参见 [WebFetch](05-webfetch.md) 和 [WebSearch](13-websearch.md)。
 
+公网分类覆盖 IPv4-translated IPv6。HTTP adapter 只向连接返回已验证的本次 DNS 地址，并支持按调用方要求筛选地址族。WebSearch 同时接受流里的独立来源事件与结构化搜索结果，去掉没有有效 URL 的条目，空标题保持可选。Explore 与父会话共享增强搜索条件，取工具列表和生成提示词时都遵循该条件。
+
+已保存工作流手动启动和恢复继承当前本机输入的套餐授权，并限定在这一世 actor 的执行上下文。既有 run 日志可重放，自动恢复从自身来源重新判断授权。
+
 工具 schema、顺序与描述是固定字节（tools 段字节进入缓存前缀）：`@zcode/contracts` 里的工具 JSON Schema 都由
 `toToolJsonSchema` 生成，规则见下面「工具 JSON Schema 生成」；core 里的会话控制工具与 ReadTopicResource 直接调用
 zod 的 `toJSONSchema`，ReplyToChannel 的输入 schema 是手写的。属性声明顺序不变；ToolSearch 输入 schema 走同一入口。

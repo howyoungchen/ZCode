@@ -52,6 +52,7 @@ interface UseModelProviderNavigationOptions {
    */
   entitledAccountProviderIds?: ReadonlySet<string>;
   modelProvidersLoading?: boolean;
+  chatGptPlanConnected?: boolean;
   displayOrder?: ProviderOrderView;
   codingPlanEntitlements?: Partial<Record<string, CodingPlanEntitlementState>>;
   providerFamilyDomain?: ProviderFamilyDomain | null;
@@ -74,6 +75,7 @@ export function useModelProviderNavigation({
   modelProviders,
   entitledAccountProviderIds = new Set(),
   modelProvidersLoading = false,
+  chatGptPlanConnected = false,
   displayOrder,
   codingPlanEntitlements = {},
   providerFamilyDomain = null,
@@ -230,18 +232,30 @@ export function useModelProviderNavigation({
       {
         id: "custom",
         title: intl.formatMessage({ id: "settings.modelProvider.customTitle" }),
-        items: customProviders.map((provider) => ({
-          key: createCustomProviderNodeKey(provider.providerId),
-          type: "custom" as const,
-          label: getProviderFormLabel(provider),
-          provider,
-          statusActive: provider.executable === true,
-        })),
+        items: [
+          ...customProviders.map((provider) => ({
+            key: createCustomProviderNodeKey(provider.providerId),
+            type: "custom" as const,
+            label: getProviderFormLabel(provider),
+            provider,
+            statusActive: provider.executable === true,
+          })),
+          ...(chatGptPlanConnected
+            ? [
+                {
+                  key: "chatgpt-plan" as const,
+                  type: "chatgptPlan" as const,
+                  label: intl.formatMessage({ id: "chatgptPlan.title" }),
+                },
+              ]
+            : []),
+        ],
       },
     ];
 
     return groups.filter((group) => group.id !== "preset" || forkFeatures.officialAccount);
   }, [
+    chatGptPlanConnected,
     customProviders,
     codingPlanItems,
     connectionModeCodingPlanItems,
@@ -249,7 +263,6 @@ export function useModelProviderNavigation({
     // 语言切换时 provider/权益引用可能不变，必须依赖 intl 才能刷新旧 locale 的文案。
     intl,
     connectionSelections,
-    pendingConnectionSelections,
     presetProviders,
     modelProviders,
   ]);
@@ -329,13 +342,7 @@ export function useModelProviderNavigation({
     if (selectedNodeKey !== fallbackNodeKey) {
       setSelectedNodeKey(fallbackNodeKey);
     }
-  }, [
-    fallbackNodeKey,
-    selectedNavItem,
-    selectedNodeKey,
-    setSelectedNodeKey,
-    sideNavigationItemByKey,
-  ]);
+  }, [fallbackNodeKey, selectedNodeKey, setSelectedNodeKey, sideNavigationItemByKey]);
 
   return {
     navigationGroups,

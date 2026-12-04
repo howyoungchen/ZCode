@@ -156,20 +156,22 @@ export function ProviderTemplatePickerHeader({
 }: {
   title: string;
   backLabel: string;
-  onBack: () => void;
+  onBack?: () => void;
 }) {
   return (
     <div className="flex items-center gap-3">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        data-testid={TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON}
-        aria-label={backLabel}
-        onClick={onBack}
-      >
-        <ArrowLeftIcon className="size-4" aria-hidden="true" />
-      </Button>
+      {onBack ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          data-testid={TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON}
+          aria-label={backLabel}
+          onClick={onBack}
+        >
+          <ArrowLeftIcon className="size-4" aria-hidden="true" />
+        </Button>
+      ) : null}
       <h2 className="text-ui-lg font-semibold text-foreground">{title}</h2>
     </div>
   );

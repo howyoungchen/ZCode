@@ -67,10 +67,17 @@ function setSettingsSnapshot(cacheKey: string, snapshot: SettingsSnapshot): void
   }
 }
 
-async function refreshSharedSettings(cacheKey: string, getSettings: () => Promise<AppSettings>) {
+async function refreshSharedSettings(
+  cacheKey: string,
+  getSettings: () => Promise<AppSettings>,
+  afterPendingRead = false,
+) {
   const inflight = inflightRefreshes.get(cacheKey);
   if (inflight) {
-    return inflight;
+    await inflight;
+    // 设置变更事件发生时，已发出的读取可能来自提交前。等待后合并到同一次新读取。
+    if (afterPendingRead) return refreshSharedSettings(cacheKey, getSettings);
+    return;
   }
 
   setSettingsSnapshot(cacheKey, {
@@ -147,10 +154,10 @@ export function useSettings(options: { cacheKey?: string; services?: IServiceAcc
   useEffect(() => {
     return (
       platform.onSettingsChanged?.(() => {
-        void refresh();
+        void refreshSharedSettings(cacheKey, () => settingService.get(), true);
       }) ?? (() => {})
     );
-  }, [platform, refresh]);
+  }, [cacheKey, platform, settingService]);
 
   const update = useCallback(
     async (
@@ -258,52 +265,59 @@ export function usePromptPreferences() {
       loadRequestId,
       readState: sameService && current.readState === "ready" ? "ready" : "loading",
     });
-    try {
-      const [saved, defaultText] = await Promise.all([
-        settingService.getPromptPreferences?.(),
-        zcodeAgentService.getDefaultFixedSystemPrompt(),
-      ]);
-      if (!saved) throw new Error("Prompt preferences unavailable");
-      const received = editableSystemPrompt(saved, defaultText);
-      promptPreferencesStore.setState((latest) => {
-        if (latest.generation !== generation || latest.loadRequestId !== loadRequestId)
-          return latest;
-        const keepDraft = latest.draft !== latest.baseline && received === latest.baseline;
-        return {
-          draft: keepDraft ? latest.draft : received,
-          baseline: received,
-          defaultSystemPrompt: defaultText,
-          readState: "ready",
-        };
-      });
-    } catch (error) {
+    const [saved, defaults] = await Promise.allSettled([
+      settingService.getPromptPreferences?.(),
+      zcodeAgentService.getDefaultFixedSystemPrompt(),
+    ]);
+    if (saved.status === "rejected" || !saved.value || defaults.status === "rejected") {
+      const failed = defaults.status === "rejected" ? defaults : saved;
+      const error = failed.status === "rejected" ? failed.reason : undefined;
       logger.warn("[PromptPreferences] 读取提示词失败", {
         errorName: error instanceof Error ? error.name : "Unknown",
       });
-      promptPreferencesStore.setState((latest) =>
-        latest.generation === generation && latest.loadRequestId === loadRequestId
-          ? { readState: "error" }
-          : latest,
-      );
+      promptPreferencesStore.setState((latest) => {
+        if (latest.generation !== generation || latest.loadRequestId !== loadRequestId)
+          return latest;
+        // 只有已保存配置读取失败且默认正文可读，才开放显式覆盖恢复。
+        if (saved.status === "rejected" && defaults.status === "fulfilled") {
+          return { readState: "saved-error", defaultSystemPrompt: defaults.value };
+        }
+        return { readState: "error" };
+      });
+      return;
     }
+    const received = editableSystemPrompt(saved.value, defaults.value);
+    promptPreferencesStore.setState((latest) => {
+      if (latest.generation !== generation || latest.loadRequestId !== loadRequestId) return latest;
+      const keepDraft = latest.draft !== latest.baseline && received === latest.baseline;
+      return {
+        draft: keepDraft ? latest.draft : received,
+        baseline: received,
+        defaultSystemPrompt: defaults.value,
+        readState: "ready",
+      };
+    });
   }, [settingService, zcodeAgentService]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const dirty = draft !== baseline;
-  const overLimit = encoder.encode(draft).length > APP_PROMPT_MAX_BYTES;
+  const dirty = readState === "ready" && draft !== baseline;
+  const overLimit = readState === "ready" && encoder.encode(draft).length > APP_PROMPT_MAX_BYTES;
   const canEdit = readState === "ready" && !saving;
   const systemRequired = readState === "ready" && !draft.trim();
   const canSave = canEdit && dirty && !overLimit && !systemRequired;
+  const canReset =
+    !saving && (readState === "saved-error" || (canEdit && draft !== defaultSystemPrompt));
 
-  const save = async () => {
+  const persist = async (systemPrompt: string | null, savedText: string) => {
     const current = promptPreferencesStore.getState();
     if (
-      !canSave ||
       current.saving ||
       current.generation !== state.generation ||
+      current.loadRequestId !== state.loadRequestId ||
+      current.service !== settingService ||
       current.draft !== draft
     ) {
       return;
@@ -312,12 +326,15 @@ export function usePromptPreferences() {
     // 保存已开始时，任何在途读取都不能再覆盖这次提交的基线或草稿。
     promptPreferencesStore.setState({ saving: true, loadRequestId: current.loadRequestId + 1 });
     try {
-      const result = await settingService.savePromptPreferences?.({
-        systemPrompt: draft === defaultSystemPrompt ? null : draft,
-      });
+      const result = await settingService.savePromptPreferences?.({ systemPrompt });
       if (!result) throw new Error("Prompt preferences unavailable");
       if (promptPreferencesStore.getState().generation !== generation) return;
-      promptPreferencesStore.setState({ saving: false, baseline: draft });
+      promptPreferencesStore.setState({
+        saving: false,
+        draft: savedText,
+        baseline: savedText,
+        readState: "ready",
+      });
       toast(intl.formatMessage({ id: "settings.personalization.saved" }));
     } catch (error) {
       logger.warn("[PromptPreferences] 保存提示词失败", {
@@ -331,17 +348,27 @@ export function usePromptPreferences() {
 
   return {
     canEdit,
-    canReset: canEdit && draft !== defaultSystemPrompt,
+    canReset,
     canSave,
     dirty,
     draft,
     load,
     overLimit,
     readState,
+    saving,
     systemRequired,
-    save,
+    save: async () => {
+      if (canSave) await persist(draft === defaultSystemPrompt ? null : draft, draft);
+    },
     update: (draft: string) => promptPreferencesStore.setState({ draft }),
     cancel: () => promptPreferencesStore.setState({ draft: baseline }),
-    reset: () => promptPreferencesStore.setState({ draft: defaultSystemPrompt }),
+    reset: async () => {
+      if (!canReset) return;
+      if (readState === "saved-error") {
+        await persist(null, defaultSystemPrompt);
+      } else {
+        promptPreferencesStore.setState({ draft: defaultSystemPrompt });
+      }
+    },
   };
 }

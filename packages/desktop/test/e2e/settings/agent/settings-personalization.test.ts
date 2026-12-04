@@ -33,11 +33,11 @@ async function selectSection(id: string) {
   await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, id), { timeout: 15000 });
 }
 
-async function openPrompts() {
+async function openPrompts({ waitForEditor = true } = {}) {
   await clickTestIdByDom(TID_TASK_SETTINGS_BUTTON, { timeout: 15000 });
   await $(sel(TID_SETTINGS_PAGE)).waitForDisplayed({ timeout: 15000 });
   await selectSection("personalization");
-  await $(sel(SYSTEM)).waitForEnabled({ timeout: 15000 });
+  if (waitForEditor) await $(sel(SYSTEM)).waitForEnabled({ timeout: 15000 });
 }
 
 async function expectSaved(value: unknown) {
@@ -134,6 +134,54 @@ describe("GF-04 提示词设置", () => {
     expect(await $(sel(TID_SETTINGS_PERSONALIZATION_SAVE)).isEnabled()).toBe(false);
   });
 
+  it("窄容器中俄语的提示词操作按钮完整显示", async () => {
+    await openPrompts();
+    const initialLocale = await browser.execute(() => document.documentElement.lang);
+    try {
+      await browser.execute(() => {
+        const actions = Reflect.get(window, "__testActions") as { setLocale(value: string): void };
+        actions.setLocale("ru-RU");
+      });
+      await browser.waitUntil(() =>
+        browser.execute(() => document.documentElement.lang === "ru-RU"),
+      );
+      const layout = await browser.execute((saveTestId) => {
+        const save = document.querySelector<HTMLElement>(`[data-testid="${saveTestId}"]`);
+        const buttons = save?.parentElement;
+        if (!buttons) throw new Error("Missing settings actions");
+        const before = buttons.style.maxWidth;
+        buttons.style.maxWidth = "300px";
+        try {
+          const bounds = buttons.getBoundingClientRect();
+          const children = Array.from(buttons.querySelectorAll("button"));
+          const positions = children.map((child) => {
+            const { left, right, top } = child.getBoundingClientRect();
+            return {
+              label: child.textContent,
+              left: left - bounds.left,
+              right: right - bounds.left,
+              top,
+            };
+          });
+          return {
+            count: children.length,
+            wraps: new Set(positions.map(({ top }) => top)).size > 1,
+            fits: positions.every(({ left, right }) => left >= -1 && right <= bounds.width + 1),
+            positions,
+          };
+        } finally {
+          buttons.style.maxWidth = before;
+        }
+      }, TID_SETTINGS_PERSONALIZATION_SAVE);
+      expect(layout).toMatchObject({ count: 3, wraps: true, fits: true });
+    } finally {
+      await browser.execute((locale) => {
+        const actions = Reflect.get(window, "__testActions") as { setLocale(value: string): void };
+        actions.setLocale(locale);
+      }, initialLocale);
+    }
+  });
+
   it("回显旧追加格式的系统正文，保存后写入单字段", async () => {
     const old = { mode: "append", content: "E2E_GF04_LEGACY" };
     await writeFile(promptPath(), JSON.stringify(old));
@@ -159,6 +207,28 @@ describe("GF-04 提示词设置", () => {
     await clickTestIdByDom("system-prompt-reset", { timeout: 15000 });
     await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, { timeout: 15000 });
     await expectSaved({ systemPrompt: null });
+  });
+
+  it("损坏的提示词配置可直接恢复默认，重试读取不会替换文件", async () => {
+    const invalid = '{"systemPrompt":';
+    await writeFile(promptPath(), invalid);
+    await openPrompts({ waitForEditor: false });
+    const retry = $("button=Retry");
+    await retry.waitForDisplayed({ timeout: 15000 });
+    expect(await $(sel(SYSTEM)).isEnabled()).toBe(false);
+    await retry.click();
+    await retry.waitForDisplayed({ timeout: 15000 });
+    expect(await readFile(promptPath(), "utf8")).toBe(invalid);
+
+    await clickTestIdByDom("system-prompt-reset", { timeout: 15000 });
+    await expectSaved({ systemPrompt: null });
+    await $(sel(SYSTEM)).waitForEnabled({ timeout: 15000 });
+    const builtIn = await $(sel(SYSTEM)).getValue();
+    expect(builtIn).toMatch(/^You are ZCode, an interactive agent/u);
+    await selectSection("general");
+    await selectSection("personalization");
+    await $(sel(SYSTEM)).waitForEnabled({ timeout: 15000 });
+    expect(await $(sel(SYSTEM)).getValue()).toBe(builtIn);
   });
 
   it("拦截空系统正文和超限 UTF-8 内容", async () => {

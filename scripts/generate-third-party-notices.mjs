@@ -126,6 +126,11 @@ export async function generateThirdPartyNotices(root = repositoryRoot) {
       (item) =>
         `- ${item.name}@${item.version} — ${typeof item.license === "string" ? item.license : JSON.stringify(item.license)}${item.acceptedMissingNotice ? `; ${item.acceptedMissingNotice}` : ""}`,
     ),
+    "## Corresponding source for MPL-2.0 components",
+    "The source locations below identify the exact versions of the MPL-2.0 covered components distributed in executable form. The full MPL-2.0 terms and the Cua Driver runtime notice are reproduced under License and NOTICE texts.",
+    ...overrides
+      .filter((item) => item.reviewEvidence?.reviewedLicense)
+      .map((item) => `- ${item.package}: ${item.reviewEvidence.correspondingSources.join(" · ")}`),
     "## Source evidence limitations",
     "Some publishers provide only a license identifier or a short README license section instead of a complete LICENSE file. For the following packages the supplied material explicitly identifies publisher metadata and standard terms; it is not represented as an original upstream LICENSE file. Any available README copyright notice is retained:",
     ...overrides

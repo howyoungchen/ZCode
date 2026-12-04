@@ -2325,10 +2325,15 @@ describe("v4 原生 resumeWorkflowRun", () => {
     const record = makeRecord({ sessionId: "s1", resumeWorkflowRun });
     const host = makeHost({ getRecord: (id) => (id === "s1" ? record : undefined) });
 
-    await new V4CommandExecutor(host).execute(
-      envelope("resumeWorkflowRun", { workId: "dwfrun-1", name: "Nightly audit" }),
-    );
-    expect(resumeWorkflowRun).toHaveBeenCalledWith({ workId: "dwfrun-1", name: "Nightly audit" });
+    await new V4CommandExecutor(host).execute({
+      ...envelope("resumeWorkflowRun", { workId: "dwfrun-1", name: "Nightly audit" }),
+      localChatGptPlanInput: true,
+    });
+    expect(resumeWorkflowRun).toHaveBeenCalledWith({
+      workId: "dwfrun-1",
+      name: "Nightly audit",
+      localChatGptPlanInput: true,
+    });
   });
 
   it("name 缺席时不落成 undefined 键", async () => {
@@ -2406,17 +2411,19 @@ describe("v4 原生 startSavedWorkflow", () => {
     const record = makeRecord({ sessionId: "s1", startSavedWorkflow });
     const host = makeHost({ getRecord: (id) => (id === "s1" ? record : undefined) });
 
-    const result = await new V4CommandExecutor(host).execute(
-      envelope("startSavedWorkflow", {
+    const result = await new V4CommandExecutor(host).execute({
+      ...envelope("startSavedWorkflow", {
         name: "deep-research",
         scope: "global",
         args: { topic: "adaptive concurrency" },
       }),
-    );
+      localChatGptPlanInput: true,
+    });
     expect(startSavedWorkflow).toHaveBeenCalledWith({
       name: "deep-research",
       scope: "global",
       args: { topic: "adaptive concurrency" },
+      localChatGptPlanInput: true,
     });
     expect(result).toEqual({
       type: "startSavedWorkflow",

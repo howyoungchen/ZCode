@@ -102,6 +102,7 @@ function buildApplicationMenuTemplate(options: {
     getLabel(id).replaceAll("{appName}", app.name);
   const stdioTapState = readZCodeStdioTapDevState();
   const isLocalDevelopmentRuntime = !app.isPackaged;
+  const showUpdateEntry = forkFeatures.officialAutoUpdate && ZCODE_PRODUCT_FLAVOR === "production";
   const currentZoomLevel = clampDesktopZoomLevel(options.currentZoomLevel ?? 0);
   const canResetZoom = currentZoomLevel !== 0;
   const canZoomIn = currentZoomLevel < DESKTOP_ZOOM_MAX_LEVEL;
@@ -122,7 +123,7 @@ function buildApplicationMenuTemplate(options: {
                 click: () => void options.executeDesktopCommand(DesktopCommandIds.ShowAbout),
               },
               // 更新入口跟随产品身份：Preview 禁用更新器，生产后端的 Preview 也不例外。
-              ...(ZCODE_PRODUCT_FLAVOR === "production"
+              ...(showUpdateEntry
                 ? [
                     {
                       id: CHECK_FOR_UPDATE_MENU_ID,
@@ -263,7 +264,7 @@ function buildApplicationMenuTemplate(options: {
                 label: getLabel(desktopMenuMessageIds.helpAbout),
                 click: () => void options.executeDesktopCommand(DesktopCommandIds.ShowAbout),
               },
-              ...(ZCODE_PRODUCT_FLAVOR === "production"
+              ...(showUpdateEntry
                 ? [
                     {
                       id: CHECK_FOR_UPDATE_MENU_ID,

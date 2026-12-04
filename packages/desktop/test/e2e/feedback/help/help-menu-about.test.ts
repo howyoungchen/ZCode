@@ -29,6 +29,7 @@ if (expectedFlavor !== "production" && expectedFlavor !== "preview") {
   throw new Error("请设置 ZCODE_E2E_HELP_MENU_FLAVOR=production 或 preview，并构建对应产品身份");
 }
 const production = expectedFlavor === "production";
+const showsUpdateEntry = production && forkFeatures.officialAutoUpdate;
 
 async function enterWorkspace() {
   // 隔离 HOME 首次启动与刷新都可能显示引导，使用产品支持的 Escape 退出。
@@ -194,7 +195,7 @@ describe(`问号菜单应用入口（${expectedFlavor}）`, () => {
       "Copy device MID",
       "Resource manager",
       "Preinstalled tools",
-      ...(production ? ["Check for updates"] : []),
+      ...(showsUpdateEntry ? ["Check for updates"] : []),
       "About ZCode",
     ]);
     expect(await $$('[role="menu"] [role="separator"]')).toHaveLength(
@@ -210,7 +211,7 @@ describe(`问号菜单应用入口（${expectedFlavor}）`, () => {
   it("HM-02 更新状态事件、禁用状态与关闭重开", async function () {
     this.timeout(60_000);
     await openMenu();
-    if (!production) {
+    if (!showsUpdateEntry) {
       await publishState({ kind: "update-downloaded", enabled: true, version: "99.0.0" });
       expect((await menuLabels()).some((label) => label.includes("Restart to update"))).toBe(false);
       expect(await menuLabels()).not.toContain("Check for updates");
@@ -242,10 +243,10 @@ describe(`问号菜单应用入口（${expectedFlavor}）`, () => {
     await publishState({ kind: "idle", enabled: true });
   });
 
-  it("HM-03 production 真实检查命令收到开发包回执，Preview 无入口", async function () {
+  it("HM-03 发行策略允许时可检查更新，关闭时隐藏入口", async function () {
     this.timeout(60_000);
     await openMenu();
-    if (!production) {
+    if (!showsUpdateEntry) {
       expect(await menuLabels()).not.toContain("Check for updates");
       await closeMenu();
       return;
@@ -308,7 +309,7 @@ describe(`问号菜单应用入口（${expectedFlavor}）`, () => {
       "复制设备 MID",
       "资源管理器",
       "预装工具",
-      ...(production ? ["检查更新"] : []),
+      ...(showsUpdateEntry ? ["检查更新"] : []),
       "关于 ZCode",
     ]);
     expect(await $$('[role="menu"] [role="separator"]')).toHaveLength(

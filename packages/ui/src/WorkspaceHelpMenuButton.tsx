@@ -58,6 +58,10 @@ export function WorkspaceHelpMenuButton({
   const updateMenu = useDesktopUpdateMenu(isDesktop);
   const openFeedbackSubmit = useFeedbackStore((state) => state.openSubmit);
   const openFeatureRequest = useFeedbackStore((state) => state.openFeatureRequest);
+  if (!isDesktop && !forkFeatures.officialAccount && !forkFeatures.cloudFeedback) {
+    // 独立 Web 没有桌面诊断操作，关闭官方入口后没有可展开的菜单项。
+    return null;
+  }
   const helpMenuLabel = intl.formatMessage({ id: "workspaceHeader.help.menu" });
   const helpMenuActions = createHelpMenuActionHandlers({
     platform,

@@ -2,6 +2,8 @@ import type { SettingsSectionId } from "@/lib/settingsNavigation.js";
 
 export interface SettingsSearchAvailability {
   desktop: boolean;
+  desktopUpdates: boolean;
+  relayRemoteControl: boolean;
   macDesktop: boolean;
   windowsHost: boolean;
   tray: boolean;
@@ -82,13 +84,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "settings.receivePreviewUpdates",
     section: "general",
     description: "settings.receivePreviewUpdatesDescription",
-    visibility: "desktop",
+    visibility: "desktopUpdates",
   },
   {
     id: "settings.autoDownloadAndInstallUpdates",
     section: "general",
     description: "settings.autoDownloadAndInstallUpdatesDescription",
-    visibility: "desktop",
+    visibility: "desktopUpdates",
   },
   {
     id: "settings.notification",
@@ -106,7 +108,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "settings.mobilePush",
     section: "general",
     description: "settings.mobilePushDescription",
-    visibility: "desktop",
+    visibility: "relayRemoteControl",
   },
   {
     id: "settings.closeToTrayOnWindows",

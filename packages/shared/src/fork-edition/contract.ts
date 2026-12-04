@@ -11,6 +11,7 @@ export interface ForkFeatures {
   readonly cloudFeedback: boolean;
   readonly relayRemoteControl: boolean;
   readonly forceUpdate: boolean;
+  readonly officialAutoUpdate: boolean;
   readonly remoteFeatureRollouts: boolean;
   readonly windowsComputerUse: boolean;
   readonly dynamicWorkflowDefaultMode: "disabled" | "onDemand" | "alwaysOn";
@@ -30,6 +31,7 @@ export const forkFeatures: ForkFeatures = Object.freeze({
   cloudFeedback: false,
   relayRemoteControl: false,
   forceUpdate: false,
+  officialAutoUpdate: false,
   remoteFeatureRollouts: false,
   windowsComputerUse: true,
   dynamicWorkflowDefaultMode: "onDemand",

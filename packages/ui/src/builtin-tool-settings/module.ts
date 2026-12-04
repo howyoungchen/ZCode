@@ -4,7 +4,7 @@
  */
 export const builtinToolSettingsModule = {
   id: "builtin-tool-settings",
-  requires: ["services", "shared", "ui"],
+  requires: ["fork-edition", "services", "shared", "ui"],
   provides: ["builtin-tool-settings"],
   publicEntrypoints: ["index.ts", "contract.ts"],
 } as const;

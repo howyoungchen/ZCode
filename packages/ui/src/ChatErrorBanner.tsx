@@ -334,6 +334,8 @@ export function ChatErrorBanner({
           <Button
             type="button"
             size="sm"
+            variant="secondary"
+            className="shrink-0"
             onClick={() => platform.openExternal(CHATGPT_PLAN_USAGE_URL)}
           >
             {intl.formatMessage({ id: "chatgptPlan.manageUsage" })}

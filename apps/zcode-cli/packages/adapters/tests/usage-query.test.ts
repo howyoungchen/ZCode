@@ -344,11 +344,26 @@ describe("queryTaskUsage", () => {
         computedTotalTokens: 200,
       });
 
-      for (const [id, durationMs] of [["valid-tool", 4], ["invalid-tool", -100]] as const) {
+      for (const [id, durationMs] of [
+        ["invalid-tool", -100],
+        ["valid-tool", 4],
+      ] as const) {
         await store.upsertToolUsage({
-          id, sessionID, turnID, toolCallID: id, toolName: "Read", startedAt: now,
-          status: "completed", durationMs,
+          id,
+          sessionID,
+          turnID,
+          toolCallID: id,
+          toolName: "Read",
+          startedAt: now,
+          status: "completed",
+          durationMs,
         });
+        if (durationMs < 0) {
+          expect(
+            (await store.queryTaskUsage({ sessionID, includeStatistics: true })).statistics
+              ?.toolDurationMs,
+          ).toBeNull();
+        }
       }
       const result = await store.queryTaskUsage({ sessionID });
 

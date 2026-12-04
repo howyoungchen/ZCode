@@ -283,13 +283,15 @@ export interface ToolExecutionContext {
 
 export function resolveToolTraceContext(context: ToolExecutionContext): TraceContext {
   // 工具派生执行必须沿用执行器铸造的上下文，否则重建日志字段会丢失本机套餐授权。
-  return context.traceContext ?? {
-    traceId: context.traceId,
-    spanId: context.spanId,
-    parentSpanId: context.parentSpanId,
-    sessionId: context.sessionId,
-    turnId: context.turnId,
-  };
+  return (
+    context.traceContext ?? {
+      traceId: context.traceId,
+      spanId: context.spanId,
+      parentSpanId: context.parentSpanId,
+      sessionId: context.sessionId,
+      turnId: context.turnId,
+    }
+  );
 }
 
 export interface ToolEmbeddedSearchContext {
