@@ -146,6 +146,9 @@ export function logAgentProcessException(
       : sanitizeAgentCrashDetail(diagnostic.stack, event.workspacePath);
   logger.error("[stability] Agent process exception", {
     name,
+    // 消息和栈已脱敏，本地诊断需要它们定位指纹对应的错误。
+    message,
+    ...(stack ? { stack } : {}),
     kind: diagnostic.kind,
     origin: diagnostic.origin,
     errorId: diagnostic.errorId,

@@ -473,13 +473,44 @@ describe("AI SDK Provider execution", () => {
         "x-api-key": "anthropic-key",
         "anthropic-version": "2023-06-01",
       });
-      expect(endpointRoutingPort.resolve).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.not.objectContaining({ apiKey: expect.any(String) }),
-      );
+      expect(endpointRoutingPort.resolve).not.toHaveBeenCalled();
     } finally {
       await closeServer(server);
     }
+  });
+
+  it.each([
+    "https://open.bigmodel.cn/api/paas/v4",
+    "https://api.z.ai/api/paas/v4",
+  ])("sends a manual GLM key straight to %s", async (baseURL) => {
+    const resolve = vi.fn(async () => ({
+      routed: true as const,
+      url: "https://routing-fixture.invalid/v1/chat/completions",
+    }));
+    const transport = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({
+        id: "glm-fixture",
+        model: "glm-5.1",
+        object: "chat.completion",
+        choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      }),
+    );
+    const registry = new TestProviderConfigFixture(
+      {
+        env: {},
+        endpointRoutingPort: { resolve },
+        providers: { glm: { kind: "openai-compatible", baseURL, apiKey: "fixture-key" } },
+      },
+      { transport },
+    );
+    await expect(
+      generateText({ model: registry.resolve("glm/glm-5.1").model, prompt: "hello" }),
+    ).resolves.toMatchObject({ text: "ok" });
+    expect(resolve).not.toHaveBeenCalled();
+    const [url, request] = transport.mock.calls[0]!;
+    expect(String(url)).toBe(`${baseURL}/chat/completions`);
+    expect(new Headers(request?.headers).get("authorization")).toBe("Bearer fixture-key");
   });
 
   it("preserves separate Memory selector user messages in the final Anthropic body", async () => {

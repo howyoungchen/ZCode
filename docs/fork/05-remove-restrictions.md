@@ -30,3 +30,5 @@ flowchart LR
 - 本地帮助链接使用应用内置配置，确认打开帮助菜单时无需取回远端客户端配置。
 - GF-05 使用临时测试脚本模拟 `adb`，覆盖 PATH、显式相对／绝对路径、带引号的复合命令、前后台与失败返回。执行 CLI Bash、执行 adapter、Android 插件和相邻权限回归。
 - 运行 `pnpm architecture:check --changed`、`pnpm typecheck`、`pnpm lint` 并复核 React Hooks 诊断。
+
+Android 插件统一去除 SDK 配置前后的空白。只有插件中显式选择的 SDK 可位于工作区，并将其已验证的 platform-tools 暴露给 ADB。自动发现、其他工具路径与 JDK 继续校验工作区边界。Agent 的安装检查复用启动 cwd 选择，Windows 脚本覆写由命令解释器启动。

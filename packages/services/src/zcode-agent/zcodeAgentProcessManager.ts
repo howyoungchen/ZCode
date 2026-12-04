@@ -1729,17 +1729,39 @@ export class ZCodeAgentProcessManager {
       ...(this.presentationSurface ? { presentationSurface: this.presentationSurface } : {}),
     });
     if (!command) throw new Error("ZCode agent server command is not configured.");
-    const { stdout } = await execFileAsync(
-      command.command,
-      [...(command.args ?? []), "--inspect", target],
-      {
-        cwd: command.cwd ?? workspacePath,
-        env: { ...process.env, ...command.env },
-        timeout: 10_000,
-        maxBuffer: 1024 * 1024,
-        windowsHide: true,
-      },
+    const preflight = await buildZCodeAgentSpawnPreflight(
+      command,
+      workspacePath,
+      this.spawnFallbackCwd,
     );
+    const args = [...preflight.args, "--inspect", target];
+    const commandEnv = { ...process.env, ...command.env };
+    const isBatch = process.platform === "win32" && /\.(cmd|bat)$/iu.test(command.command);
+    // Node 无法直接执行 Windows 批处理。cmd 的 /s 去掉外层引号，再按字面量传各个参数。
+    let file = command.command;
+    let inspectArgs = args;
+    if (isBatch) {
+      const tokens = [file, ...args];
+      if (tokens.some((token) => /["%!\r\n\0]/u.test(token))) {
+        throw new Error("Windows Agent inspection command contains unsupported batch arguments.");
+      }
+      file = commandEnv.ComSpec ?? "cmd.exe";
+      inspectArgs = [
+        "/d",
+        "/s",
+        "/v:off",
+        "/c",
+        `"${tokens.map((token) => `"${token}"`).join(" ")}"`,
+      ];
+    }
+    const { stdout } = await execFileAsync(file, inspectArgs, {
+      cwd: preflight.cwd,
+      env: commandEnv,
+      timeout: 10_000,
+      maxBuffer: 1024 * 1024,
+      windowsHide: true,
+      windowsVerbatimArguments: isBatch,
+    });
     return JSON.parse(stdout);
   }
 

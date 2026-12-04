@@ -344,6 +344,12 @@ describe("queryTaskUsage", () => {
         computedTotalTokens: 200,
       });
 
+      for (const [id, durationMs] of [["valid-tool", 4], ["invalid-tool", -100]] as const) {
+        await store.upsertToolUsage({
+          id, sessionID, turnID, toolCallID: id, toolName: "Read", startedAt: now,
+          status: "completed", durationMs,
+        });
+      }
       const result = await store.queryTaskUsage({ sessionID });
 
       expect(result).toMatchObject({
@@ -372,7 +378,7 @@ describe("queryTaskUsage", () => {
         cacheReadTokens: 3,
         outputTokens: 10,
         modelDurationMs: null,
-        toolDurationMs: 0,
+        toolDurationMs: 4,
         averageTtftMs: null,
         outputTokensPerSecond: null,
       });

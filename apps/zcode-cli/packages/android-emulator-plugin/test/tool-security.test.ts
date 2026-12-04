@@ -137,7 +137,8 @@ test("configured SDK and JDK inside the project are rejected", async () => {
   const { workspace, marker } = await fixture();
   await fakeExecutable(path.join(workspace, "platform-tools", "adb"));
   await fakeExecutable(path.join(workspace, "bin", "java"));
-  vi.stubEnv("ANDROID_PLUGIN_SDK_PATH", workspace);
+  vi.stubEnv("ANDROID_PLUGIN_SDK_PATH", "");
+  vi.stubEnv("ANDROID_HOME", workspace);
   vi.stubEnv("JAVA_HOME", workspace);
   const resolvedSdk = await sdkRoot();
   expect(resolvedSdk ? await realpath(resolvedSdk) : undefined).not.toBe(await realpath(workspace));
@@ -148,7 +149,13 @@ test("configured SDK and JDK inside the project are rejected", async () => {
 test("the user-configured SDK can supply a workspace adb", async () => {
   const { workspace } = await fixture();
   const adb = await trustedExecutable(path.join(workspace, "platform-tools", "adb"));
-  vi.stubEnv("ANDROID_PLUGIN_SDK_PATH", `${workspace}${path.sep}.`);
+  vi.stubEnv("ANDROID_PLUGIN_SDK_PATH", `  ${workspace}${path.sep}.  `);
+  const expectedSdk = await realpath(workspace);
+  expect(await sdkRoot()).toBe(expectedSdk);
+  const env = await androidEnv();
+  expect(env.ANDROID_HOME).toBe(expectedSdk);
+  expect(env.ANDROID_SDK_ROOT).toBe(expectedSdk);
+  expect(env.PATH?.split(path.delimiter)).toContain(path.dirname(await realpath(adb)));
   expect(await checkTool("adb", ["version"])).toMatchObject({
     ok: true,
     path: await realpath(adb),

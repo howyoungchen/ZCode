@@ -310,10 +310,10 @@ export class AiSdkModelExecution {
     );
     // ID 属于当前 attempt，不能放入按 Provider 缓存的 transport，避免切换账号后串用。
     const isChatGptPlan = providerConfig.access.type === "chatgpt-plan";
-    // 静态路由只看 URL，会把手动套餐 Key 一并转发到 ZCode 网关。通用版按 Access 直连供应商。
+    // 静态路由只看 URL，会把手动 Key 一并转发到 ZCode 网关。通用版按 Access 直连供应商。
     const usesDirectEndpoint =
       isChatGptPlan ||
-      (!forkFeatures.officialAccount && providerConfig.access.type === "zhipu-coding-plan-api-key");
+      (!forkFeatures.officialAccount && isApiKeyAccess(providerConfig.access));
     const providerTransport =
       this.endpointRoutingPort && !usesDirectEndpoint
         ? createProviderEndpointRoutingFetch({

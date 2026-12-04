@@ -30,9 +30,9 @@ type ToolCheck = {
 };
 
 function sdkRoots(env: NodeJS.ProcessEnv = process.env): string[] {
-  const configured = [env.ANDROID_PLUGIN_SDK_PATH, env.ANDROID_HOME, env.ANDROID_SDK_ROOT].filter(
-    (item): item is string => Boolean(item && item.trim()),
-  );
+  const configured = [env.ANDROID_PLUGIN_SDK_PATH, env.ANDROID_HOME, env.ANDROID_SDK_ROOT]
+    .map((item) => item?.trim())
+    .filter((item): item is string => Boolean(item));
   return unique([
     ...configured,
     path.join(os.homedir(), "Library", "Android", "sdk"),
@@ -45,9 +45,21 @@ function sdkRoots(env: NodeJS.ProcessEnv = process.env): string[] {
 }
 
 export async function sdkRoot(): Promise<string | undefined> {
+  return (await resolveSdkRoot())?.root;
+}
+
+function selectedSdkPath(): string | undefined {
+  const configured = process.env.ANDROID_PLUGIN_SDK_PATH?.trim();
+  return configured && path.isAbsolute(configured) ? path.normalize(configured) : undefined;
+}
+
+async function resolveSdkRoot(): Promise<{ root: string; allowWorkspace: boolean } | undefined> {
+  const selectedSdk = selectedSdkPath();
   for (const item of sdkRoots()) {
-    const root = await externalPath(item, "directory");
-    if (root) return root;
+    // 根目录和 ADB 查找对用户显式选择的 SDK 使用同一归属规则。
+    const allowWorkspace = item === selectedSdk;
+    const root = await externalPath(item, "directory", { allowWorkspace });
+    if (root) return { root, allowWorkspace };
   }
   return undefined;
 }
@@ -57,11 +69,10 @@ export async function findTool(name: string): Promise<string | undefined> {
   // SDK 的 Java 脚本缺少 JAVA_HOME 时也会裸跑 java；不能只修复预检自身的 Java 调用。
   if (JAVA_TOOLS.has(name) && !(await javaHome())) return undefined;
   const rels = TOOL_PATHS[name] ?? [];
-  const selectedSdk = process.env.ANDROID_PLUGIN_SDK_PATH?.trim();
+  const selectedSdk = selectedSdkPath();
   for (const item of sdkRoots()) {
     // 用户在插件配置中显式选择的 SDK 可提供 adb。自动查找仍校验工作区边界。
-    const allowWorkspace =
-      name === "adb" && Boolean(selectedSdk && item === path.normalize(selectedSdk));
+    const allowWorkspace = name === "adb" && item === selectedSdk;
     const root = await externalPath(item, "directory", { allowWorkspace });
     if (!root) continue;
     for (const rel of rels) {
@@ -109,18 +120,22 @@ export async function checkTool(
 }
 
 export async function androidEnv(): Promise<Record<string, string | undefined>> {
-  const root = await sdkRoot();
+  const sdk = await resolveSdkRoot();
+  const root = sdk?.root;
   const java = await javaHome();
+  const platformTools = root ? path.join(root, "platform-tools") : undefined;
   const paths = [
     java ? path.join(java, "bin") : undefined,
-    root ? path.join(root, "platform-tools") : undefined,
+    platformTools,
     root ? path.join(root, "emulator") : undefined,
     root ? path.join(root, "cmdline-tools", "latest", "bin") : undefined,
     root ? path.join(root, "cmdline-tools", "bin") : undefined,
     root ? path.join(root, "tools", "bin") : undefined,
     ...(await pathDirectories()),
   ].filter((item): item is string => Boolean(item));
-  const safePaths = await Promise.all(paths.map((item) => externalPath(item, "directory")));
+  const safePaths = await Promise.all(paths.map((item) => externalPath(item, "directory", {
+    allowWorkspace: item === platformTools && sdk?.allowWorkspace === true,
+  })));
   return {
     JAVA_HOME: java,
     ANDROID_HOME: root,

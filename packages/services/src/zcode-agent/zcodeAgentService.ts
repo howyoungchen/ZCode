@@ -4384,8 +4384,8 @@ export function createZCodeAgentService(
     );
   }
 
-  /** 归档永久删除的 CLI 载体：本机优先已有 runtime，没有就用管理面进程；远端只用已有连接。 */
-  async function sessionDeletionClient(
+  /** 本机持久会话优先已有 runtime，没有就用管理面进程；远端只用已有连接。 */
+  async function sessionStorageClient(
     workspace: ZCodeAgentWorkspaceTarget,
   ): Promise<ZCodeProtocolClient> {
     return isLocalActiveWorkspaceClient(workspace)
@@ -5102,7 +5102,7 @@ export function createZCodeAgentService(
     },
 
     async previewSessionDeletion(params) {
-      const client = await sessionDeletionClient(params.workspace);
+      const client = await sessionStorageClient(params.workspace);
       return client.request(
         V4_METHODS.sessionDeletionPreview,
         params,
@@ -5122,7 +5122,7 @@ export function createZCodeAgentService(
         ]);
         let client = clients.get(key);
         if (!client) {
-          client = sessionDeletionClient(item.workspace);
+          client = sessionStorageClient(item.workspace);
           clients.set(key, client);
         }
         try {
@@ -5178,7 +5178,7 @@ export function createZCodeAgentService(
       return { results };
     },
     async executeSessionDeletion(params) {
-      const client = await sessionDeletionClient(params.workspace);
+      const client = await sessionStorageClient(params.workspace);
       return client.request(
         V4_METHODS.sessionDeletionExecute,
         params,
@@ -5207,10 +5207,10 @@ export function createZCodeAgentService(
     },
 
     async getTaskTokenUsage(params: ZCodeAgentTaskTokenUsageParams) {
-      const client = await getReadOnlyClient(
-        params,
-        params.includeStatistics ? "existing-only" : "start-if-needed",
-      );
+      // 面板只在正式会话显示。任务冷却后持久统计仍在，复用管理面读取，无需激活工作区。
+      const client = params.includeStatistics
+        ? await sessionStorageClient(params)
+        : await getReadOnlyClient(params);
       // session/usage → v4/conversation/usage（同上；task 是 UI 投影概念，
       // v4 名字空间落位 conversation）。
       return client.request(
