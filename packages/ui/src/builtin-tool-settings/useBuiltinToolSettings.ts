@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ZCodeBuiltinToolCatalogItem } from "@zcode/shared";
 import { useServices } from "@/hooks/useServices.js";
 import { useSettings } from "@/hooks/useSettingService.js";
@@ -6,7 +6,7 @@ import type { BuiltinToolPreference } from "./contract.js";
 
 export function useBuiltinToolSettings() {
   const { settingService, zcodeAgentService } = useServices();
-  const { settings, refresh } = useSettings();
+  const { settings } = useSettings();
   const preferencesKey = JSON.stringify([
     settings?.builtinToolDenylist,
     settings?.nativeSearchEnhancementsEnabled,
@@ -16,36 +16,46 @@ export function useBuiltinToolSettings() {
   const [readFailed, setReadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
-  const [revision, setRevision] = useState(0);
+  const pendingRead = useRef<{ key: string } | null>(null);
+  const savingRef = useRef(false);
+
+  const reload = useCallback(
+    async (key: string) => {
+      const request = { key };
+      pendingRead.current = request;
+      setReadFailed(false);
+      try {
+        const catalog = await zcodeAgentService.getBuiltinToolCatalog();
+        if (pendingRead.current === request) setTools(catalog);
+      } catch {
+        if (pendingRead.current === request) setReadFailed(true);
+      }
+    },
+    [zcodeAgentService],
+  );
 
   useEffect(() => {
-    let cancelled = false;
-    setReadFailed(false);
-    void zcodeAgentService.getBuiltinToolCatalog().then(
-      (catalog) => {
-        if (!cancelled) setTools(catalog);
-      },
-      () => {
-        if (!cancelled) setReadFailed(true);
-      },
-    );
+    if (!savingRef.current) void reload(preferencesKey);
     return () => {
-      cancelled = true;
+      if (pendingRead.current?.key === preferencesKey) pendingRead.current = null;
     };
-  }, [zcodeAgentService, preferencesKey, revision]);
+  }, [reload, preferencesKey]);
 
   const update = async (change: BuiltinToolPreference) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setSaveFailed(false);
     try {
       if (!settingService.updateBuiltinToolPreference)
         throw new Error("Tool preferences unavailable");
       await settingService.updateBuiltinToolPreference(change);
-      await refresh();
-      setRevision((value) => value + 1);
+      // 目录自身包含保存后的配置，直接读取一次。旧的设置快照和 revision 会各触发一次拉取。
+      await reload(preferencesKey);
     } catch {
       setSaveFailed(true);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -56,6 +66,6 @@ export function useBuiltinToolSettings() {
     saving,
     saveFailed,
     update,
-    retry: () => setRevision((value) => value + 1),
+    retry: () => reload(preferencesKey),
   };
 }

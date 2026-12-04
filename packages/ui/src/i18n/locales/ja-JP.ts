@@ -8841,6 +8841,80 @@ const jaJP: Record<string, string> = {
   "remoteSync.providers.error.sessionUnavailable": "リモート接続は利用できなくなりました",
   "remoteSync.providers.error.hostExecutionFailed": "このデバイスで同期を実行できませんでした",
   "remoteSync.providers.error.unknown": "不明なエラー",
+  "login.generic.description": "API キーでモデルプロバイダーに接続します。",
+  "login.generic.anthropicFormat": "Anthropic Messages",
+  "login.generic.openSettings": "モデル設定を開く",
+  "login.generic.invalidUrl":
+    "認証情報を含まない HTTP または HTTPS のエンドポイントを入力してください。",
+  "login.generic.saveFailed":
+    "プロバイダーを保存できませんでした。設定を確認してもう一度お試しください。",
+  "settings.builtinTools.title": "組み込みツール",
+  "settings.builtinTools.description":
+    "変更は新しいセッションに適用されます。利用できるツールはセッションとその設定によって異なります。",
+  "settings.builtinTools.search": "組み込みツールを検索",
+  "settings.builtinTools.clearSearch": "検索をクリア",
+  "settings.builtinTools.reset": "既定値に戻す",
+  "settings.builtinTools.readFailed": "CLI のツールカタログを読み込めませんでした。",
+  "settings.builtinTools.saveFailed": "ツール設定を保存できませんでした。",
+  "settings.builtinTools.empty": "該当するツールがありません。",
+  "settings.builtinTools.internal": "ランタイムが管理",
+  "settings.builtinTools.deferred": "設定されている場合はツール検索から読み込み",
+  "settings.builtinTools.unavailable": "現在の設定では利用できません",
+  "settings.builtinTools.condition.nativeSearch":
+    "Bash の拡張検索または Bash 自体を無効にすると利用できます",
+  "settings.builtinTools.condition.workflow": "動的ワークフローのモードに従います",
+  "settings.builtinTools.condition.offPeak": "オフピークタスクが必要です",
+  "settings.builtinTools.condition.runtime":
+    "対応する種類のセッション、または必要な機能を備えたセッションで利用できます",
+  "settings.builtinTools.category.files": "ファイルとシェル",
+  "settings.builtinTools.category.search": "検索",
+  "settings.builtinTools.category.web": "ウェブ",
+  "settings.builtinTools.category.planning": "タスクと計画",
+  "settings.builtinTools.category.interaction": "ユーザーとのやり取り",
+  "settings.builtinTools.category.agents": "サブエージェントとバックグラウンドタスク",
+  "settings.builtinTools.category.skills": "スキル",
+  "settings.builtinTools.category.sessions": "セッション管理",
+  "settings.builtinTools.category.automation": "自動化",
+  "settings.builtinTools.category.workflow": "動的ワークフロー",
+  "settings.builtinTools.category.code": "コード実行",
+  "settings.builtinTools.category.plugins": "プラグインの検出",
+  "settings.builtinTools.category.runtime": "ランタイム機能",
+  "chatgptPlan.title": "ChatGPT プラン",
+  "chatgptPlan.privacy":
+    "ZCode はアカウント情報と認証情報をこの端末に保存します。プランのモデルを使用すると、会話、関連する添付ファイル、ツールの結果が OpenAI に送信されます。",
+  "chatgptPlan.connect": "ChatGPT で続行",
+  "chatgptPlan.anotherAccount": "別の ChatGPT アカウントを使う",
+  "chatgptPlan.disconnect": "接続を解除",
+  "chatgptPlan.connected": "ChatGPT に接続済み",
+  "chatgptPlan.refresh": "モデル一覧を更新",
+  "chatgptPlan.availableModels": "利用可能なモデル（{count}）",
+  "chatgptPlan.waiting": "ブラウザーで続行してください。",
+  "chatgptPlan.terms": "ログイン条件",
+  "chatgptPlan.manageUsage": "使用量を管理",
+  "chatgptPlan.welcomeTitle": "ChatGPT プランに接続しました",
+  "chatgptPlan.welcomeDescription":
+    "対象となる ZCode のリクエストには ChatGPT プランが適用されます。使用量は ChatGPT で管理できます。",
+  "chatgptPlan.welcomeAcknowledge": "了解",
+  "chatgptPlan.usageLimitReached": "ChatGPT プランの使用上限に達しました。",
+  "chatgptPlan.manageConnection": "接続の管理方法",
+  "chatgptPlan.using": "ChatGPT プランを使用中",
+  "chatgptPlan.badge": "プラン",
+  "chatgptPlan.issue.denied": "ChatGPT のログインは拒否されました。もう一度お試しいただけます。",
+  "chatgptPlan.issue.consentRequired":
+    "モデルを利用するには、ブラウザーで ChatGPT プランの利用を許可してください。",
+  "chatgptPlan.issue.sessionExpired":
+    "ChatGPT への接続が期限切れになったか取り消されました。続行するには再接続してください。",
+  "chatgptPlan.issue.noModels": "このアカウントで利用できる ChatGPT プランのモデルがありません。",
+  "chatgptPlan.issue.unavailable":
+    "ChatGPT へのリクエストを完了できませんでした。もう一度お試しください。",
+  "chatgptPlan.issue.storageUnavailable":
+    "ZCode はこの端末の保護された認証情報ストレージにアクセスできませんでした。",
+  "chatgptPlan.issue.accountMismatch":
+    "ログインしたアカウントは登録済みの ChatGPT アカウントと一致しません。元のアカウントを選ぶか、別のアカウントで接続してください。",
+  "chatgptPlan.issue.revocationUnconfirmed":
+    "ZCode は端末に保存した認証情報を削除しました。ChatGPT の接続設定でアクセス許可が取り消されているか確認してください。",
+  "chat.error.genericNoAvailableModel":
+    "利用できるモデルがありません。モデルプロバイダーを設定してください。",
 };
 
 export default jaJP;

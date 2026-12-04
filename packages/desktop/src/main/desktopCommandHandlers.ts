@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { getPluginSandboxHost } from "./pluginSandbox/index.js";
 /* eslint-disable max-lines -- 桌面命令分发需要共享窗口与平台上下文，集中维护更便于一致性 */
 import { readZCodeStdioTapDevState, setZCodeStdioTapDevEnabled } from "@zcode/services/node";
@@ -687,6 +688,7 @@ export async function executeDesktopCommand(options: {
       await showAboutDialog(targetWindow ?? undefined, options.currentApplicationLocale);
       return;
     case DesktopCommandIds.OpenChangelog:
+      if (!forkFeatures.officialAccount) return;
       await openChangelog(
         options.currentApplicationLocale,
         await resolveCurrentZCodeEndpointOrigin({
@@ -713,6 +715,7 @@ export async function executeDesktopCommand(options: {
       await openFeedback(options.logger, targetWindow, options.fetchHelpConfig);
       return;
     case DesktopCommandIds.OpenCommunity:
+      if (!forkFeatures.officialAccount) return;
       await openCommunity(
         options.currentApplicationLocale,
         options.logger,

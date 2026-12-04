@@ -218,6 +218,11 @@ export type ModelProviderNavItem =
       label: string;
       provider: ProviderSettingsFormProvider;
       statusActive: boolean;
+    }
+  | {
+      key: "chatgpt-plan";
+      type: "chatgptPlan";
+      label: string;
     };
 
 export type ModelProviderNavGroupId = "preset" | "custom";

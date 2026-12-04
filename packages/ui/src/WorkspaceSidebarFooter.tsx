@@ -246,9 +246,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
               variant="ghost"
               size={"lg"}
               className="min-w-0 flex-1 justify-start gap-2 overflow-hidden rounded-tl-2xl rounded-bl-2xl border-0 pl-0"
-              data-testid={
-                forkFeatures.officialAccount ? TID_LOGIN_TRIGGER : "workspace-sidebar-more-trigger"
-              }
+              data-testid={TID_LOGIN_TRIGGER}
               aria-label={
                 forkFeatures.officialAccount
                   ? profileBadge

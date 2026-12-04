@@ -666,8 +666,9 @@ describe("v4 M5 门禁：composer 工具条与 slash 候选面板", () => {
     await tap(TID_CHAT_CONVERSATION_STATS_TRIGGER);
     await statsCard.$("dl").waitForDisplayed();
     expect(await statsCard.getText()).toMatch(/1 轮 1 步|Turns 1 · Steps 1/);
-    await tap(TID_CHAT_CONVERSATION_STATS_TRIGGER);
+    await tap(TID_CHAT_MODEL_SELECT_TRIGGER);
     await statsCard.waitForDisplayed({ reverse: true });
+    await browser.keys("Escape");
   });
 
   it("合并模型/思考弹层与模式 picker 互斥", async () => {

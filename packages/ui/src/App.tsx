@@ -1078,6 +1078,7 @@ export function App({
   });
 
   useEffect(() => {
+    if (!forkFeatures.officialAccount) return;
     let disposed = false;
 
     void platform.canOpenCommunity(locale).then(
@@ -1159,7 +1160,6 @@ export function App({
       handleOpenCommunity,
       handleOpenFeedback,
       handleOpenProductDocs,
-      handleOpenSettingsSection,
       handleSwitchTheme,
       handleOpenBrowserTab,
       handleOpenGitIfWritable,

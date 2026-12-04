@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import type { Locale } from "@zcode/shared";
 import { readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -101,7 +102,9 @@ describe("帮助配置 client/configs", () => {
     );
   }
 
-  it("HC-01: 真实帮助菜单、语言与成功缓存", async () => {
+  const officialIt = forkFeatures.officialAccount ? it : it.skip;
+
+  officialIt("HC-01: 真实帮助菜单、语言与成功缓存", async () => {
     expect(await available("en-US")).toBe(true);
     await $('button[aria-label="Help"]').click();
     await $('//*[@role="menuitem" and contains(.,"User community")]').click();
@@ -121,6 +124,20 @@ describe("帮助配置 client/configs", () => {
     expect(helpRequests[0]!.headers.authorization).toBeUndefined();
   });
 
+  if (!forkFeatures.officialAccount) {
+    it("GF-02: 通用版帮助菜单和平台命令隐藏官方社区", async () => {
+      expect(await available("en-US")).toBe(false);
+      expect(await available("zh-CN")).toBe(false);
+      await command("openCommunity");
+      await expect(external).not.toHaveBeenCalled();
+      expect(server.requests.filter((request) => !request.headers["x-request-id"])).toHaveLength(0);
+      await $('button[aria-label="Help"]').click();
+      await expect($('[role="menuitem"]*=Export logs')).toBeDisplayed();
+      await expect($('[role="menuitem"]*=User community')).not.toExist();
+      await expect($('[role="menuitem"]*=Product docs')).not.toExist();
+    });
+  }
+
   it("HC-01-copy-device-mid: 真实帮助菜单复制当前设备 MID", async () => {
     const expected = await browser.execute(async () => {
       return (window as unknown as { zcode: DesktopBridge }).zcode.getDeviceId();
@@ -134,14 +151,14 @@ describe("帮助配置 client/configs", () => {
     );
   });
 
-  it("HC-02: 英文缺失只回退英文内置值", async () => {
+  officialIt("HC-02: 英文缺失只回退英文内置值", async () => {
     server.setConfig({ community_urls: { "zh-CN": fixture.remote.community_urls!["zh-CN"] } });
     expect(await available("en-US")).toBe(true);
     await command("openCommunity");
     await expectExternal(fixture.local.community_urls!["en-US"]!);
   });
 
-  it("HC-03: false 覆盖本地 true 并显示弹窗；新 endpoint 的 true 打开表单", async () => {
+  officialIt("HC-03: false 覆盖本地 true 并显示弹窗；新 endpoint 的 true 打开表单", async () => {
     await command("openFeedback");
     await $('[role="dialog"]').waitForDisplayed({ timeout: 10000 });
     await expect($('[role="dialog"]')).toHaveText(expect.stringContaining("Submit feedback"));
@@ -170,7 +187,7 @@ describe("帮助配置 client/configs", () => {
   });
 
   for (const failure of ["http", "business", "json"] as const) {
-    it(`HC-04-${failure}: 失败回退、不缓存失败、同 endpoint 恢复`, async () => {
+    officialIt(`HC-04-${failure}: 失败回退、不缓存失败、同 endpoint 恢复`, async () => {
       server.setFailure(failure);
       expect(await available("en-US")).toBe(true);
       await command("openCommunity");
@@ -182,7 +199,7 @@ describe("帮助配置 client/configs", () => {
     });
   }
 
-  it("HC-04-empty: 远端和内置均无当前语言时平台不可用", async () => {
+  officialIt("HC-04-empty: 远端和内置均无当前语言时平台不可用", async () => {
     await writeE2EJsonFileAtomically(localPath, {});
     server.setConfig({});
     expect(await available("en-US")).toBe(false);

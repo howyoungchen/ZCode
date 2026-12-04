@@ -1,6 +1,9 @@
+import { DesktopCommandIds } from "@zcode/shared";
 import {
   TID_LOGIN_API_KEY_CONTINUE_BUTTON,
+  TID_LOGIN_API_KEY_ERROR,
   TID_LOGIN_API_KEY_INPUT,
+  TID_LOGIN_TRIGGER,
   TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON,
   TID_MODEL_PROVIDER_API_FORMAT_TRIGGER,
   TID_MODEL_PROVIDER_API_KEY_INPUT,
@@ -61,10 +64,25 @@ describe("GF-01 通用版首次启动", () => {
 
     await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON);
     await waitForTestIdByDom("generic-provider-setup");
+    await clickTestIdByDom("generic-provider-open-settings");
+    await waitForTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "modelProvider"));
+    // WebDriver 的页面按键不经过 Electron 的原生菜单。复用 Cmd/Ctrl+W 派发的真实命令。
+    await browser.execute(async (id) => {
+      await (
+        window as unknown as {
+          zcode: { executeDesktopCommand(command: string): Promise<void> };
+        }
+      ).zcode.executeDesktopCommand(id);
+    }, DesktopCommandIds.CloseActiveContext);
+    await waitForTestIdByDom("generic-provider-setup");
+
     await browser.$(sel("generic-provider-name")).setValue("GF-01 local API");
-    await browser.$(sel("generic-provider-base-url")).setValue("http://127.0.0.1:18080/v1");
+    await browser.$(sel("generic-provider-base-url")).setValue("invalid");
     await browser.$(sel(TID_LOGIN_API_KEY_INPUT)).setValue("e2e-generic-fork-fixture");
     await browser.$(sel("generic-provider-model")).setValue("gf-01-model");
+    await clickTestIdByDom(TID_LOGIN_API_KEY_CONTINUE_BUTTON);
+    await waitForTestIdByDom(TID_LOGIN_API_KEY_ERROR);
+    await browser.$(sel("generic-provider-base-url")).setValue("http://127.0.0.1:18080/v1");
     await clickTestIdByDom(TID_LOGIN_API_KEY_CONTINUE_BUTTON);
     await browser.$(sel("generic-provider-setup")).waitForExist({ reverse: true });
 
@@ -78,7 +96,7 @@ describe("GF-01 通用版首次启动", () => {
       ]),
     );
     await browser.refresh();
-    await waitForTestIdByDom("workspace-sidebar-more-trigger");
+    await waitForTestIdByDom(TID_LOGIN_TRIGGER);
     expect(await browser.$(sel("generic-provider-setup")).isExisting()).toBe(false);
     expect(
       await browser

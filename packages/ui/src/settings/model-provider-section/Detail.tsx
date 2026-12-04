@@ -824,8 +824,8 @@ export function ModelProviderSectionDetail({
     );
   }
 
-  if (selectedNavItem.type === "codingPlanLoading") {
-    // Z.AI plan 判定占位只属于左侧导航，不应进入详情表单渲染路径。
+  if (selectedNavItem.type === "codingPlanLoading" || selectedNavItem.type === "chatgptPlan") {
+    // 左侧占位与 ChatGPT 套餐分别由导航及独立连接视图渲染。
     return null;
   }
 

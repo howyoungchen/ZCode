@@ -66,7 +66,7 @@ function PromptPreferencesEditor() {
           data-testid="system-prompt-editor"
           value={prompt.draft}
           disabled={!prompt.canEdit}
-          aria-invalid={prompt.systemRequired}
+          aria-invalid={prompt.systemRequired || prompt.overLimit}
           spellCheck={false}
           className="min-h-64"
           onChange={(event) => prompt.update(event.target.value)}

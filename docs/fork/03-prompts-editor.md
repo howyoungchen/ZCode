@@ -44,3 +44,5 @@ CLI 在新会话初始化时固定设置，写入既有 `runtime/app_system_prom
 | GF-04 恢复 | 修改设置后继续旧会话、冷恢复或 Fork | 会话使用创建时的系统正文和首轮快照，新会话使用刚保存的设置。旧格式的用户消息前后缀在读取时丢弃。 |
 
 桌面设置交互维护 `settings-personalization.test.ts`。CLI 组装、请求和会话偏好分别用现有 context builder、provider projection、prompt snapshot 和 app-server 回归用例验证。
+
+设置表单重新挂载或重试读取时，正在保存的草稿及提交基线由同一个表单 store 管理。保存期间暂停重读，旧结果不得覆盖提交。读取重试显示正在加载。空正文或超预算时编辑框标记无效。

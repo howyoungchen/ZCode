@@ -5,6 +5,7 @@ import {
   TID_CHAT_MODEL_SELECT_GROUP,
   TID_CHAT_MODEL_SELECT_TRIGGER,
   TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON,
+  TID_MODEL_PROVIDER_NAV_ITEM,
   TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON,
   TID_MODEL_PROVIDER_TEMPLATE_ITEM,
   TID_MODEL_PROVIDER_TEMPLATE_PICKER,
@@ -25,6 +26,7 @@ import { sendV4Prompt, waitForV4AssistantMessageContaining } from "#e2e/helpers/
 const VISIBLE_MODEL = "e2e-visible-model";
 const PROMPT = "E2E_CHATGPT_PLAN_HELLO";
 const PLAN_PICKER_ITEM = testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, "chatgpt-plan");
+const PLAN_NAV_ITEM = testId(TID_MODEL_PROVIDER_NAV_ITEM, "chatgpt-plan");
 
 describe("ChatGPT 套餐登录", () => {
   it("SIWC-01–03 从桌面授权、选模发起推理、退出并复用自己的注册", async () => {
@@ -58,6 +60,8 @@ describe("ChatGPT 套餐登录", () => {
       let redirect = "";
       let cancelled = false;
       let deny = false;
+      let hold = false;
+      let heldCallback: URL | undefined;
       let deniedCallbackBody = "";
       let rejectedModelTokens = 0;
       let invalidStateStatus = 0;
@@ -77,6 +81,14 @@ describe("ChatGPT 套餐登录", () => {
         },
         denyNext: () => {
           deny = true;
+        },
+        holdNext: () => {
+          hold = true;
+        },
+        finishHeldCallback: async () => {
+          if (!heldCallback) throw new Error("Expected a held ChatGPT callback");
+          await originalFetch(heldCallback);
+          heldCallback = undefined;
         },
         restore: () => {
           globalThis.fetch = originalFetch;
@@ -121,6 +133,11 @@ describe("ChatGPT 套餐登录", () => {
         if (clientId === "dynamic_agent_client")
           callback.searchParams.set("client_id", issuedClient);
         callback.searchParams.set("code", "e2e-code");
+        if (hold) {
+          hold = false;
+          heldCallback = callback;
+          return;
+        }
         await originalFetch(callback);
       };
       globalThis.fetch = async (input, init) => {
@@ -203,7 +220,9 @@ describe("ChatGPT 套餐登录", () => {
         return originalNetFetch(input, init);
       };
     });
-    const action = (name: "read" | "cancelNext" | "denyNext" | "restore") =>
+    const action = (
+      name: "read" | "cancelNext" | "denyNext" | "holdNext" | "finishHeldCallback" | "restore",
+    ) =>
       browser.electron.execute(
         (_electron, key) => Reflect.get(globalThis, "__zcodeE2EChatGptPlan")[key](),
         name,
@@ -239,7 +258,13 @@ describe("ChatGPT 套餐登录", () => {
         (await action("read")).deniedCallbackBody.includes("Return to ZCode"),
       );
       await waitForTestIdByDom("chatgpt-plan-connect");
+      await action("holdNext");
       await clickTestIdByDom("chatgpt-plan-connect");
+      await waitForTestIdByDom("chatgpt-plan-cancel");
+      await browser.waitUntil(async () => (await action("read")).clients.length === 3);
+      await clickTestIdByDom(TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON);
+      await waitForTestIdByDom(TID_MODEL_PROVIDER_TEMPLATE_PICKER);
+      await action("finishHeldCallback");
       await waitForTestIdByDom("chatgpt-plan-acknowledge");
       const welcomeWidth = await browser.execute(() => {
         const dialog = document
@@ -251,6 +276,7 @@ describe("ChatGPT 套餐登录", () => {
       expect(welcomeWidth).not.toBeNull();
       expect(welcomeWidth).toBeLessThanOrEqual(28);
       await clickTestIdByDom("chatgpt-plan-acknowledge");
+      await clickTestIdByDom(PLAN_NAV_ITEM);
       await expect($(sel("chatgpt-plan-card"))).toHaveText(
         expect.stringContaining("siwc@example.test"),
       );
@@ -322,8 +348,7 @@ describe("ChatGPT 套餐登录", () => {
       });
       await openModelProviderSettings();
       expect(await $(sel("chatgpt-plan-card")).isExisting()).toBe(false);
-      await clickTestIdByDom(TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON);
-      await clickTestIdByDom(PLAN_PICKER_ITEM);
+      await clickTestIdByDom(PLAN_NAV_ITEM);
       await clickTestIdByDom("chatgpt-plan-disconnect");
       await waitForTestIdByDom("chatgpt-plan-connect");
       await clickTestIdByDom("chatgpt-plan-connect");
@@ -339,6 +364,7 @@ describe("ChatGPT 套餐登录", () => {
           "oaiapp_e2e_chatgpt_plan",
         ],
         invalidStateStatus: 400,
+        deniedCallbackBody: "Return to ZCode to view the connection status.",
         rejectedModelTokens: 2,
         refreshes: 2,
         revocations: 1,

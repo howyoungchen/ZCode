@@ -648,9 +648,21 @@ function RootInner({
     providerStartupSyncPending,
     providerAvailabilityStartupCheckCompleted,
   });
-  const isStartupProviderLoginEntryOpen = welcomeScreenOpenReason === "startup-provider-required";
   const keepStartupSettingsOpen =
     !forkFeatures.officialAccount && isSettingsTabActive && !workspaceShellPath;
+  // 首次配置可能经快捷键等路径关闭设置。按当前 Provider 和 tab 状态决定引导，独立于返回按钮。
+  const visibleWelcomeScreenOpenReason =
+    welcomeScreenOpenReason ??
+    (!forkFeatures.officialAccount &&
+    providerAvailabilityLoginEntryGuardEnabled &&
+    rootProviderAvailability.hydrated &&
+    !rootProviderAvailability.hasUsableProvider &&
+    !isSettingsTabActive &&
+    !workspaceShellPath
+      ? "startup-provider-required"
+      : null);
+  const isStartupProviderLoginEntryOpen =
+    visibleWelcomeScreenOpenReason === "startup-provider-required";
   // 首次安装时 provider 登录入口判定晚于 workspace 注入，ChatView 会先 mount 并触发草稿预热。
   // 这里把 provider 启动检查纳入 workspace 恢复门禁，避免未连接账号前启动 ZCode session。
   const canRestoreWorkspaceSession =
@@ -1016,7 +1028,7 @@ function RootInner({
   // Web 端继续使用该 gate 会在 workspace tab 注入前渲染空 RootShell，露出浏览器白底。
   const isStartupRenderBlocked = shouldShowRootStartupLoading({
     isDesktop,
-    welcomeScreenOpen: Boolean(welcomeScreenOpenReason),
+    welcomeScreenOpen: Boolean(visibleWelcomeScreenOpenReason),
     isResolvingStartupAuthState,
     isResolvingProviderStartupState,
     isRestoring,
@@ -1029,7 +1041,7 @@ function RootInner({
     if (
       !shouldReportLaunchToInput({
         isStartupRenderBlocked,
-        welcomeScreenOpen: Boolean(welcomeScreenOpenReason),
+        welcomeScreenOpen: Boolean(visibleWelcomeScreenOpenReason),
         alreadyReported: launchReportedRef.current,
       })
     ) {
@@ -1047,7 +1059,7 @@ function RootInner({
       inputReady: Date.now(), // T6
       sessionId: `launch-${timings.marks.createdAt}`,
     });
-  }, [isStartupRenderBlocked, welcomeScreenOpenReason]);
+  }, [isStartupRenderBlocked, visibleWelcomeScreenOpenReason]);
 
   useRootPlatformEffects({
     clientMode: isWebRemoteControlRoot ? "web-remote-replayable" : "desktop-continuous",
@@ -1090,6 +1102,17 @@ function RootInner({
     }
 
     return platform.onCloseActiveContextRequest(() => {
+      const state = tabStoreApi.getState();
+      const currentTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+      if (
+        !forkFeatures.officialAccount &&
+        !state.activeWorkspacePath &&
+        currentTab &&
+        isSettingsTab(currentTab)
+      ) {
+        state.closeTab(currentTab.id);
+        return;
+      }
       const event = new Event(CLOSE_ACTIVE_CONTEXT_REQUEST_EVENT, {
         cancelable: true,
       });
@@ -1102,7 +1125,7 @@ function RootInner({
       // 没有可见 workspace 或没有可关闭的 side pane tab 时，才回落到关窗口语义。
       void platform.executeDesktopCommand(DesktopCommandIds.CloseWindow);
     });
-  }, [platform]);
+  }, [platform, tabStoreApi]);
 
   useRootOAuthEffects({
     accountIntentKey: JSON.stringify([
@@ -1163,7 +1186,7 @@ function RootInner({
 
   const canEnterNativeThemeSyncSurface = Boolean(
     !isStartupRenderBlocked &&
-    !welcomeScreenOpenReason &&
+    !visibleWelcomeScreenOpenReason &&
     (workspaceShellPath || isSettingsTabActive),
   );
 
@@ -1304,7 +1327,7 @@ function RootInner({
     async (reason: LoginCompleteReason) => {
       await refreshAppSettings();
       if (
-        welcomeScreenOpenReason !== "startup-provider-required" ||
+        visibleWelcomeScreenOpenReason !== "startup-provider-required" ||
         workspaceShellPath ||
         !allowOpenWorkspace
       ) {
@@ -1327,7 +1350,7 @@ function RootInner({
       allowOpenWorkspace,
       handleEnsureConversationWorkspace,
       refreshAppSettings,
-      welcomeScreenOpenReason,
+      visibleWelcomeScreenOpenReason,
       workspaceShellPath,
     ],
   );
@@ -1552,9 +1575,6 @@ function RootInner({
       : keepStartupSettingsOpen
         ? () => {
             if (activeTabId) tabStoreApi.getState().closeTab(activeTabId);
-            if (!rootProviderAvailability.hasUsableProvider) {
-              setWelcomeScreenOpenReason("startup-provider-required");
-            }
           }
         : undefined,
     onOpenTask: handleOpenTaskFromSettings,
@@ -1585,7 +1605,7 @@ function RootInner({
     );
   }
 
-  if (welcomeScreenOpenReason) {
+  if (visibleWelcomeScreenOpenReason) {
     return (
       <RootShell>
         {rootModelSelectionErrorNode}

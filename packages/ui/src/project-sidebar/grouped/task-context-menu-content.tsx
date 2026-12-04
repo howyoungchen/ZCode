@@ -202,11 +202,13 @@ export function GroupedTaskContextMenuContent({
           {intl.formatMessage({ id: "appHeader.goToProviderConfig" })}
         </span>
       </ContextMenuItem>
-      <ContextMenuSeparator />
       {forkFeatures.cloudFeedback ? (
-        <ContextMenuItem onSelect={onOpenTaskFeedback}>
-          {intl.formatMessage({ id: "taskList.feedback" })}
-        </ContextMenuItem>
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={onOpenTaskFeedback}>
+            {intl.formatMessage({ id: "taskList.feedback" })}
+          </ContextMenuItem>
+        </>
       ) : null}
     </ContextMenuContent>
   );

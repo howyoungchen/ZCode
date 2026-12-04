@@ -43,3 +43,5 @@ sequenceDiagram
 - GF-03 核对 WebSearch 的模型条件说明。Linux Electron 回放通过，产物 `packages/desktop/.e2e-artifacts/desktop-e2e-20261204-115027-369`。
 - 切换原生搜索开关与单独禁用 `Glob`／`Grep`，覆盖总开关关闭、仅禁一项和恢复默认。检查 ToolSearch 不能重新暴露禁用工具。
 - CLI 使用工具注册、可见性和 ToolSearch 回归。设置页 E2E 验证搜索、加载说明、只读内部项、保存与重启回读。
+
+保存使用设置服务的既有写入。提交后由同一目录读取入口刷新一次，刷新完成前保持开关禁用，避免重现上一次配置。

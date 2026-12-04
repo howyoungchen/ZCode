@@ -276,11 +276,15 @@ function buildApplicationMenuTemplate(options: {
               { type: "separator" as const },
             ]
           : []),
-        {
-          label: getLabel(desktopMenuMessageIds.helpWhatsNew),
-          click: () => void options.executeDesktopCommand(DesktopCommandIds.OpenChangelog),
-        },
-        { type: "separator" as const },
+        ...(forkFeatures.officialAccount
+          ? [
+              {
+                label: getLabel(desktopMenuMessageIds.helpWhatsNew),
+                click: () => void options.executeDesktopCommand(DesktopCommandIds.OpenChangelog),
+              },
+              { type: "separator" as const },
+            ]
+          : []),
         ...(isLocalDevelopmentRuntime && stdioTapState.visible
           ? [
               {

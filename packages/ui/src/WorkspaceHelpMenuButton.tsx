@@ -54,7 +54,7 @@ export function WorkspaceHelpMenuButton({
   const [open, setOpen] = useState(false);
   const [preinstalledToolsOpen, setPreinstalledToolsOpen] = useState(false);
   const { url: vulnerabilityReportUrl, loading: vulnerabilityReportLoading } =
-    useVulnerabilityReportUrl(open);
+    useVulnerabilityReportUrl(open && forkFeatures.officialAccount);
   const updateMenu = useDesktopUpdateMenu(isDesktop);
   const openFeedbackSubmit = useFeedbackStore((state) => state.openSubmit);
   const openFeatureRequest = useFeedbackStore((state) => state.openFeatureRequest);
@@ -114,14 +114,18 @@ export function WorkspaceHelpMenuButton({
           align="end"
           className="min-w-0 w-max [&_[data-slot=dropdown-menu-item]]:pr-6"
         >
-          <DropdownMenuItem onSelect={helpMenuActions.openProductDocs}>
-            <BookOpenIcon className="size-4" />
-            {intl.formatMessage({ id: "workspaceHeader.help.docs" })}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={handleOpenCommunity}>
-            <UsersIcon className="size-4" />
-            {intl.formatMessage({ id: "workspaceHeader.help.community" })}
-          </DropdownMenuItem>
+          {forkFeatures.officialAccount ? (
+            <>
+              <DropdownMenuItem onSelect={helpMenuActions.openProductDocs}>
+                <BookOpenIcon className="size-4" />
+                {intl.formatMessage({ id: "workspaceHeader.help.docs" })}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={handleOpenCommunity}>
+                <UsersIcon className="size-4" />
+                {intl.formatMessage({ id: "workspaceHeader.help.community" })}
+              </DropdownMenuItem>
+            </>
+          ) : null}
           {forkFeatures.cloudFeedback ? (
             <DropdownMenuItem onSelect={helpMenuActions.openIssueReport}>
               <MessageSquareIcon className="size-4" />
@@ -152,7 +156,9 @@ export function WorkspaceHelpMenuButton({
             资源管理器只能从这里进；Web 端没有该窗口，不渲染。 */}
           {isDesktop ? (
             <>
-              <DropdownMenuSeparator />
+              {forkFeatures.officialAccount || forkFeatures.cloudFeedback ? (
+                <DropdownMenuSeparator />
+              ) : null}
               {/* 独立导出入口曾被移除；复用原菜单动作，保持打包、系统定位与提示一致。 */}
               <DropdownMenuItem onSelect={helpMenuActions.exportLogs}>
                 <DownloadIcon className="size-4" />

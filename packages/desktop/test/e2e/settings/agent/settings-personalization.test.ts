@@ -164,9 +164,11 @@ describe("GF-04 提示词设置", () => {
   it("拦截空系统正文和超限 UTF-8 内容", async () => {
     await openPrompts();
     await setInputValueByTestIdDom(SYSTEM, " ");
+    expect(await $(sel(SYSTEM)).getAttribute("aria-invalid")).toBe("true");
     expect(await $(sel(TID_SETTINGS_PERSONALIZATION_SAVE)).isEnabled()).toBe(false);
     await setInputValueByTestIdDom(SYSTEM, "中".repeat(35 * 1024));
     await $(sel(TID_SETTINGS_PERSONALIZATION_SIZE_HINT)).waitForDisplayed({ timeout: 15000 });
+    expect(await $(sel(SYSTEM)).getAttribute("aria-invalid")).toBe("true");
     expect(await $(sel(TID_SETTINGS_PERSONALIZATION_SAVE)).isEnabled()).toBe(false);
     await setInputValueByTestIdDom(SYSTEM, "\n限内文本");
     await clickTestIdByDom(TID_SETTINGS_PERSONALIZATION_SAVE, { timeout: 15000 });

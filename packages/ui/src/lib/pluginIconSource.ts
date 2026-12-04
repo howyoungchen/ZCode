@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import designIconUrl from "@/assets/plugin-icons/design.png";
 import documentsIconUrl from "@/assets/plugin-icons/documents.png";
 import imageSearchIconUrl from "@/assets/plugin-icons/image-search.png";
@@ -30,10 +31,14 @@ export function resolvePluginIconSource(
     const bundledIcon = OFFICIAL_PLUGIN_ICON_BY_ID[pluginId];
     if (bundledIcon) return bundledIcon;
   }
-  return isTrustedImageUrl(icon) ? icon : undefined;
+  // 通用版插件卡片只使用随包图标，避免渲染目录时隐式访问图片服务。
+  return isTrustedPluginIconSource(icon) ? icon : undefined;
 }
 
 /** Session 投影已完成身份匹配；仅放行固定打包资源，不放宽任意本地 URL。 */
 export function isTrustedPluginIconSource(icon: string | undefined): icon is string {
-  return Boolean(icon && TRUSTED_BUNDLED_PLUGIN_ICONS.has(icon)) || isTrustedImageUrl(icon);
+  return (
+    (icon !== undefined && TRUSTED_BUNDLED_PLUGIN_ICONS.has(icon)) ||
+    (forkFeatures.officialAccount && isTrustedImageUrl(icon))
+  );
 }

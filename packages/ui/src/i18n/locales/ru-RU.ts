@@ -8803,6 +8803,77 @@ const ruRU: Record<string, string> = {
   "remoteSync.providers.error.hostExecutionFailed":
     "Синхронизацию не удалось выполнить на этом устройстве",
   "remoteSync.providers.error.unknown": "Неизвестная ошибка",
+  "login.generic.description": "Подключите поставщика моделей с помощью API-ключа.",
+  "login.generic.anthropicFormat": "Anthropic Messages",
+  "login.generic.openSettings": "Открыть настройки моделей",
+  "login.generic.invalidUrl": "Введите HTTP- или HTTPS-адрес без учётных данных в URL.",
+  "login.generic.saveFailed":
+    "Не удалось сохранить поставщика. Проверьте настройки и повторите попытку.",
+  "settings.builtinTools.title": "Встроенные инструменты",
+  "settings.builtinTools.description":
+    "Изменения действуют в новых сеансах. Доступность инструментов зависит от сеанса и его настроек.",
+  "settings.builtinTools.search": "Поиск встроенных инструментов",
+  "settings.builtinTools.clearSearch": "Очистить поиск",
+  "settings.builtinTools.reset": "Восстановить настройки по умолчанию",
+  "settings.builtinTools.readFailed": "Не удалось загрузить каталог инструментов CLI.",
+  "settings.builtinTools.saveFailed": "Не удалось сохранить настройку инструмента.",
+  "settings.builtinTools.empty": "Подходящие инструменты не найдены.",
+  "settings.builtinTools.internal": "Управляется средой выполнения",
+  "settings.builtinTools.deferred": "При наличии настройки загружается через поиск инструментов",
+  "settings.builtinTools.unavailable": "Недоступно при текущих настройках",
+  "settings.builtinTools.condition.nativeSearch":
+    "Доступно, если расширенный поиск Bash или сам Bash отключён",
+  "settings.builtinTools.condition.workflow": "Зависит от режима динамических процессов",
+  "settings.builtinTools.condition.offPeak": "Требуются задачи вне пиковых часов",
+  "settings.builtinTools.condition.runtime":
+    "Доступно в поддерживаемых типах сеансов или при наличии необходимой возможности",
+  "settings.builtinTools.category.files": "Файлы и оболочка",
+  "settings.builtinTools.category.search": "Поиск",
+  "settings.builtinTools.category.web": "Интернет",
+  "settings.builtinTools.category.planning": "Задачи и планирование",
+  "settings.builtinTools.category.interaction": "Взаимодействие с пользователем",
+  "settings.builtinTools.category.agents": "Подагенты и фоновые задачи",
+  "settings.builtinTools.category.skills": "Навыки",
+  "settings.builtinTools.category.sessions": "Управление сеансами",
+  "settings.builtinTools.category.automation": "Автоматизация",
+  "settings.builtinTools.category.workflow": "Динамические рабочие процессы",
+  "settings.builtinTools.category.code": "Выполнение кода",
+  "settings.builtinTools.category.plugins": "Поиск плагинов",
+  "settings.builtinTools.category.runtime": "Функции среды выполнения",
+  "chatgptPlan.title": "Подписка ChatGPT",
+  "chatgptPlan.privacy":
+    "ZCode хранит сведения об аккаунте и учётные данные на этом устройстве. При использовании моделей подписки текст беседы, связанные вложения и результаты работы инструментов отправляются в OpenAI.",
+  "chatgptPlan.connect": "Продолжить с ChatGPT",
+  "chatgptPlan.anotherAccount": "Использовать другой аккаунт ChatGPT",
+  "chatgptPlan.disconnect": "Отключить",
+  "chatgptPlan.connected": "Подключено к ChatGPT",
+  "chatgptPlan.refresh": "Обновить список моделей",
+  "chatgptPlan.availableModels": "Доступные модели ({count})",
+  "chatgptPlan.waiting": "Продолжите в браузере.",
+  "chatgptPlan.terms": "Условия входа",
+  "chatgptPlan.manageUsage": "Управление использованием",
+  "chatgptPlan.welcomeTitle": "Подписка ChatGPT подключена",
+  "chatgptPlan.welcomeDescription":
+    "Подходящие запросы ZCode используют вашу подписку ChatGPT. Управлять использованием можно в ChatGPT.",
+  "chatgptPlan.welcomeAcknowledge": "Понятно",
+  "chatgptPlan.usageLimitReached": "Достигнут лимит использования подписки ChatGPT.",
+  "chatgptPlan.manageConnection": "Как управлять подключением",
+  "chatgptPlan.using": "Используется подписка ChatGPT",
+  "chatgptPlan.badge": "Подписка",
+  "chatgptPlan.issue.denied": "Вход в ChatGPT отклонён. Можно повторить попытку.",
+  "chatgptPlan.issue.consentRequired":
+    "Разрешите использование подписки ChatGPT в браузере, чтобы получить доступ к моделям.",
+  "chatgptPlan.issue.sessionExpired":
+    "Срок действия подключения к ChatGPT истёк или доступ отозван. Подключитесь снова, чтобы продолжить.",
+  "chatgptPlan.issue.noModels": "Для этого аккаунта не получено ни одной модели подписки ChatGPT.",
+  "chatgptPlan.issue.unavailable": "Не удалось выполнить запрос к ChatGPT. Повторите попытку.",
+  "chatgptPlan.issue.storageUnavailable":
+    "ZCode не удалось получить доступ к защищённому локальному хранилищу учётных данных.",
+  "chatgptPlan.issue.accountMismatch":
+    "Вы вошли не в тот аккаунт ChatGPT. Выберите исходный аккаунт или подключите другой.",
+  "chatgptPlan.issue.revocationUnconfirmed":
+    "ZCode удалил локальные учётные данные. Проверьте в настройках подключений ChatGPT, что доступ отозван.",
+  "chat.error.genericNoAvailableModel": "Нет доступных моделей. Настройте поставщика моделей.",
 };
 
 export default ruRU;

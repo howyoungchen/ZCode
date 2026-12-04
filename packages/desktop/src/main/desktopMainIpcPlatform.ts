@@ -1,9 +1,9 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { decorateRequestSecurityLogArgs } from "./request-security-edition/index.js";
 /* eslint-disable max-lines -- 桌面平台 IPC 集中装配，拆散会让权限边界更难审计；行数随平台能力增长。 */
 import { BrowserWindow, dialog, ipcMain, nativeTheme } from "electron";
 import { readZCodeStdioTapDevState } from "@zcode/services/node";
 import {
-  DesktopCommandIds,
   appSettingsPatchSchema,
   formatZodError,
   localeSchema,
@@ -396,6 +396,7 @@ export function registerPlatformIpcHandlers(options: {
   });
 
   ipcMain.handle(PlatformChannels.CanOpenCommunity, async (_event, locale: unknown) => {
+    if (!forkFeatures.officialAccount) return false;
     const result = localeSchema.safeParse(locale);
     if (!result.success) {
       options.logger.warn("[community] invalid locale:", formatZodError(result.error));

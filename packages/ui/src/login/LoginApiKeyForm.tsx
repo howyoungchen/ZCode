@@ -71,7 +71,12 @@ export function GenericApiKeyForm({
   const [error, setError] = useState<string | null>(null);
 
   const save = async () => {
-    const url = URL.parse(baseUrl.trim());
+    let url: URL | undefined;
+    try {
+      url = new URL(baseUrl.trim());
+    } catch {
+      // 统一由表单显示本地化错误，兼容不支持 URL.parse 的浏览器。
+    }
     if (
       !url ||
       (url.protocol !== "http:" && url.protocol !== "https:") ||
@@ -92,19 +97,20 @@ export function GenericApiKeyForm({
           access: { type: "api-key", apiKey: apiKey.trim() },
         },
       });
+      await onSaved();
     } catch (cause) {
       logger.warn("[ProviderSetup] 保存供应商失败", {
         name: cause instanceof Error ? cause.name : "unknown",
       });
       setError(intl.formatMessage({ id: "login.generic.saveFailed" }));
+    } finally {
       setSaving(false);
-      return;
     }
-    await onSaved();
   };
 
   return (
     <form
+      noValidate
       className="space-y-4"
       data-testid="generic-provider-setup"
       onSubmit={(event) => {
@@ -149,7 +155,7 @@ export function GenericApiKeyForm({
           {intl.formatMessage({ id: "settings.modelProvider.baseUrl" })}
           <Input
             data-testid="generic-provider-base-url"
-            type="url"
+            inputMode="url"
             value={baseUrl}
             onChange={(event) => setBaseUrl(event.target.value)}
             required
@@ -178,7 +184,7 @@ export function GenericApiKeyForm({
       </fieldset>
       {error ? (
         <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription data-testid={TID_LOGIN_API_KEY_ERROR}>{error}</AlertDescription>
         </Alert>
       ) : null}
       <div className="flex flex-wrap justify-end gap-2">

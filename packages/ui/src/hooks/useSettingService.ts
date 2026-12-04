@@ -247,6 +247,8 @@ export function usePromptPreferences() {
   const load = useCallback(async () => {
     const current = promptPreferencesStore.getState();
     const sameService = current.service === settingService;
+    // 保存期间重新挂载不重读旧文件，提交完成后表单 store 已有本次基线。
+    if (sameService && current.saving) return;
     const generation = current.generation + (sameService ? 0 : 1);
     const loadRequestId = current.loadRequestId + 1;
     promptPreferencesStore.setState({
@@ -254,6 +256,7 @@ export function usePromptPreferences() {
       service: settingService,
       generation,
       loadRequestId,
+      readState: sameService && current.readState === "ready" ? "ready" : "loading",
     });
     try {
       const [saved, defaultText] = await Promise.all([

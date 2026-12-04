@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -187,17 +188,18 @@ describe(`问号菜单应用入口（${expectedFlavor}）`, () => {
     await openMenu();
     const labels = await menuLabels();
     expect(labels).toEqual([
-      "Product docs",
-      "User community",
-      "Report an issue",
-      "Request a feature",
+      ...(forkFeatures.officialAccount ? ["Product docs", "User community"] : []),
+      ...(forkFeatures.cloudFeedback ? ["Report an issue", "Request a feature"] : []),
       "Export logs",
       "Copy device MID",
       "Resource manager",
+      "Preinstalled tools",
       ...(production ? ["Check for updates"] : []),
       "About ZCode",
     ]);
-    expect(await $$('[role="menu"] [role="separator"]')).toHaveLength(1);
+    expect(await $$('[role="menu"] [role="separator"]')).toHaveLength(
+      forkFeatures.officialAccount || forkFeatures.cloudFeedback ? 1 : 0,
+    );
     await browser.saveScreenshot(join(tmpdir(), "zcode-help-export-en-light.png"));
     await assertLogExport("Export logs", "Exporting logs...");
     await openMenu();
@@ -300,17 +302,18 @@ describe(`问号菜单应用入口（${expectedFlavor}）`, () => {
     await openMenu();
     const labels = await menuLabels();
     expect(labels).toEqual([
-      "产品文档",
-      "用户社群",
-      "问题上报",
-      "给产品提需求",
+      ...(forkFeatures.officialAccount ? ["产品文档", "用户社群"] : []),
+      ...(forkFeatures.cloudFeedback ? ["问题上报", "给产品提需求"] : []),
       "导出日志",
       "复制设备 MID",
       "资源管理器",
+      "预装工具",
       ...(production ? ["检查更新"] : []),
       "关于 ZCode",
     ]);
-    expect(await $$('[role="menu"] [role="separator"]')).toHaveLength(1);
+    expect(await $$('[role="menu"] [role="separator"]')).toHaveLength(
+      forkFeatures.officialAccount || forkFeatures.cloudFeedback ? 1 : 0,
+    );
     await browser.saveScreenshot(join(tmpdir(), "zcode-help-export-zh-dark.png"));
     await assertLogExport("导出日志", "正在导出日志中");
     await openMenu();
