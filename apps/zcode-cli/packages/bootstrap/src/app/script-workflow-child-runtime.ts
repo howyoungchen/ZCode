@@ -156,6 +156,12 @@ export async function createScriptWorkflowAgentRuntime(input: {
       toolAllowlist: input.request.opts?.tools,
       workingDirectory: input.deps.workingDirectory,
       ...input.configOverrides,
+      // actor 覆盖项只能追加禁用工具；App 固定提示词只属于主会话。
+      toolDisallowlist: [...new Set([
+        ...(inheritedConfig.toolDisallowlist ?? []),
+        ...(input.configOverrides?.toolDisallowlist ?? []),
+      ])],
+      appPromptPreferences: undefined,
       mcp: childMcp.config,
     },
     {

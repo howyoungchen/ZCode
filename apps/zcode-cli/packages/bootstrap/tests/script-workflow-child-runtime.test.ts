@@ -321,10 +321,19 @@ describe("script workflow child runtime — actor transcript 直播通道", () =
       const deps = makeDeps();
       const runtime = await createScriptWorkflowAgentRuntime({
         childSessionId: createSessionId("dwf-actor-persona"),
-        configOverrides: { workflowActor: { name: "reviewer", persona: "You review." } },
+        configOverrides: {
+          workflowActor: { name: "reviewer", persona: "You review." },
+          appPromptPreferences: { systemPrompt: "actor override" },
+          toolDisallowlist: ["CronList", "WebFetch"],
+        },
         deps: {
           ...deps,
-          runtimeConfig: { ...deps.runtimeConfig, systemPrompt: "parent custom prompt" },
+          runtimeConfig: {
+            ...deps.runtimeConfig,
+            systemPrompt: "parent custom prompt",
+            appPromptPreferences: { systemPrompt: "desktop prompt" },
+            toolDisallowlist: ["CronList", "Bash"],
+          },
         },
         request: { opts: {} } as never,
         traceContext: createRootTraceContext({ sessionId: parentSessionId }),
@@ -332,6 +341,9 @@ describe("script workflow child runtime — actor transcript 直播通道", () =
       const config = configOf(runtime);
       expect(config.workflowActor).toEqual({ name: "reviewer", persona: "You review." });
       expect(config.systemPrompt).toBeUndefined();
+      expect(config.appPromptPreferences).toBeUndefined();
+      expect(config.toolDisallowlist).toEqual(["CronList", "Bash", "WebFetch"]);
+      expect(runtime.getToolRegistry().has("Bash")).toBe(false);
     });
 
     it("没有 workflowActor 时 systemPrompt 照旧回落到父会话配置", async () => {

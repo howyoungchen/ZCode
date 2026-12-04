@@ -302,6 +302,8 @@ export interface WorkflowReportSink {
 
 ### Subagent sessions
 
+The child runtime uses the union of the parent tool denylist and any actor restrictions. The app's fixed prompt preference belongs to the primary conversation. The child uses its own actor or legacy script prompt rules.
+
 Each subagent is one persistent child `AgentRuntime`; repeated `executeTurn` calls accumulate its transcript, so a subagent asked three times remembers the first two exchanges. The session id is minted deterministically, `dwf-<runId>-<siteId>@<ordinal>` after sanitizing (`_` becomes `__`, then any character outside `[A-Za-z0-9.-]` becomes `_`). On resume the driver reads the journaled `dwf_actor.session_id` and compares it with the minted id; a difference is a `DriverError` with `mismatch: {expected, got}`, raised before any turn, since a drifted minting rule would otherwise rehydrate the wrong transcript. The journaled id, when present, is used to resume the persisted session from the store; a session the store no longer has starts fresh.
 
 The production runtime for a subagent is configured with the `mode` recorded as the run's `run-launched.subagentPermissionMode`, `"yolo"` when none is recorded (see `docs/dynamic-workflow/launch.md`, "Permissions inside a run"), `taskType: "workflow_child"`, `subagents: { enabled: false }`, the model the precedence below settles on, the shared event store, and an event sink back to the parent session. Its session is persisted before the first turn under the title `workflow subagent <siteId@ordinal>`, with a task link of role `workflow_actor` and path `dwf/<runId>/<siteId@ordinal>`; the journal row records the session id and the resolved `providerId/modelId`.
