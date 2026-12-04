@@ -592,6 +592,22 @@ describe("runtime context announcements", () => {
     });
   });
 
+  it("announces the selected output style with app fixed system text", async () => {
+    const systemPrompt = "Use the saved system text.";
+    runtime = createRuntime(
+      { now, contextSourcePort: environmentPort() },
+      {
+        ...config,
+        appPromptPreferences: { systemPrompt },
+        outputStyle: { name: "Learning", prompt: "Explain tradeoffs." },
+      },
+    );
+    await runtime.executeTurn("first");
+    const messages = requests[0]!.messages;
+    expect(messages[0]).toMatchObject({ role: "system", content: systemPrompt });
+    expect(messages.some(({ content }) => String(content).includes("# Output Style: Learning\nExplain tradeoffs."))).toBe(true);
+  });
+
   it("announces output style instructions after the model once per change and resets when cleared", async () => {
     runtime = createRuntime(
       { now, skillPort },

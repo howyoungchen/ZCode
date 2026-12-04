@@ -8,3 +8,5 @@
 - 本模块不持有 session、provider 或工具注册状态，不改变 prompt、TUI、resume 的启动策略。
 
 策略精确覆盖 `arguments.ts`、本契约目录和契约测试目录；CLI 其他入口仍保持原有归属。
+
+- `isProtocolInspectionInvocation` 在协议命令上判断有效的 `--inspect` 参数是否存在。一次性诊断不启动协议服务，目标校验由 CLI 命令路由负责。

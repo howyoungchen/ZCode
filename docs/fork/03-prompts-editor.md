@@ -46,3 +46,9 @@ CLI 在新会话初始化时固定设置，写入既有 `runtime/app_system_prom
 桌面设置交互维护 `settings-personalization.test.ts`。CLI 组装、请求和会话偏好分别用现有 context builder、provider projection、prompt snapshot 和 app-server 回归用例验证。
 
 设置表单重新挂载或重试读取时，正在保存的草稿及提交基线由同一个表单 store 管理。保存期间暂停重读，旧结果不得覆盖提交。读取重试显示正在加载。空正文或超预算时编辑框标记无效。
+
+## CLI 诊断与输出风格
+
+`app-server --inspect fixed-system-prompt`（或 `agent-server`）返回固定正文字符串的 JSON。`--inspect system-prompt` 返回当前工作目录与指定 surface 下生成的 system 段落字符串数组，用于本机诊断。两者都是一次性只读命令，标准输出单独承载 JSON，完成后退出。
+
+默认身份在 `activeOutputStyle` 有值时包含输出风格引导。App 保存固定正文后，以该正文作为首段身份。运行时另行发送已启用的输出风格指令与变更公告，动态会话段也照常生成。显式 CLI 自定义系统提示词和工作流身份分别走自己的分支。

@@ -67,6 +67,7 @@ it.each(shells)(
     const filename = windows ? "adb.exe" : "adb";
     const adb = join(workspace, filename);
     const preload = join(root, "adb-fixture.cjs");
+    let adapter: NodeExecutionAdapter | undefined;
     try {
       await mkdir(workspace);
       if (windows) {
@@ -75,7 +76,7 @@ it.each(shells)(
       } else {
         await writeFile(adb, "#!/bin/sh\nprintf workspace-adb-ok\\\\n\n", { mode: 0o755 });
       }
-      const adapter = new NodeExecutionAdapter({
+      adapter = new NodeExecutionAdapter({
         outputRootDir: join(root, "output"),
         processEnv: {
           ...process.env,
@@ -100,7 +101,12 @@ it.each(shells)(
       expect(completed?.result?.exitCode).toBe(0);
       expect(completed?.result?.stdout.text).toContain("workspace-adb-ok");
     } finally {
-      await rm(root, { recursive: true, force: true });
+      // 先等待执行器关闭后台流，再清理临时工作区，避免 Windows 仍占用输出文件。
+      try {
+        await adapter?.close();
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
     }
   },
 );

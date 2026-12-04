@@ -178,6 +178,24 @@ describe("ContextBuilder meta user context", () => {
     expect(nonMcs.systemMessages[0]?.content).toContain("`<system-reminder>` tags");
     expect(nonMcs.systemMessages[0]?.content).toContain("Extra rule.");
   });
+  it("uses the saved fixed system text without the default output style introduction", () => {
+    const defaults = {
+      workingDirectory: "/workspace",
+      envInfo: workspaceEnvironment,
+      outputStyle: { name: "Learning", prompt: "Explain tradeoffs in every response." },
+    };
+    const styled = createContextBuilder(defaults).build().systemMessages;
+    const styleIntroduction = 'according to your "Output Style"';
+    expect(styled.some(({ content }) => content.includes(styleIntroduction))).toBe(true);
+    const systemPrompt = "Use the instructions in this system text.";
+    const fixed = createContextBuilder({
+      ...defaults,
+      appPromptPreferences: { systemPrompt },
+    }).build().systemMessages;
+    expect(fixed[0]?.content).toBe(systemPrompt);
+    expect(fixed.some(({ content }) => content.includes(styleIntroduction))).toBe(false);
+    expect(fixed.at(-1)?.content).toContain("Context management");
+  });
   it("renders CLI prefix, stable body, and dynamic system sections as separate system messages", () => {
     const result = createContextBuilder({
       workingDirectory: "/workspace",
