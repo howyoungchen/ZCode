@@ -733,9 +733,15 @@ export function spawnHostProcess(
 
   if (dependencies.chatGptPlan) {
     const { port1, port2 } = new MessageChannelMain();
-    exposeChatGptPlanToHost(port1, dependencies.chatGptPlan);
-    child.once("exit", () => port1.close());
-    child.postMessage({ type: CHATGPT_PLAN_ATTACH_HOST }, [port2]);
+    const dispose = exposeChatGptPlanToHost(port1, dependencies.chatGptPlan);
+    child.once("exit", dispose);
+    try {
+      child.postMessage({ type: CHATGPT_PLAN_ATTACH_HOST }, [port2]);
+    } catch (error) {
+      dispose();
+      port2.close();
+      dependencies.logger.warn("[spawnHostProcess] failed to attach ChatGPT plan port", error);
+    }
   }
   if (options?.attachInitialServicePort === false) {
     child.postMessage(hostInitMessage);

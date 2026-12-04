@@ -16,6 +16,7 @@ const CALLBACK_HOST = "127.0.0.1";
 const CALLBACK_PATH = "/auth/callback";
 const SIGN_IN_TIMEOUT_MS = 5 * 60_000;
 const REQUEST_TIMEOUT_MS = 15_000;
+const ID_TOKEN_CLOCK_SKEW_SECONDS = 5 * 60;
 const PLAN_SCOPE = "chatgpt.tokens.use.direct";
 const SCOPES = "openid profile email offline_access resource.invoke " + PLAN_SCOPE;
 const INITIAL_CLIENT = "dynamic_agent_client";
@@ -76,7 +77,8 @@ const oidcTokenSchema = z.object({
   exp: z.number().finite(),
   iat: z.number().finite().optional(),
   nonce: z.string().min(1),
-  email: z.string().email().max(320).optional(),
+  // 邮件地址只用于展示。可选声明缺失或异常时仍按 sub 验证本机账号。
+  email: z.string().trim().min(1).max(320).optional().catch(undefined),
 });
 const tokenHeaderSchema = z.object({ alg: z.literal("RS256"), kid: z.string().min(1) });
 const openAiModelSchema = z.object({
@@ -134,54 +136,64 @@ async function listenForCallback(state: string, signal: AbortSignal) {
   void result.promise.catch(() => {});
   const close = () => {
     server.close();
-    server.closeAllConnections();
     signal.removeEventListener("abort", abort);
   };
   const abort = () => {
     finished = true;
     result.reject(new ChatGptPlanError("unavailable"));
     close();
+    server.closeAllConnections();
   };
-  const server = createServer((req, res) => {
-    const expected = new URL(redirectUri);
-    const callback = URL.parse(req.url ?? "/", expected);
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Referrer-Policy", "no-referrer");
-    res.setHeader("Content-Type", "text/plain; charset=utf-8");
-    res.setHeader("Connection", "close");
-    if (
-      finished ||
-      !callback ||
-      req.method !== "GET" ||
-      req.headers.host !== expected.host ||
-      callback.origin !== expected.origin ||
-      callback.pathname !== CALLBACK_PATH ||
-      ["state", "code", "error", "client_id"].some(
-        (parameter) => callback.searchParams.getAll(parameter).length > 1,
-      ) ||
-      !sameValue(state, callback.searchParams.get("state"))
-    ) {
-      res.writeHead(400).end("Invalid ZCode authorization response.");
-      return;
-    }
-    const error = callback.searchParams.get("error");
-    const code = callback.searchParams.get("code");
-    if (!error && !code) {
-      res.writeHead(400).end("Missing authorization code.");
-      return;
-    }
-    finished = true;
-    res.writeHead(200).end("Return to ZCode to view the connection status.");
-    if (error) {
-      result.reject(new ChatGptPlanError(error === "access_denied" ? "denied" : "unavailable"));
-    } else if (code) {
-      result.resolve({ code, issuedClientId: callback.searchParams.get("client_id") });
-    }
-  });
+  const server = createServer(
+    { headersTimeout: REQUEST_TIMEOUT_MS, requestTimeout: REQUEST_TIMEOUT_MS },
+    (req, res) => {
+      const expected = new URL(redirectUri);
+      const callback = URL.parse(req.url ?? "/", expected);
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      res.setHeader("Connection", "close");
+      if (
+        finished ||
+        !callback ||
+        req.method !== "GET" ||
+        req.headers.host !== expected.host ||
+        callback.origin !== expected.origin ||
+        callback.pathname !== CALLBACK_PATH ||
+        ["state", "code", "error", "client_id"].some(
+          (parameter) => callback.searchParams.getAll(parameter).length > 1,
+        ) ||
+        !sameValue(state, callback.searchParams.get("state"))
+      ) {
+        res.writeHead(400).end("Invalid ZCode authorization response.");
+        return;
+      }
+      const error = callback.searchParams.get("error");
+      const code = callback.searchParams.get("code");
+      if (!error && !code) {
+        res.writeHead(400).end("Missing authorization code.");
+        return;
+      }
+      finished = true;
+      // 结算会进入外层 finally 关闭监听。先 flush 结果页，避免拒绝授权时浏览器收到连接重置。
+      res.writeHead(200).end("Return to ZCode to view the connection status.", () => {
+        close();
+        if (error) {
+          result.reject(new ChatGptPlanError(error === "access_denied" ? "denied" : "unavailable"));
+        } else if (code) {
+          result.resolve({ code, issuedClientId: callback.searchParams.get("client_id") });
+        }
+      });
+    },
+  );
   try {
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
-      server.listen(0, CALLBACK_HOST, () => resolve());
+      server.listen(0, CALLBACK_HOST, () => {
+        server.off("error", reject);
+        server.on("error", abort);
+        resolve();
+      });
     });
     const bound = server.address();
     if (!bound || typeof bound === "string") throw new ChatGptPlanError("unavailable");
@@ -234,8 +246,8 @@ async function verifyIdentity(
     if (
       !audience.includes(clientId) ||
       ((audience.length > 1 || identity.azp !== undefined) && identity.azp !== clientId) ||
-      identity.exp <= now ||
-      (identity.iat !== undefined && identity.iat > now + 60) ||
+      identity.exp <= now - ID_TOKEN_CLOCK_SKEW_SECONDS ||
+      (identity.iat !== undefined && identity.iat > now + ID_TOKEN_CLOCK_SKEW_SECONDS) ||
       !sameValue(nonce, identity.nonce)
     )
       throw new Error();

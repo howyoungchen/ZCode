@@ -1,7 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { createSystemCredentialCipher } from "@zcode/shared/credential-security";
-import { atomicWritePrivateTextFile } from "@zcode/shared/node";
+import {
+  createSystemCredentialCipher,
+  writeCredentialRecordLocked,
+} from "@zcode/shared/credential-security";
+import {
+  captureCredentialFileGuard,
+  withCredentialFileMutation,
+  withFileLock,
+  type CredentialFileGuard,
+} from "@zcode/shared/node";
 import {
   CHATGPT_PLAN_PROVIDER_PREFIX,
   chatGptPlanCatalogSchema,
@@ -34,7 +42,7 @@ const accountSchema = z
   })
   .strict();
 type Account = z.infer<typeof accountSchema>;
-const encryptedRecordSchema = z.object({ profile: z.string().min(1) }).strict();
+const encryptedRecordSchema = z.object({ profile: z.string().min(1).optional() }).strict();
 
 export class ChatGptPlanAccount implements DesktopChatGptPlan {
   readonly #listeners = new Set<(status: ChatGptPlanStatus) => void>();
@@ -44,6 +52,7 @@ export class ChatGptPlanAccount implements DesktopChatGptPlan {
   #committing = false;
   #issue: ChatGptPlanIssue | undefined;
   #loadFlight: Promise<void> | undefined;
+  #storageGuard: CredentialFileGuard | undefined;
   #tail = Promise.resolve();
 
   constructor(
@@ -67,15 +76,16 @@ export class ChatGptPlanAccount implements DesktopChatGptPlan {
       this.#cancel();
       return this.#status();
     }
+    // 读取失败时保留原文件及设备身份，避免以新注册覆盖暂不可读的凭据。
+    if (!this.#storageGuard) return this.#status();
     if (this.#state === "disconnecting" || (action === "refresh" && this.#pending))
       return this.#status();
 
     if (action === "acknowledgeWelcome") {
       await this.#serialize(async () => {
         if (!this.#status().welcomePending) return;
-        this.#account = { ...this.#account, welcomeAcknowledged: true };
         try {
-          await this.#save(this.#account);
+          await this.#save({ ...this.#account, welcomeAcknowledged: true });
         } catch (error) {
           this.#issue = this.#issueOf(error);
         }
@@ -131,14 +141,17 @@ export class ChatGptPlanAccount implements DesktopChatGptPlan {
 
   async authorize(providerId: string, modelId: string): Promise<string> {
     await this.#load();
-    if (this.#state || !this.#hasModel(providerId, modelId))
+    if (this.#state || !this.#storageGuard || !this.#hasModel(providerId, modelId))
       throw new Error(chatGptPlanUnavailableMessage());
     return this.#serialize(async () => {
       try {
-        const grant = await this.#renewGrant();
+        const guard = this.#storageGuard;
+        if (!guard) throw new ChatGptPlanError("storageUnavailable");
+        const grant = await guard(() => this.#renewGrant());
         if (this.#state || !this.#hasModel(providerId, modelId)) throw new Error();
         return grant.accessToken;
       } catch (error) {
+        this.#invalidateChangedStorage(error);
         this.#issue = this.#issueOf(error);
         this.#publish();
         throw new Error(chatGptPlanUnavailableMessage());
@@ -152,7 +165,9 @@ export class ChatGptPlanAccount implements DesktopChatGptPlan {
   }
 
   #status(): ChatGptPlanStatus {
-    const { grant, registration, catalog } = this.#account;
+    const { grant, registration, catalog } = this.#storageGuard
+      ? this.#account
+      : { grant: undefined, registration: undefined, catalog: undefined };
     const connected = grant !== undefined && hasPlanScope(grant);
     return {
       phase: this.#state ?? (connected ? "connected" : "disconnected"),
@@ -167,7 +182,13 @@ export class ChatGptPlanAccount implements DesktopChatGptPlan {
 
   #publish() {
     const status = this.#status();
-    for (const listener of this.#listeners) listener(status);
+    for (const listener of this.#listeners) {
+      try {
+        listener(status);
+      } catch {
+        // 单个已退出的消费端不能打断其余窗口接收状态。
+      }
+    }
   }
 
   #issueOf(error: unknown): ChatGptPlanIssue {
@@ -195,29 +216,64 @@ export class ChatGptPlanAccount implements DesktopChatGptPlan {
     return (this.#loadFlight ??= (async () => {
       const path = this.options.getFilePath();
       try {
-        const data = encryptedRecordSchema.parse(JSON.parse(await readFile(path, "utf8")));
-        const plaintext = await createSystemCredentialCipher({ filePath: path }).decrypt(
-          data.profile,
-        );
-        this.#account = accountSchema.parse(JSON.parse(plaintext));
-      } catch (error) {
-        if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) {
-          this.#issue = "storageUnavailable";
-        }
+        await withFileLock(path, async () => {
+          const guard = await captureCredentialFileGuard(path);
+          const raw = await readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
+            if (error.code === "ENOENT") return "{}";
+            throw error;
+          });
+          const { profile } = encryptedRecordSchema.parse(JSON.parse(raw));
+          // 凭据自动重置写入 {}。只清除旧授权，现有进程的设备 ID 继续复用。
+          this.#account = profile
+            ? accountSchema.parse(
+                JSON.parse(await createSystemCredentialCipher({ filePath: path }).decrypt(profile)),
+              )
+            : { hostId: this.#account.hostId };
+          this.#storageGuard = guard;
+        });
+        if (this.#issue === "storageUnavailable") this.#issue = undefined;
+      } catch {
+        // 解锁或后台重置后允许下次调用重新读取，失败不会写入新身份。
+        this.#loadFlight = undefined;
+        this.#issue = "storageUnavailable";
       }
       this.#publish();
+      if (this.#status().phase === "connected" && !this.#account.catalog?.models.length) {
+        // 启动时目录可能尚未成功写入。复用串行刷新而不阻塞设置页的首次读取。
+        void this.#serialize(async () => {
+          if (this.#state || !this.#account.grant || this.#account.catalog?.models.length) return;
+          try {
+            await this.#refreshModels();
+          } catch (error) {
+            this.#issue = this.#issueOf(error);
+          }
+          this.#publish();
+        });
+      }
     })());
+  }
+
+  #invalidateChangedStorage(error: unknown) {
+    if ((error as NodeJS.ErrnoException | null)?.code !== "ZCODE_CREDENTIAL_STORE_CHANGED") return;
+    this.#storageGuard = undefined;
+    this.#loadFlight = undefined;
   }
 
   async #save(account: Account) {
     const filePath = this.options.getFilePath();
     try {
-      const profile = await createSystemCredentialCipher({ filePath }).encrypt(
-        JSON.stringify(account),
-      );
-      await atomicWritePrivateTextFile(filePath, JSON.stringify({ profile }));
+      if (!this.#storageGuard) throw new ChatGptPlanError("storageUnavailable");
+      await this.#storageGuard(async () => {
+        const profile = await createSystemCredentialCipher({ filePath }).encrypt(
+          JSON.stringify(account),
+        );
+        await withCredentialFileMutation(filePath, () =>
+          writeCredentialRecordLocked(filePath, { profile }),
+        );
+      });
       this.#account = account;
-    } catch {
+    } catch (error) {
+      this.#invalidateChangedStorage(error);
       throw new ChatGptPlanError("storageUnavailable");
     }
   }
@@ -265,11 +321,11 @@ export class ChatGptPlanAccount implements DesktopChatGptPlan {
     }
   }
 
-  async #renewGrant() {
+  async #renewGrant(force = false) {
     const { registration, grant } = this.#account;
     if (!registration || !grant || !hasPlanScope(grant))
       throw new ChatGptPlanError("sessionExpired");
-    if (grant.expiresAt - Date.now() > REFRESH_BEFORE_EXPIRY_MS) return grant;
+    if (!force && grant.expiresAt - Date.now() > REFRESH_BEFORE_EXPIRY_MS) return grant;
     try {
       const renewed = await refreshChatGptPlan(registration, grant);
       if (!hasPlanScope(renewed)) throw new ChatGptPlanError("consentRequired");
@@ -290,25 +346,33 @@ export class ChatGptPlanAccount implements DesktopChatGptPlan {
   }
 
   async #refreshModels() {
+    const grant = await this.#renewGrant();
+    let models;
     try {
-      const grant = await this.#renewGrant();
-      const models = await listChatGptPlanModels(grant);
-      const providerId = CHATGPT_PLAN_PROVIDER_PREFIX + this.#account.registration?.connectionId;
-      const previous = this.#account.catalog;
-      if (
-        previous?.providerId !== providerId ||
-        JSON.stringify(previous.models) !== JSON.stringify(models)
-      ) {
-        await this.#save({
-          ...this.#account,
-          catalog: { revision: randomUUID(), providerId, models },
-        });
-      }
-      if (models.length === 0) this.#issue = "noModels";
+      models = await listChatGptPlanModels(grant);
     } catch (error) {
-      if (this.#issueOf(error) === "sessionExpired") await this.#clearGrant();
-      throw error;
+      if (this.#issueOf(error) !== "sessionExpired") throw error;
+      // 目录 401 只说明 access token 被拒绝。给仍可能有效的续期 token 一次机会。
+      const renewed = await this.#renewGrant(true);
+      try {
+        models = await listChatGptPlanModels(renewed);
+      } catch (retryError) {
+        if (this.#issueOf(retryError) === "sessionExpired") await this.#clearGrant();
+        throw retryError;
+      }
     }
+    const providerId = CHATGPT_PLAN_PROVIDER_PREFIX + this.#account.registration?.connectionId;
+    const previous = this.#account.catalog;
+    if (
+      previous?.providerId !== providerId ||
+      JSON.stringify(previous.models) !== JSON.stringify(models)
+    ) {
+      await this.#save({
+        ...this.#account,
+        catalog: { revision: randomUUID(), providerId, models },
+      });
+    }
+    this.#issue = models.length === 0 ? "noModels" : undefined;
   }
 
   async #clearGrant() {

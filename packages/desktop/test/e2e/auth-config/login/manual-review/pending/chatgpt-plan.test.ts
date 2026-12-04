@@ -57,13 +57,26 @@ describe("ChatGPT 套餐登录", () => {
       let challenge = "";
       let redirect = "";
       let cancelled = false;
+      let deny = false;
+      let deniedCallbackBody = "";
+      let rejectedModelTokens = 0;
       let invalidStateStatus = 0;
       let refreshes = 0;
       let revocations = 0;
       Reflect.set(globalThis, "__zcodeE2EChatGptPlan", {
-        read: () => ({ clients, invalidStateStatus, refreshes, revocations }),
+        read: () => ({
+          clients,
+          invalidStateStatus,
+          refreshes,
+          revocations,
+          deniedCallbackBody,
+          rejectedModelTokens,
+        }),
         cancelNext: () => {
           cancelled = true;
+        },
+        denyNext: () => {
+          deny = true;
         },
         restore: () => {
           globalThis.fetch = originalFetch;
@@ -93,6 +106,18 @@ describe("ChatGPT 套餐登录", () => {
         invalidStateStatus = (await originalFetch(`${redirect}?state=wrong&code=fixture`)).status;
         const callback = new URL(redirect);
         callback.searchParams.set("state", auth.searchParams.get("state") ?? "");
+        if (deny) {
+          deny = false;
+          callback.searchParams.set("error", "access_denied");
+          // 模拟系统浏览器与 Main 独立运行，验证回调端先发送完结果页。
+          void originalFetch(callback)
+            .then((response) => response.text())
+            .then((body) => {
+              deniedCallbackBody = body;
+            })
+            .catch(() => {});
+          return;
+        }
         if (clientId === "dynamic_agent_client")
           callback.searchParams.set("client_id", issuedClient);
         callback.searchParams.set("code", "e2e-code");
@@ -163,7 +188,7 @@ describe("ChatGPT 套餐登录", () => {
             refresh_token: "e2e-refresh",
             token_type: "Bearer",
             id_token: `${signed}.${signature}`,
-            expires_in: 1,
+            expires_in: 3600,
             scope: "openid email resource.invoke chatgpt.tokens.use.direct",
           });
         }
@@ -171,12 +196,14 @@ describe("ChatGPT 套餐登录", () => {
         if (
           url.href === `${api}/models` &&
           new Headers(init?.headers).get("authorization") !== "Bearer e2e-access-renewed"
-        )
+        ) {
+          rejectedModelTokens += 1;
           return new Response(null, { status: 401 });
+        }
         return originalNetFetch(input, init);
       };
     });
-    const action = (name: "read" | "cancelNext" | "restore") =>
+    const action = (name: "read" | "cancelNext" | "denyNext" | "restore") =>
       browser.electron.execute(
         (_electron, key) => Reflect.get(globalThis, "__zcodeE2EChatGptPlan")[key](),
         name,
@@ -206,6 +233,12 @@ describe("ChatGPT 套餐登录", () => {
       await clickTestIdByDom("chatgpt-plan-connect");
       await browser.waitUntil(async () => (await action("read")).clients.length === 1);
       await clickTestIdByDom("chatgpt-plan-cancel");
+      await action("denyNext");
+      await clickTestIdByDom("chatgpt-plan-connect");
+      await browser.waitUntil(async () =>
+        (await action("read")).deniedCallbackBody.includes("Return to ZCode"),
+      );
+      await waitForTestIdByDom("chatgpt-plan-connect");
       await clickTestIdByDom("chatgpt-plan-connect");
       await waitForTestIdByDom("chatgpt-plan-acknowledge");
       const welcomeWidth = await browser.execute(() => {
@@ -299,8 +332,14 @@ describe("ChatGPT 套餐登录", () => {
       );
       expect(await $(sel("chatgpt-plan-acknowledge")).isExisting()).toBe(false);
       expect(await action("read")).toEqual({
-        clients: ["dynamic_agent_client", "dynamic_agent_client", "oaiapp_e2e_chatgpt_plan"],
+        clients: [
+          "dynamic_agent_client",
+          "dynamic_agent_client",
+          "dynamic_agent_client",
+          "oaiapp_e2e_chatgpt_plan",
+        ],
         invalidStateStatus: 400,
+        rejectedModelTokens: 2,
         refreshes: 2,
         revocations: 1,
       });
