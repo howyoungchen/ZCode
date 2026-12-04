@@ -1,5 +1,6 @@
 import { withoutRequestVerificationHeaders } from "@zcode/shared";
 import { CHATGPT_PLAN_API, chatGptPlanUnavailableMessage } from "@zcode/shared/chatgpt-plan";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 /* eslint-disable max-lines -- AI SDK 模型执行装配集中维护 provider factory、鉴权和网络错误适配，拆分会让状态同步更脆弱。 */
 // ============================================================
 // Vercel AI SDK model execution
@@ -307,8 +308,12 @@ export class AiSdkModelExecution {
     );
     // ID 属于当前 attempt，不能放入按 Provider 缓存的 transport，避免切换账号后串用。
     const isChatGptPlan = providerConfig.access.type === "chatgpt-plan";
+    // 静态路由只看 URL，会把手动套餐 Key 一并转发到 ZCode 网关。通用版按 Access 直连供应商。
+    const usesDirectEndpoint =
+      isChatGptPlan ||
+      (!forkFeatures.officialAccount && providerConfig.access.type === "zhipu-coding-plan-api-key");
     const providerTransport =
-      this.endpointRoutingPort && !isChatGptPlan
+      this.endpointRoutingPort && !usesDirectEndpoint
         ? createProviderEndpointRoutingFetch({
             fetch: networkTransport,
             routingPort: this.endpointRoutingPort,

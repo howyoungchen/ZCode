@@ -6,6 +6,7 @@
 - 能力只存在于 `apps/zcode-cli` 的默认 AI SDK provider transport，不修改用户 provider 配置、
   ZCode Protocol、Desktop/Web renderer 网络、WebFetch、MCP、OAuth、插件下载或 tool 子进程。
 - 受信 `custom` provider 自己持有 transport。ChatGPT 套餐请求直连 OpenAI，跳过透明转发。
+- 通用版关闭官方账号接入时，手动 `zhipu-coding-plan-api-key` 套餐请求直接使用有效 Provider 的端点和 Key。其他 Provider 继续按既有路由规则解析。
 
 ## 目标
 
@@ -39,6 +40,17 @@ bootstrap process registry（endpoint origin + network policy）
 默认端口、主机大小写、末尾 `/` 与 query 的处理遵循下文匹配规则；其它协议、端口、路径、子域和
 第三方 Provider 不改写。origin 复用 `resolveRuntimeZCodeEndpointOrigin`，不增加用户配置或环境变量。
 静态实现无路由快照或刷新 timer。进程 registry 的复用与网络隔离仍由 bootstrap 负责。
+
+### 通用版手动 GLM 套餐
+
+BigModel 和 Z.ai 的 Coding Plan 模板由用户填入套餐 API Key。AI SDK 绑定 Model 时读取现有 Access 类型及有效端点。在通用版，手动套餐 Access 走配置的端点，沿用现有 Anthropic 路径拼接、Bearer 鉴权和网络代理选项。普通 API 模板使用 Chat Completions 和各自的标准 API Key。
+
+```text
+Personal Provider + 手动套餐 Key → AI SDK Model 绑定 Access 与端点
+    → 配置的供应商端点 /v1/messages → 原有 HTTP transport
+```
+
+回归在同一个静态路由端口下注入合成 transport，核对两家的手动套餐请求 URL 和 Bearer Key，并覆盖账号套餐仍能匹配既有网关。模板和界面验收见 [通用 Provider 规格](../../../../../../docs/fork/01-generic-debranding.md#glm-的-api-key-接入)。
 
 ### ChatGPT 套餐直连
 
