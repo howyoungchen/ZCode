@@ -201,6 +201,9 @@ export function toModelStreamEvent(chunk: TextStreamPart<ToolSet>): ModelStreamE
       };
     }
 
+    case "source":
+      return chunk.sourceType === "url" ? { type: "source", source: chunk } : undefined;
+
     // 只接 provider 在服务端执行的工具结果；本地工具结果由 core 自己执行产生。
     case "tool-result":
       return chunk.providerExecuted

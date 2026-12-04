@@ -182,7 +182,6 @@ const services = {
   broadcastService: { onMessage: dispose },
   zcodeTaskService: {
     onDynamicWorkspaceEvent: () => dispose,
-    getTaskSessionFilePath: async () => ({ path: null, exists: false }),
     getTaskNativeSessionLogFile: async () => ({ path: null, exists: false }),
     getWorkspaceProviderConfigFile: async () => ({ path: null, exists: false }),
   },
@@ -394,7 +393,6 @@ function Fixture() {
                   isRepository: false,
                 }}
                 gitDirtyFileCount={0}
-                sessionLogPath={null}
                 nativeSessionLogProvider={null}
                 nativeSessionLogPath={null}
                 nativeSessionLogExists={false}

@@ -6,6 +6,7 @@
 | --- | --- | --- | --- |
 | SIWC-01–03 | `auth-config/login/manual-review/pending/chatgpt-plan.test.ts` | 从添加供应商打开授权详情，返回列表，连接后重新进入管理。检查回调校验、通过桌面设置代理加载目录、模型选择、公开 Responses、退出与返登 | 候选用例，Linux Electron 合成回放 1/1 通过 |
 | SIWC-04、SIWC-05 | [ChatGPT 套餐规格](../fork/chatgpt-plan.md#影响与验收边界) | 来源门禁、短期凭据和额度处理 | 桌面回放验证凭据续期与旋转。CLI 回归验证凭据缺失、额度耗尽和流中断处理 |
+| SIWC-06 | [ChatGPT 套餐规格](../fork/chatgpt-plan.md#影响与验收边界) | 受信输入派生 Agent、网页提取与搜索，验证派生鉴权、搜索工具投影和 URL 引用。桌面主请求抓包核对两个网页工具 | CLI 合成回归及 Linux Electron 回放通过，产物 `packages/desktop/.e2e-artifacts/desktop-e2e-20261204-115027-369` |
 
 代理回归产物位于 `packages/desktop/.e2e-artifacts/desktop-e2e-20261204094207835-p26636-65e6f440c17b3cc6`。旧构建在浏览器回调后停在连接失败。修复后抓包确认已鉴权的目录请求通过设置页代理且未携带 Session Cookie，后续推理和退出均通过。
 

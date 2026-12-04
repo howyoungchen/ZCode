@@ -4,6 +4,8 @@ import { createTestModelSelection } from "./test-model-selection.js";
 // ============================================================
 
 import {
+  CHATGPT_PLAN_USER_INPUT,
+  createRootTraceContext,
   SessionEventType,
   WebSearchInputJsonSchema,
   WebSearchInputSchema,
@@ -281,6 +283,9 @@ describe("provider-visible WebSearch wrapper", () => {
             }
 
             searchRequests.push(request);
+            expect(
+              observation.invocationContext?.traceContext?.[CHATGPT_PLAN_USER_INPUT],
+            ).toBe(true);
             yield { type: "start" };
             yield {
               type: "tool_call",
@@ -297,6 +302,15 @@ describe("provider-visible WebSearch wrapper", () => {
               toolName: "web_search",
               output: [{ type: "web_search_result", title: "Example", url: "https://example.com" }],
               isError: false,
+            };
+            yield {
+              type: "source",
+              source: {
+                type: "source",
+                sourceType: "url",
+                title: "Second citation",
+                url: "https://example.com/second",
+              },
             };
             yield { id: "text_1", type: "text_start" };
             yield {
@@ -321,7 +335,9 @@ describe("provider-visible WebSearch wrapper", () => {
       },
     );
 
-    await runtime.executeTurn("Search current ZCode info");
+    await runtime.executeTurn("Search current ZCode info", undefined, {
+      traceContext: { ...createRootTraceContext(), [CHATGPT_PLAN_USER_INPUT]: true },
+    });
 
     expect(searchRequests).toHaveLength(1);
     const [innerRequest] = searchRequests;
@@ -357,6 +373,7 @@ describe("provider-visible WebSearch wrapper", () => {
     );
     expect(toolResult?.content).toContain("Search summary without inline links");
     expect(toolResult?.content).toContain("- [Example](https://example.com)");
+    expect(toolResult?.content).toContain("- [Second citation](https://example.com/second)");
     expect(toolResult?.content).not.toContain("No links found.");
 
     const storedEvents = await eventStore.getEvents(sessionId);

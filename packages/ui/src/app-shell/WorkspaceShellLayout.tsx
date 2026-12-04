@@ -397,7 +397,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   browserRestoreUrls,
   providerConfigFile,
   taskNativeSessionLogFile,
-  taskSessionFile,
   conversationFindActiveIndex,
   conversationFindNavigationRequestId,
   conversationFindQuery,
@@ -2458,7 +2457,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                 activeSessionId={activeSessionId}
                 activeTaskProvider={activeTaskProvider}
                 resolvedActiveTaskMeta={resolvedActiveTaskMeta}
-                sessionLogPath={taskSessionFile.path}
                 nativeSessionLogProvider={taskNativeSessionLogFile.provider}
                 nativeSessionLogPath={taskNativeSessionLogFile.path}
                 nativeSessionLogExists={taskNativeSessionLogFile.exists}
@@ -2866,7 +2864,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                             activeSessionId={activeSessionId}
                             activeTaskProvider={activeTaskProvider}
                             resolvedActiveTaskMeta={resolvedActiveTaskMeta}
-                            sessionLogPath={taskSessionFile.path}
                             nativeSessionLogProvider={taskNativeSessionLogFile.provider}
                             nativeSessionLogPath={taskNativeSessionLogFile.path}
                             nativeSessionLogExists={taskNativeSessionLogFile.exists}

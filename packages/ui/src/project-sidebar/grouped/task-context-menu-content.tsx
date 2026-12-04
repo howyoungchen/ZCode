@@ -19,7 +19,6 @@ export function GroupedTaskContextMenuContent({
   groups,
   intl,
   fileManagerLabel,
-  taskSessionFile,
   taskNativeSessionLogFile,
   providerConfigFile,
   onMoveTaskToGroup,
@@ -41,7 +40,6 @@ export function GroupedTaskContextMenuContent({
     formatMessage: (desc: { id: string }) => string;
   };
   fileManagerLabel: string;
-  taskSessionFile: { loading: boolean; path: string | null };
   taskNativeSessionLogFile: { loading: boolean; path: string | null };
   providerConfigFile: { loading: boolean; path: string | null };
   onMoveTaskToGroup: (task: ZCodeTaskMeta, groupId: string | null) => void;
@@ -177,14 +175,6 @@ export function GroupedTaskContextMenuContent({
         }
       >
         {intl.formatMessage({ id: "appHeader.copyPath" })}
-      </ContextMenuItem>
-      <ContextMenuItem
-        disabled={taskSessionFile.loading || !taskSessionFile.path}
-        onSelect={() =>
-          onCopyText(intl.formatMessage({ id: "appHeader.copyTaskPath" }), taskSessionFile.path)
-        }
-      >
-        {intl.formatMessage({ id: "appHeader.copyTaskPath" })}
       </ContextMenuItem>
       <ContextMenuItem
         disabled={taskNativeSessionLogFile.loading || !taskNativeSessionLogFile.path}

@@ -9,6 +9,7 @@ import { sessionLifecycleSnapshotSchema, type SessionLifecycleSnapshot } from "@
 import { forkFeatures } from "@zcode/shared/fork-edition";
 import {
   isChatGptPlanProvider,
+  chatGptPlanLocalInputRequiredMessage,
   chatGptPlanUnavailableMessage,
   type ChatGptPlanHostPort,
 } from "@zcode/shared/chatgpt-plan";
@@ -1882,13 +1883,13 @@ export function createZCodeAgentService(
     try {
       if (isChatGptPlanProvider(pending.request.providerId)) {
         const { modelSelection, providerId, localChatGptPlanInput } = pending.request;
+        const localInput =
+          localChatGptPlanInput &&
+          !workspace.workspaceIdentity?.trim() &&
+          !workspace.remoteSessionId;
         try {
           const token =
-            localChatGptPlanInput &&
-            options?.chatGptPlan &&
-            providerId === modelSelection.providerId &&
-            !workspace.workspaceIdentity?.trim() &&
-            !workspace.remoteSessionId
+            localInput && options?.chatGptPlan && providerId === modelSelection.providerId
               ? await options.chatGptPlan
                   .authorize(providerId, modelSelection.modelId)
                   .catch(() => undefined)
@@ -1898,7 +1899,12 @@ export function createZCodeAgentService(
             pending.protocolRequestId,
             token
               ? { headersApplied: true, requestAuth: { apiKey: token } }
-              : { headersApplied: false, errorMessage: chatGptPlanUnavailableMessage() },
+              : {
+                  headersApplied: false,
+                  errorMessage: localInput
+                    ? chatGptPlanUnavailableMessage()
+                    : chatGptPlanLocalInputRequiredMessage(),
+                },
           );
         } finally {
           if (pendingProviderRuntimeHeaders.get(key) === pending)

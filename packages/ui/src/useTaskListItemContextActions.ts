@@ -2,7 +2,6 @@ import type { ZCodeProvider } from "@zcode/shared";
 import { useCallback } from "react";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { useTaskNativeSessionLogFile } from "@/hooks/useTaskNativeSessionLogFile.js";
-import { useTaskSessionFilePath } from "@/hooks/useTaskSessionFilePath.js";
 import { useWorkspaceProviderConfigFile } from "@/hooks/useWorkspaceProviderConfigFile.js";
 import { useWorkspaceOpenInEditorTarget } from "@/hooks/useWorkspaceOpenInEditorTarget.js";
 import { readLastSelectedEditorId } from "@/lib/editorPreference.js";
@@ -16,7 +15,6 @@ interface TaskPathState {
 }
 
 interface TaskListItemContextActionsResult {
-  taskSessionFile: TaskPathState;
   taskNativeSessionLogFile: TaskPathState;
   providerConfigFile: TaskPathState;
   fileManagerLabel: string;
@@ -89,10 +87,6 @@ export function useTaskListItemContextActions({
     workspaceRemoteSessionId: remoteSessionId,
   });
   const taskProvider = provider ?? "glm";
-  const taskSessionFile = useTaskSessionFilePath(workspacePath, taskId, workspaceIdentity, {
-    // task session/log 路径只用于右键菜单项；菜单未打开时不要在列表重排中批量触发 RPC。
-    enabled: loadTaskPaths,
-  });
   const taskNativeSessionLogFile = useTaskNativeSessionLogFile(
     workspacePath,
     taskId,
@@ -262,7 +256,6 @@ export function useTaskListItemContextActions({
   ]);
 
   return {
-    taskSessionFile,
     taskNativeSessionLogFile,
     providerConfigFile,
     fileManagerLabel: getFileManagerLabel(intl),

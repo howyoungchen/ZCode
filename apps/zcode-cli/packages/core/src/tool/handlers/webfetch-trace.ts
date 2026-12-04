@@ -3,7 +3,7 @@ import {
   type NetworkRequestStatusPayload,
   type TraceContext,
 } from "@zcode/contracts";
-import type { ToolExecutionContext } from "../types.js";
+import { resolveToolTraceContext, type ToolExecutionContext } from "../types.js";
 import { WEBFETCH_TOOL_NAME } from "./webfetch-constants.js";
 
 export async function emitNetworkRequestStatus(
@@ -23,13 +23,11 @@ export async function emitNetworkRequestStatus(
 }
 
 export function traceFromContext(context: ToolExecutionContext): TraceContext {
+  const trace = resolveToolTraceContext(context);
   return {
-    traceId: context.traceId,
-    spanId: context.spanId,
-    parentSpanId: context.parentSpanId,
-    sessionId: context.sessionId,
-    turnId: context.turnId,
+    ...trace,
     attributes: {
+      ...trace.attributes,
       toolCallId: context.toolCallId,
       toolName: WEBFETCH_TOOL_NAME,
     },

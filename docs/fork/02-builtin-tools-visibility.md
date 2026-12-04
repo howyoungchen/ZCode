@@ -26,6 +26,7 @@ sequenceDiagram
 - `Glob`、`Grep` 的注册条件由既有 `nativeSearchEnhancementsEnabled` 和 Bash 可用性裁决。增强搜索开启且 Bash 可用时走 Bash 的搜索分支；关闭增强搜索后，启用的独立 `Glob`、`Grep` 可用。切换单项只写内置工具禁用清单。
 - `ISettingService` 中的用户禁用清单是唯一持久化状态。保存以 canonical tool name 为单位。恢复默认清空该清单。会话配置合并原有调用者的 `toolDenylist`，拒绝优先；子运行时继承会话约束。
 - 设置页的启用状态描述新会话配置。工具仍须满足既有模式、环境和动态注册条件。CLI 在首次持久化会话时记录用户的禁用选择，冷恢复继续用原选择。旧会话缺少该记录时使用旧默认值。Fork 继承父会话的选择。
+- `WebSearch` 标明依赖当前模型的原生网页搜索能力和供应商授权。开关只保存全局偏好，CLI 根据当前执行模型决定是否向 Agent 暴露工具。`WebFetch` 用于读取指定网页。
 
 ## 挂钩与存储
 
@@ -37,5 +38,6 @@ sequenceDiagram
 ## 验证
 
 - GF-03 验证 40 个以上 canonical 工具含角色私有和延迟工具，分类与过滤后仍可操作。禁用工具后检查新会话请求及本地执行 registry，恢复默认后重现。
+- GF-03 核对 WebSearch 的模型条件说明。Linux Electron 回放通过，产物 `packages/desktop/.e2e-artifacts/desktop-e2e-20261204-115027-369`。
 - 切换原生搜索开关与单独禁用 `Glob`／`Grep`，覆盖总开关关闭、仅禁一项和恢复默认。检查 ToolSearch 不能重新暴露禁用工具。
 - CLI 使用工具注册、可见性和 ToolSearch 回归。设置页 E2E 验证搜索、加载说明、只读内部项、保存与重启回读。

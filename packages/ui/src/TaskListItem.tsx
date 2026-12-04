@@ -939,7 +939,6 @@ export function TaskListItemContextMenuContent({
     : undefined;
   const openFeedbackSubmit = useFeedbackStore((state) => state.openSubmit);
   const {
-    taskSessionFile,
     taskNativeSessionLogFile,
     providerConfigFile,
     fileManagerLabel,
@@ -982,7 +981,6 @@ export function TaskListItemContextMenuContent({
         taskTitle,
         taskId: task.taskId,
         workspacePath,
-        taskSessionPath: taskSessionFile.path,
         taskLogPath: taskNativeSessionLogFile.path,
         formatMessage: (id: string, values?: Record<string, string>) =>
           intl.formatMessage({ id }, values),
@@ -995,7 +993,6 @@ export function TaskListItemContextMenuContent({
     openFeedbackSubmit,
     task.taskId,
     taskNativeSessionLogFile.path,
-    taskSessionFile.path,
     taskTitle,
     workspacePath,
   ]);
@@ -1007,7 +1004,6 @@ export function TaskListItemContextMenuContent({
       isPinned={isPinned}
       isArchived={isArchived}
       fileManagerLabel={fileManagerLabel}
-      taskSessionFile={taskSessionFile}
       activeSessionId={task.taskId}
       taskNativeSessionLogFile={taskNativeSessionLogFile}
       providerConfigFile={providerConfigFile}
@@ -1034,12 +1030,6 @@ export function TaskListItemContextMenuContent({
       }}
       onCopyWorkspacePath={() => {
         void handleCopyText(intl.formatMessage({ id: "appHeader.copyPath" }), workspacePath);
-      }}
-      onCopyTaskPath={() => {
-        void handleCopyText(
-          intl.formatMessage({ id: "appHeader.copyTaskPath" }),
-          taskSessionFile.path,
-        );
       }}
       onCopyTaskLogPath={() => {
         void handleCopyText(

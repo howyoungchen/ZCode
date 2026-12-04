@@ -1,5 +1,13 @@
 # Workspace / App 入口草稿态
 
+## 预热后的空子任务投影
+
+CLI 允许仍在内存且尚未完成首次持久化的会话返回空子任务种子。以 runtime 的持久化标记判断，首发已接纳但 SQLite 写入仍在途时也适用。已持久会话由 SQLite 提供子任务。未知或已释放的会话继续返回错误。桌面 continuous 和手机 replayable 共享这条查询规则。回归覆盖预热、首发在途与未知 ID。
+
+```text
+CLI 预热会话 → 订阅读取空子任务种子 → 首发写入 SQLite → 按持久会话读取子任务
+```
+
 ## Feature Summary
 
 | Field                 | Value                                                                                                                      |

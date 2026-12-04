@@ -33,7 +33,7 @@
   - `archived`：`archived = 1`
   - `timeline / workspace`：`pinned = 0 AND archived = 0`
 - pin 状态判断不再依赖旧本地 task 扫描，Header / Sidebar 都统一来自 sqlite 列表查询
-- task 快照路径统一为 `getTaskSessionFilePath(workspacePath, taskId)` 返回的 `{taskId}.json`
+- 会话正文本地存储由 CLI SQLite 管理。任务菜单用会话 ID 定位，并提供工作目录与 Agent 日志路径。
 - 启动迁移时会把历史 `_pinned.json` / `_archived.json` 直接改名回 `{taskId}.json`
 
 ## 前端缓存规则

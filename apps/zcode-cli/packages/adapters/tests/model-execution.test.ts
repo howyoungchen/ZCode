@@ -1,7 +1,7 @@
 import http, { type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { generateText, jsonSchema, Output } from "ai";
-import { runWithModelInvocationContext } from "@zcode/contracts";
+import { runWithModelInvocationContext, WEBSEARCH_PROVIDER_NATIVE_SPEC } from "@zcode/contracts";
 import { ModelConfigRules, ProviderConfigMap, ProviderConfigResolver } from "@zcode/provider";
 import { describe, expect, it, vi } from "vitest";
 import { createAnthropicCompatFetch } from "../src/model/anthropic-stream-compat.js";
@@ -105,7 +105,11 @@ describe("AI SDK Provider execution", () => {
         { type: "message", role: "system", content: "be concise" },
         { type: "function_call_output", call_id: "call-1", output: "ok" },
       ],
-      tools: [{ type: "function", name: "Read", parameters: {} }, { type: "file_search" }],
+      tools: [
+        { type: "function", name: "Read", parameters: {} },
+        { type: "file_search" },
+        { type: "web_search", filters: { allowed_domains: ["example.com"] } },
+      ],
     });
     await expect(
       request("https://example.test/v1/responses", { method: "POST", body }),
@@ -119,6 +123,7 @@ describe("AI SDK Provider execution", () => {
       store: false,
       stream: true,
       model: "fixture",
+      tools: [{ type: "web_search", filters: { allowed_domains: ["example.com"] } }],
       input: [
         {
           type: "additional_tools",
@@ -144,6 +149,88 @@ describe("AI SDK Provider execution", () => {
     });
     expect(result.headers.get("content-type")).toBe("text/event-stream");
     expect(await result.text()).toBe(frames);
+  });
+
+  it("SIWC-06 sends hosted search and exposes its URL citations in the model stream", async () => {
+    const providerId = "chatgpt-plan-fixture";
+    const modelId = "fixture";
+    const { registryProviders: [provider] } = new ProviderConfigResolver().resolve({
+      accountProviders: ProviderConfigMap.empty(),
+      personalProviders: ProviderConfigMap.empty(),
+      personalModels: new ModelConfigRules([]),
+      zcodeBuiltinProviders: ProviderConfigMap.empty(),
+      zcodeBuiltinModelRules: new ModelConfigRules([]),
+      chatGptPlan: { providerId, revision: "fixture", models: [{ id: modelId, name: "Fixture" }] },
+    });
+    const transport = vi.fn<typeof fetch>(async () =>
+      sseResponse([
+        sseFrame("response.output_text.annotation.added", {
+          type: "response.output_text.annotation.added",
+          annotation: {
+            type: "url_citation",
+            start_index: 0,
+            end_index: 12,
+            url: "https://example.com/reference",
+            title: "Reference",
+          },
+        }),
+        sseFrame("response.completed", {
+          type: "response.completed",
+          response: {
+            id: "resp_fixture",
+            created_at: 1,
+            model: modelId,
+            status: "completed",
+            output: [],
+            usage: { input_tokens: 10, output_tokens: 5 },
+          },
+        }),
+      ]),
+    );
+    const adapter = new AiSdkModelAdapter({ env: {}, transport });
+    const model = adapter.createModel({
+      providerId,
+      modelId,
+      providerConfig: provider!.config,
+      modelConfig: provider!.models[0]!.config,
+      options: { reasoningLevel: "default", maxOutputTokens: 1_000 },
+    });
+    expect(model.properties.supportsNativeWebSearch).toBe(true);
+    const events = await runWithModelInvocationContext(
+      {
+        refreshRuntimeHeadersBeforeAttempt: async () => ({
+          headersApplied: true,
+          requestAuth: { apiKey: "fixture-access" },
+        }),
+      },
+      () =>
+        Array.fromAsync(model.streamText({
+          messages: [{ role: "user", content: "Search for fixture references" }],
+          tools: [{
+            name: "web_search",
+            capability: "web_search",
+            description: "Search the web",
+            executionMode: "providerNative",
+            inputSchema: { type: "object" },
+            outputSchema: { type: "object" },
+            providerNative: {
+              ...WEBSEARCH_PROVIDER_NATIVE_SPEC,
+              args: { allowedDomains: ["example.com"] },
+            },
+          }],
+        })),
+    );
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(transport.mock.calls[0]?.[1]?.body))).toMatchObject({
+      tools: [{ type: "web_search", filters: { allowed_domains: ["example.com"] } }],
+      tool_choice: "required",
+      store: false,
+      stream: true,
+    });
+    expect(events).toContainEqual(expect.objectContaining({
+      type: "source",
+      source: expect.objectContaining({ url: "https://example.com/reference", title: "Reference" }),
+    }));
   });
 
   it("SIWC-05 rejects a response with an explicit non-SSE Content-Type", async () => {

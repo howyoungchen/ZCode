@@ -2,7 +2,11 @@ import { DatabaseSync } from "node:sqlite";
 import { basename, join } from "node:path";
 import { isE2EHomeDirName } from "#e2e/helpers/e2e-runtime-paths";
 import { readFile, writeFile } from "node:fs/promises";
-import { TID_TASK_SETTINGS_BUTTON, TID_SETTINGS_BACK_BUTTON } from "@zcode/shared/test-ids";
+import {
+  TID_TASK_SETTINGS_BUTTON,
+  TID_SETTINGS_BACK_BUTTON,
+  TID_WORKSPACE_MORE_BUTTON,
+} from "@zcode/shared/test-ids";
 import { DEFAULT_WORKSPACE, waitForWorkspaceApp } from "#e2e/helpers/desktop-app";
 import { restartIntoWorkspacePreservingProfile } from "#e2e/helpers/model-provider-restart-runtime";
 
@@ -152,6 +156,21 @@ describe("当前任务元数据与自动归档", () => {
       timeout: 30_000,
     });
     expect(await activeTask()).toBe(cold);
+    for (const open of [
+      () => item(cold).click({ button: "right" }),
+      () => $(`[data-testid="${TID_WORKSPACE_MORE_BUTTON}"]`).click(),
+    ]) {
+      await open();
+      await $('[role="menuitem"]').waitForDisplayed();
+      const actionLabels = await browser.execute(() =>
+        Array.from(document.querySelectorAll('[role="menuitem"]'), (item) =>
+          item.textContent?.trim(),
+        ),
+      );
+      expect(actionLabels).toContain("复制会话 ID");
+      expect(actionLabels).not.toContain("复制任务路径");
+      await browser.keys("Escape");
+    }
     await browser.saveScreenshot(join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "AMT01-cold-title.png"));
   });
   it("AMT02/AMT05：升级关闭旧开关，用户重新开启后归档超期任务，重启保留选择", async () => {

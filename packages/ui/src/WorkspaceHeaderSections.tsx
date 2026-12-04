@@ -89,7 +89,6 @@ export function WorkspaceHeaderTitleSection({
   resolvedActiveTaskMeta,
   gitSummary,
   gitDirtyFileCount: _gitDirtyFileCount,
-  sessionLogPath: _sessionLogPath,
   nativeSessionLogProvider: _nativeSessionLogProvider,
   nativeSessionLogPath: _nativeSessionLogPath,
   nativeSessionLogExists: _nativeSessionLogExists,
@@ -171,7 +170,6 @@ export function WorkspaceHeaderTitleSection({
   );
   const menuTaskProvider = activeTaskProvider ?? workspaceHeaderProvider;
   const {
-    taskSessionFile,
     taskNativeSessionLogFile,
     providerConfigFile,
     fileManagerLabel,
@@ -283,7 +281,6 @@ export function WorkspaceHeaderTitleSection({
         taskTitle,
         taskId: resolvedTaskActionTaskId ?? undefined,
         workspacePath: workspaceAbsPath,
-        taskSessionPath: taskSessionFile.path,
         taskLogPath: taskNativeSessionLogFile.path,
         formatMessage: (id: string, values?: Record<string, string>) =>
           intl.formatMessage({ id }, values),
@@ -561,7 +558,6 @@ export function WorkspaceHeaderTitleSection({
                 intl={intl}
                 isPinned={isPinned}
                 fileManagerLabel={fileManagerLabel}
-                taskSessionFile={taskSessionFile}
                 activeSessionId={activeSessionId}
                 taskNativeSessionLogFile={taskNativeSessionLogFile}
                 providerConfigFile={providerConfigFile}
@@ -663,12 +659,6 @@ export function WorkspaceHeaderTitleSection({
                   void handleCopyText(
                     intl.formatMessage({ id: "appHeader.copyPath" }),
                     workspaceAbsPath,
-                  );
-                }}
-                onCopyTaskPath={() => {
-                  void handleCopyText(
-                    intl.formatMessage({ id: "appHeader.copyTaskPath" }),
-                    taskSessionFile.path,
                   );
                 }}
                 onCopyTaskLogPath={() => {

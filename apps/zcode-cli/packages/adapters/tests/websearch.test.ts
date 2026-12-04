@@ -89,6 +89,27 @@ describe("internal provider-native WebSearch model tools", () => {
     },
   );
 
+  it("maps the ChatGPT plan native search to the Responses tool", () => {
+    const tools = toAiSdkTools(
+      [createInternalProviderNativeWebSearchContract({ allowedDomains: ["example.com"] })],
+      { providerKind: "openai", chatGptPlan: true, supportsNativeWebSearch: true },
+    );
+    expect(tools?.web_search).toMatchObject({
+      id: "openai.web_search",
+      type: "provider",
+      args: { filters: { allowedDomains: ["example.com"] } },
+    });
+  });
+
+  it("rejects a blocked-domain filter that the ChatGPT plan cannot honor", () => {
+    expect(() =>
+      toAiSdkTools(
+        [createInternalProviderNativeWebSearchContract({ blockedDomains: ["example.com"] })],
+        { providerKind: "openai", chatGptPlan: true, supportsNativeWebSearch: true },
+      ),
+    ).toThrow(/blocked_domains/);
+  });
+
   it("fails closed when the effective model capability is disabled", () => {
     expect(() =>
       toAiSdkTools([createInternalProviderNativeWebSearchContract()], {

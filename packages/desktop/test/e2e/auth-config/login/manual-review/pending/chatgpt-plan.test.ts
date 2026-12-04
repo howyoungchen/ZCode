@@ -270,12 +270,21 @@ describe("ChatGPT 套餐登录", () => {
             (record) =>
               record.url === "https://api.openai.com/v1/models" && !record.requestHeaders.cookie,
           ) &&
-          authorizedRequests.some(
-            (record) =>
+          authorizedRequests.some((record) => {
+            const request = record.requestJson as
+              | { input?: Array<{ type?: string; tools?: Array<{ name?: string }> }> }
+              | undefined;
+            const tools = request?.input
+              ?.find((item) => item.type === "additional_tools")
+              ?.tools?.map((tool) => tool.name);
+            return (
               record.url === "https://api.openai.com/v1/responses" &&
               !record.responseHeaders["content-type"] &&
-              JSON.stringify(record.requestJson)?.includes(PROMPT),
-          )
+              JSON.stringify(record.requestJson)?.includes(PROMPT) &&
+              tools?.includes("WebSearch") &&
+              tools.includes("WebFetch")
+            );
+          })
         );
       });
       await openModelProviderSettings();

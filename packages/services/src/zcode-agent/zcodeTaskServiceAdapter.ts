@@ -2965,9 +2965,10 @@ export function createZCodeTaskServiceAdapter(
       });
     },
 
-    async getTaskSessionFilePath(params) {
+    async getTaskSessionFilePath() {
+      // 会话由 CLI SQLite 持久化。旧客户端按路径是否为空禁用复制入口。
       return {
-        path: `${params.workspacePath}/${params.taskId}.zcode-session`,
+        path: "",
         exists: false,
       };
     },

@@ -408,7 +408,8 @@ function projectChatGptPlan(
             supportsToolCall: recommendation.properties?.supportsToolCall ?? true,
             supportsJsonSchemaOutput: recommendation.properties?.supportsJsonSchemaOutput ?? false,
             supportsMidConversationSystem: true,
-            supportsNativeWebSearch: false,
+            // 套餐目录投影客户端的协议能力，具体模型与账号能否执行搜索由上游裁决。
+            supportsNativeWebSearch: true,
           },
           optionSpecs: {
             reasoningLevel: {

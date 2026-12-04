@@ -3,7 +3,6 @@ import type { ZCodeProvider, ZCodeTaskMeta } from "@zcode/shared";
 import { useZCodeTaskService } from "@/hooks/useZCodeTaskService.js";
 import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { useTaskNativeSessionLogFile } from "@/hooks/useTaskNativeSessionLogFile.js";
-import { useTaskSessionFilePath } from "@/hooks/useTaskSessionFilePath.js";
 import { logger } from "@/logger.js";
 import { resolveWorkspaceHeaderProvider } from "@/lib/workspaceHeaderProvider.js";
 import { selectWorkspaceZCodeState, useZCodeSessionStore } from "@/store/zcodeSessionStore.js";
@@ -191,7 +190,6 @@ export function useWorkspaceActiveTaskState({
     activeTaskProvider,
     workspaceIdentity,
   );
-  const taskSessionFile = useTaskSessionFilePath(workspaceAbsPath, activeTaskId, workspaceIdentity);
 
   return {
     activeTaskMeta,
@@ -203,6 +201,5 @@ export function useWorkspaceActiveTaskState({
     activeTaskChangeSummary,
     activeTaskTitle,
     taskNativeSessionLogFile,
-    taskSessionFile,
   };
 }

@@ -119,6 +119,30 @@ describe("session lifecycle diagnostics", () => {
     );
   });
 
+  it.each(["deferred", "immediate"])(
+    "returns an empty subagent seed while an active %s parent awaits its first write",
+    async (persistence) => {
+      const logs: RecordedLog[] = [];
+      const context = contextWithLogger(createRecordingLogger(logs), {
+        deps: { sessionStore: { getSession: async () => null } },
+        sessions: new Map([
+          [
+            "sess_draft",
+            { app: { runtime: { isSessionPersisted: () => false } }, persistence, stateRevision: 2 },
+          ],
+        ]),
+      });
+      await expect(listSessionSubagents(context, { sessionId: "sess_draft" })).resolves.toEqual({
+        parentMessageIdsByChildId: undefined,
+        revision: 2,
+        childSessionIds: [],
+        running: [],
+        ended: { total: 0, items: [] },
+      });
+      expect(logs).toEqual([]);
+    },
+  );
+
   it("includes the session and phase when the gateway hydration source fails", async () => {
     const errors: Array<{
       context?: Record<string, unknown>;

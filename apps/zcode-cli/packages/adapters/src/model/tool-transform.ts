@@ -3,6 +3,7 @@
 // ============================================================
 
 import { anthropic } from "@ai-sdk/anthropic";
+import { openai } from "@ai-sdk/openai";
 import { jsonSchema, tool, type ToolSet } from "ai";
 import { ModelErrorCode, type JsonSchema, type ModelToolContract } from "@zcode/contracts";
 import { AiSdkModelAdapterError } from "./errors.js";
@@ -12,6 +13,7 @@ export interface AiSdkToolTransformOptions {
   toolSearchEnabled?: boolean;
   requiresMfjsToolSchema?: boolean;
   supportsNativeWebSearch?: boolean;
+  chatGptPlan?: boolean;
   providerKind?: "openai" | "anthropic" | "openai-compatible" | "gateway" | "custom";
 
   /** 本次请求的模型 id，仅用于首方 strict 资格判定；缺席即不启用 strict。 */
@@ -274,12 +276,27 @@ function toAiSdkProviderNativeTool(
         blockedDomains,
       }) as ToolSet[string];
 
+    case "openai":
+      if (options.chatGptPlan && options.supportsNativeWebSearch) {
+        if (blockedDomains?.length) {
+          throw new AiSdkModelAdapterError(
+            ModelErrorCode.InvalidModelRequest,
+            "ChatGPT plan WebSearch does not support blocked_domains. Use allowed_domains instead.",
+          );
+        }
+        return openai.tools.webSearch(
+          allowedDomains?.length ? { filters: { allowedDomains } } : {},
+        ) as ToolSet[string];
+      }
+      break;
+
     default:
-      throw new AiSdkModelAdapterError(
-        ModelErrorCode.InvalidModelRequest,
-        `Provider API kind ${options.providerKind ?? "unknown"} does not encode provider-native WebSearch`,
-      );
+      break;
   }
+  throw new AiSdkModelAdapterError(
+    ModelErrorCode.InvalidModelRequest,
+    `Provider API kind ${options.providerKind ?? "unknown"} does not encode provider-native WebSearch`,
+  );
 }
 
 function numberArg(value: unknown): number | undefined {

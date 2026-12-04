@@ -663,7 +663,7 @@ export interface IZCodeTaskService {
     workspaceIdentity?: string;
   }): Promise<ZCodeTaskTokenUsageResult>;
 
-  /** 获取 task 持久化快照文件路径（统一为 {taskId}.json，软删除例外为 .deleted.json） */
+  /** 旧客户端兼容。CLI 使用 SQLite 存储会话时返回空路径。 */
   getTaskSessionFilePath(params: {
     taskId: string;
     workspacePath: string;

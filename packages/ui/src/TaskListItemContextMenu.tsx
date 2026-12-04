@@ -11,7 +11,6 @@ export function TaskListItemContextMenu({
   isPinned,
   isArchived = false,
   fileManagerLabel,
-  taskSessionFile,
   activeSessionId,
   taskNativeSessionLogFile,
   providerConfigFile,
@@ -22,7 +21,6 @@ export function TaskListItemContextMenu({
   onOpenTaskFeedback,
   onOpenTaskPathInFileManager,
   onCopyWorkspacePath,
-  onCopyTaskPath,
   onCopyTaskLogPath,
   onCopySessionId,
   onViewModelTrajectory,
@@ -38,7 +36,6 @@ export function TaskListItemContextMenu({
   isPinned: boolean;
   isArchived?: boolean;
   fileManagerLabel: string;
-  taskSessionFile: { loading: boolean; path: string | null; exists: boolean };
   activeSessionId?: string | null;
   taskNativeSessionLogFile: {
     loading: boolean;
@@ -53,7 +50,6 @@ export function TaskListItemContextMenu({
   onOpenTaskFeedback: () => void;
   onOpenTaskPathInFileManager: () => void;
   onCopyWorkspacePath: () => void;
-  onCopyTaskPath: () => void;
   onCopyTaskLogPath: () => void;
   onCopySessionId?: () => void;
   onViewModelTrajectory?: () => void;
@@ -70,7 +66,6 @@ export function TaskListItemContextMenu({
         isPinned={isPinned}
         isArchived={isArchived}
         fileManagerLabel={fileManagerLabel}
-        taskSessionFile={taskSessionFile}
         activeSessionId={activeSessionId}
         taskNativeSessionLogFile={taskNativeSessionLogFile}
         providerConfigFile={providerConfigFile}
@@ -83,7 +78,6 @@ export function TaskListItemContextMenu({
         onOpenTaskFeedback={onOpenTaskFeedback}
         onOpenTaskPathInFileManager={onOpenTaskPathInFileManager}
         onCopyWorkspacePath={onCopyWorkspacePath}
-        onCopyTaskPath={onCopyTaskPath}
         onCopyTaskLogPath={onCopyTaskLogPath}
         onCopySessionId={onCopySessionId}
         onViewModelTrajectory={onViewModelTrajectory}

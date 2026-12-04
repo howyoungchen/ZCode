@@ -7,9 +7,13 @@ import {
   createCoreError,
   type SendMessageInput,
   type SendMessageOutput,
-  type TraceContext,
 } from "@zcode/contracts";
-import type { ToolEntry, ToolHandler, ToolInputValidationResult } from "../types.js";
+import {
+  resolveToolTraceContext,
+  type ToolEntry,
+  type ToolHandler,
+  type ToolInputValidationResult,
+} from "../types.js";
 
 const MAX_SEND_MESSAGE_MODEL_BYTES = 4096;
 const SEND_MESSAGE_INVALID_INPUT_ERROR_CODE = 9;
@@ -166,16 +170,4 @@ function formatSendMessageModelContent(output: unknown): string {
     return `Message ${result.messageId} was queued for local agent ${result.agentId ?? result.taskId ?? "unknown"}.`;
   }
   return `Message ${result.messageId} failed to send to local agent ${result.agentId ?? result.taskId ?? "unknown"}: ${result.error ?? "unknown error"}.`;
-}
-
-function resolveToolTraceContext(context: Parameters<ToolHandler>[1]): TraceContext {
-  return (
-    context.traceContext ?? {
-      traceId: context.traceId,
-      spanId: context.spanId,
-      parentSpanId: context.parentSpanId,
-      sessionId: context.sessionId,
-      turnId: context.turnId,
-    }
-  );
 }

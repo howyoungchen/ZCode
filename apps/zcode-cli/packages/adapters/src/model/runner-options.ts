@@ -72,10 +72,11 @@ export function createGenerateTextOptions(input: {
       toolSearchEnabled: input.request.toolSearchEnabled,
       providerKind: input.resolved.providerKind,
       modelId: input.resolved.modelId,
+      chatGptPlan: input.resolved.chatGptPlan,
       requiresMfjsToolSchema: input.resolved.properties.requiresMfjsToolSchema,
       supportsNativeWebSearch: input.resolved.properties.supportsNativeWebSearch,
     }),
-    toolChoice: toAiSdkToolChoice(input.request.toolChoice),
+    toolChoice: resolveAiSdkToolChoice(input.request, input.resolved),
     temperature: input.request.temperature,
     topP: input.request.topP,
     topK: input.request.topK,
@@ -135,10 +136,11 @@ export function createStreamTextOptions(input: {
       toolSearchEnabled: input.request.toolSearchEnabled,
       providerKind: input.resolved.providerKind,
       modelId: input.resolved.modelId,
+      chatGptPlan: input.resolved.chatGptPlan,
       requiresMfjsToolSchema: input.resolved.properties.requiresMfjsToolSchema,
       supportsNativeWebSearch: input.resolved.properties.supportsNativeWebSearch,
     }),
-    toolChoice: toAiSdkToolChoice(input.request.toolChoice),
+    toolChoice: resolveAiSdkToolChoice(input.request, input.resolved),
     temperature: input.request.temperature,
     topP: input.request.topP,
     topK: input.request.topK,
@@ -177,9 +179,16 @@ function createStreamExperimentalInclude(input: {
   return shouldIncludeStreamResponseBody(input.resolved) ? { responseBody: true } : undefined;
 }
 
-function toAiSdkToolChoice(
-  toolChoice?: ModelToolChoice,
+function resolveAiSdkToolChoice(
+  request: AiSdkModelTextRequest,
+  resolved: ResolvedAiSdkModel,
 ): AiSdkGenerateTextOptions["toolChoice"] | undefined {
+  // 内部 WebSearch 调用必须实际搜索，避免只生成一段没有搜索依据的回答。
+  const usesHostedSearch =
+    resolved.chatGptPlan &&
+    request.tools?.some((tool) => tool.providerNative?.logicalName === "WebSearch");
+  const toolChoice: ModelToolChoice | undefined =
+    request.toolChoice ?? (usesHostedSearch ? "required" : undefined);
   return toolChoice as AiSdkGenerateTextOptions["toolChoice"] | undefined;
 }
 

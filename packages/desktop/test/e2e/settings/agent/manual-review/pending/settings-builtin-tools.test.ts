@@ -28,6 +28,12 @@ describe("GF-03 内置工具设置", () => {
     await waitForTestIdByDom("builtin-tool-DeferredToolCall");
     expect(await browser.$(sel("builtin-tool-toggle-DeferredToolCall")).isExisting()).toBe(false);
 
+    await search.setValue("WebSearch");
+    await waitForTestIdByDom("builtin-tool-WebSearch");
+    expect(await browser.$(sel("builtin-tool-WebSearch")).getText()).toMatch(
+      /native web search|原生网页搜索/i,
+    );
+
     await search.setValue("WebFetch");
     const toolToggle = browser.$(sel("builtin-tool-toggle-WebFetch"));
     await toolToggle.waitForDisplayed();

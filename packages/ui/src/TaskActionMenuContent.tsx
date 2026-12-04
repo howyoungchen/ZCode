@@ -17,7 +17,6 @@ export function TaskActionMenuContent({
   isPinned,
   isArchived = false,
   fileManagerLabel,
-  taskSessionFile,
   activeSessionId,
   taskNativeSessionLogFile,
   providerConfigFile,
@@ -38,7 +37,6 @@ export function TaskActionMenuContent({
   onOpenTaskFeedback,
   onOpenTaskPathInFileManager,
   onCopyWorkspacePath,
-  onCopyTaskPath,
   onCopyTaskLogPath,
   onCopySessionId,
   onViewModelTrajectory,
@@ -50,7 +48,6 @@ export function TaskActionMenuContent({
   isPinned: boolean;
   isArchived?: boolean;
   fileManagerLabel: string;
-  taskSessionFile: { loading: boolean; path: string | null; exists: boolean };
   activeSessionId?: string | null;
   taskNativeSessionLogFile: {
     loading: boolean;
@@ -77,7 +74,6 @@ export function TaskActionMenuContent({
   onOpenTaskFeedback?: () => void;
   onOpenTaskPathInFileManager: () => void;
   onCopyWorkspacePath: () => void;
-  onCopyTaskPath: () => void;
   onCopyTaskLogPath: () => void;
   onCopySessionId?: () => void;
   onViewModelTrajectory?: () => void;
@@ -162,13 +158,6 @@ export function TaskActionMenuContent({
         onSelect={onCopyWorkspacePath}
       >
         {intl.formatMessage({ id: "appHeader.copyPath" })}
-      </Item>
-      <Item
-        disabled={taskTargetActionsDisabled || taskSessionFile.loading || !taskSessionFile.path}
-        title={taskTargetActionsDisabled ? disabledReason : undefined}
-        onSelect={onCopyTaskPath}
-      >
-        {intl.formatMessage({ id: "appHeader.copyTaskPath" })}
       </Item>
       <Item
         disabled={

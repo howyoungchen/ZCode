@@ -131,9 +131,7 @@ provider-native contract 转成 SDK provider tool 的地方。
 
 ### OpenAI
 
-当前不投影 `openai.web_search`，即使 baseURL host 命中 WebSearch allowlist 也不暴露
-`WebSearch`。WebSearch gate 必须同时满足 `providerKind === "anthropic"` 和 baseURL
-host allowlist。
+ChatGPT 套餐使用 OpenAI Responses 的 `web_search`。工具把支持的域名条件传给供应商，返回 URL 引用与搜索摘要。受信执行上下文及请求级鉴权与主轮相同。OpenAI Responses 支持允许列表，当前套餐搜索对不支持的参数给出明确反馈。有效模型配置决定能力投影，具体请求仍由服务端按模型和账号策略裁决。
 
 ### 其他 Provider
 
@@ -149,8 +147,7 @@ DuckDuckGo HTML fallback。
   `tools[].name`。
 - provider capability gate 优先在 runtime projection 过滤 `WebSearch`；handler 的
   `assertProviderSupportsWebSearch` 是第二道防线。
-- capability gate 由 provider kind 和 resolved baseURL 共同决定；只有 `anthropic`
-  且 baseURL host 是 `bigmodel.cn`、`z.ai`、`deepseek.com` 或其子域时才暴露。
+- capability gate 使用当前执行模型的 `supportsNativeWebSearch`。Anthropic 兼容入口沿用模型规则，ChatGPT 套餐由 Responses 适配提供能力。
 - `WebSearch` 进入本地 `ToolExecutor` 并触发普通 tool lifecycle：
   `ToolCallScheduled`、`ToolCallStarted`、`ToolCallResult`、permission、hook、
   scheduler、resultBudget 和 session history。

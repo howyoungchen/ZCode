@@ -245,7 +245,6 @@ function GroupedTaskRowComponent({
   );
   const openFeedbackSubmit = useFeedbackStore((state) => state.openSubmit);
   const {
-    taskSessionFile,
     taskNativeSessionLogFile,
     providerConfigFile,
     fileManagerLabel,
@@ -320,7 +319,6 @@ function GroupedTaskRowComponent({
         taskTitle,
         taskId: task.taskId,
         workspacePath: task.workspacePath,
-        taskSessionPath: taskSessionFile.path,
         taskLogPath: taskNativeSessionLogFile.path,
         formatMessage: (id: string, values?: Record<string, string>) =>
           intl.formatMessage({ id }, values),
@@ -510,7 +508,6 @@ function GroupedTaskRowComponent({
           groups={groups}
           intl={intl}
           fileManagerLabel={fileManagerLabel}
-          taskSessionFile={taskSessionFile}
           taskNativeSessionLogFile={taskNativeSessionLogFile}
           providerConfigFile={providerConfigFile}
           onMoveTaskToGroup={onMoveTaskToGroup}

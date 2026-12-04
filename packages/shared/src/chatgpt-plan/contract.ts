@@ -120,3 +120,7 @@ export const chatGptPlanHostMessageSchema = z.discriminatedUnion("type", [
 export function chatGptPlanUnavailableMessage(): string {
   return "ChatGPT plan is unavailable for this request. Connect your ChatGPT plan and send from the local ZCode desktop.";
 }
+
+export function chatGptPlanLocalInputRequiredMessage(): string {
+  return "This ChatGPT plan request must originate from an input sent in the local ZCode desktop.";
+}

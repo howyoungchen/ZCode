@@ -14,6 +14,7 @@ import {
   createCoreError,
   runWithModelInvocationContext,
   toWebSearchProviderNativeArgs,
+  type ModelSource,
   type ModelStreamEvent,
   type ModelTextResult,
   type ModelToolCall,
@@ -210,6 +211,7 @@ async function collectWebSearchStreamResult(input: {
   let usage: ModelUsage = {};
   const toolCalls: ModelToolCall[] = [];
   const toolResults: ModelToolResult[] = [];
+  const sources: ModelSource[] = [];
 
   for await (const event of input.events) {
     switch (event.type) {
@@ -218,6 +220,9 @@ async function collectWebSearchStreamResult(input: {
         break;
       case "tool_call":
         toolCalls.push(event.toolCall);
+        break;
+      case "source":
+        sources.push(event.source);
         break;
       case "provider_tool_result":
         if (event.isError || event.toolName !== PROVIDER_WEBSEARCH_TOOL_NAME) break;
@@ -246,6 +251,7 @@ async function collectWebSearchStreamResult(input: {
     text,
     toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
     toolResults,
+    sources,
     usage,
   };
 }

@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { SessionLifecycleError } from "../session-lifecycle/index.js";
 import { closeSessionRuntime, getSessionLifecycle } from "./session-residency.js";
 import { isReadonlyAgentSessionKind } from "@zcode/shared";
-import { isChatGptPlanProvider, chatGptPlanUnavailableMessage } from "@zcode/shared/chatgpt-plan";
+import { chatGptPlanLocalInputRequiredMessage, isChatGptPlanProvider } from "@zcode/shared/chatgpt-plan";
 import { readBackgroundBashOutputFromOwner } from "./background-work-owner.js";
 // v4 网关 binder。
 // 定位：ConversationV4Gateway 是域无关的通道运行时，本文件把它绑到协议服务器上下文：
@@ -1948,7 +1948,7 @@ export function createConversationV4Gateway(
             payload?.modelSelection?.providerId ?? payload?.firstInput?.modelSelection?.providerId,
           )
         ) {
-          throw new Error(chatGptPlanUnavailableMessage());
+          throw new Error(chatGptPlanLocalInputRequiredMessage());
         }
       }
       // 仅隐藏 composer 不能阻止旧 child 标签页续聊。类型准入必须早于

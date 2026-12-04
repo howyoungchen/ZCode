@@ -61,7 +61,6 @@ export function WorkspaceHeader({
   activeSessionId,
   activeTaskProvider,
   resolvedActiveTaskMeta,
-  sessionLogPath,
   nativeSessionLogProvider,
   nativeSessionLogPath,
   nativeSessionLogExists,
@@ -108,7 +107,6 @@ export function WorkspaceHeader({
   activeSessionId: string | null;
   activeTaskProvider: ZCodeProvider | null;
   resolvedActiveTaskMeta?: ZCodeTaskMeta | null;
-  sessionLogPath: string | null;
   nativeSessionLogProvider: ZCodeProvider | null;
   nativeSessionLogPath: string | null;
   nativeSessionLogExists: boolean;
@@ -200,7 +198,6 @@ export function WorkspaceHeader({
             resolvedActiveTaskMeta={resolvedActiveTaskMeta}
             gitSummary={gitSummary}
             gitDirtyFileCount={gitDirtyFileCount}
-            sessionLogPath={sessionLogPath}
             nativeSessionLogProvider={nativeSessionLogProvider}
             nativeSessionLogPath={nativeSessionLogPath}
             nativeSessionLogExists={nativeSessionLogExists}

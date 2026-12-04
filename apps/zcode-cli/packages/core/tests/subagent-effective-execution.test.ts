@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSessionId, type ModelSelection } from "@zcode/contracts";
+import {
+  CHATGPT_PLAN_USER_INPUT,
+  createRootTraceContext,
+  createSessionId,
+  type ModelSelection,
+} from "@zcode/contracts";
 import { createTestAgentRuntime } from "./test-agent-runtime.js";
 import { createTestModelFactory } from "./test-runtime-model.js";
 import { createTestSessionEventStore } from "./test-event-store.js";
@@ -58,6 +63,9 @@ describe("Subagent 有效选择到实际执行", () => {
                 | undefined;
               const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
               if (metadata?.querySource === "subagent") {
+                expect(
+                  observation.invocationContext?.traceContext?.[CHATGPT_PLAN_USER_INPUT],
+                ).toBe(kind === "inherit" ? true : undefined);
                 childSelections.push({
                   providerId: observation.model.providerId,
                   modelId: observation.model.modelId,
@@ -103,7 +111,14 @@ describe("Subagent 有效选择到实际执行", () => {
                 subagents: { foregroundModel: "submission", background: "deny" },
               },
             }
-          : undefined,
+          : kind === "inherit"
+            ? {
+                traceContext: {
+                  ...createRootTraceContext(),
+                  [CHATGPT_PLAN_USER_INPUT]: true,
+                },
+              }
+            : undefined,
       );
       expect(childSelections).toEqual(
         kind === "unavailable" ? [] : [kind.startsWith("inherit") ? parent : effective],

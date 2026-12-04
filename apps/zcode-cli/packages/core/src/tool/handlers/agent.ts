@@ -16,12 +16,11 @@ import {
   type AgentInput,
   type AgentOutput,
   type SessionId,
-  type TraceContext,
 } from "@zcode/contracts";
 import { TASK_TOOL_NAME } from "../compat.js";
 import { canReadBackgroundOutputFile } from "../executor/background-task-output.js";
 import { truncateMiddleForModel } from "../result-persistence-format.js";
-import type { ToolEntry, ToolHandler } from "../types.js";
+import { resolveToolTraceContext, type ToolEntry, type ToolHandler } from "../types.js";
 
 const MAX_AGENT_MODEL_BYTES = 120_000;
 
@@ -255,13 +254,7 @@ function createAgentHandler(alwaysBackground: boolean): ToolHandler {
       callerCanReadOutputFile: canReadBackgroundOutputFile(context.providerVisibleToolNames),
       workingDirectory: context.workingDirectory,
       workspaceRoot: context.workspaceRoot,
-      trace: {
-        traceId: context.traceId,
-        spanId: context.spanId,
-        parentSpanId: context.parentSpanId,
-        sessionId: context.sessionId,
-        turnId: context.turnId,
-      } as TraceContext,
+      trace: resolveToolTraceContext(context),
     };
     const output = await context.subagentPort.launch(
       {

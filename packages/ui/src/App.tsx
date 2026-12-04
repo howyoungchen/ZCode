@@ -414,7 +414,6 @@ export function App({
     activeTaskChangeSummary,
     activeTaskTitle,
     taskNativeSessionLogFile,
-    taskSessionFile,
   } = useWorkspaceActiveTaskState({
     workspaceAbsPath,
     activeTaskId,
@@ -1401,7 +1400,6 @@ export function App({
             browserRestoreUrls={browserRestoreUrls}
             providerConfigFile={providerConfigFile}
             taskNativeSessionLogFile={taskNativeSessionLogFile}
-            taskSessionFile={taskSessionFile}
             conversationFindActiveIndex={conversationFindState.activeIndex}
             conversationFindNavigationRequestId={conversationFindState.navigationRequestId}
             conversationFindQuery={conversationFindState.query}

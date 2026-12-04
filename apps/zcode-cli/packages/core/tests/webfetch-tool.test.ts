@@ -1,5 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import {
+  CHATGPT_PLAN_USER_INPUT,
+  getCurrentModelInvocationContext,
   createModelId,
   createModelProviderId,
   createHttpClientError,
@@ -39,17 +41,27 @@ describe("WebFetch tool", () => {
       }),
     ]);
     const model = createTestModel("Use zcode.");
+    const context = createContext({ httpClient, model });
+    context.traceContext = { traceId: context.traceId, [CHATGPT_PLAN_USER_INPUT]: true };
+    const generate = vi.mocked(model.generateText).getMockImplementation()!;
+    vi.mocked(model.generateText).mockImplementationOnce(async (request) => {
+      expect(
+        getCurrentModelInvocationContext()?.traceContext?.[CHATGPT_PLAN_USER_INPUT],
+      ).toBe(true);
+      return generate(request);
+    });
 
     const output = await webFetchHandler(
       {
         url: "http://example.com:12345/docs",
         prompt: "What should I run?",
       },
-      createContext({ httpClient, model }),
+      context,
     );
 
     expect(httpClient.request).toHaveBeenCalledWith(
       expect.objectContaining({
+        egressPolicy: "public",
         headers: {
           Accept: "text/markdown, text/html, */*",
           "User-Agent": expect.any(String),

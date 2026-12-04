@@ -298,9 +298,6 @@ export interface WorkspaceShellLayoutProps extends Omit<AppProps, "baseFeedbackS
   taskNativeSessionLogFile: ReturnType<
     typeof import("@/hooks/useTaskNativeSessionLogFile.js").useTaskNativeSessionLogFile
   >;
-  taskSessionFile: ReturnType<
-    typeof import("@/hooks/useTaskSessionFilePath.js").useTaskSessionFilePath
-  >;
   conversationFindActiveIndex: number;
   conversationFindNavigationRequestId: number;
   conversationFindQuery: string;

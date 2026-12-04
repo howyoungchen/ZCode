@@ -20,7 +20,9 @@ ZCode 通用版的桌面用户可在 **设置 → 模型供应商 → 添加供�
 
 - 用获授权的 token 在 `GET https://api.openai.com/v1/models` 获取当前账号目录。保留 `visibility: list` 的条目及服务端排序，以 `display_name` 展示，`slug` 用于调用。连接完成后发布模型，设置页可主动刷新。显示目录与通过某次推理请求的权限是两个事实。
 - 账号投影进入现有 Provider Registry 和本地 Agent，模型身份绑定本机连接。模型展示、切换时读取的目录均采用同一本机可见范围，选中和推理以 `slug` 关联。以既有模型规则估计会话预算，未知模型使用保守预算并遵循服务端推理默认值。模型列表随退出或确定失效撤下。账号令牌不写入 Provider Config、设置导出、Task 记录和 Remote Provisioning。
-- 订阅请求直达 `POST https://api.openai.com/v1/responses`，禁止端点重写和重定向。每个物理请求使用当下有效的短期 access token，HTTP 始终 `store: false`、`stream: true`，携带完整所需历史。按预览协议使用 developer 消息和 `additional_tools`，移除不支持的字段及托管工具，保留 ZCode 本地执行的函数工具。消费到终止事件后确认响应状态。
+- 订阅请求直达 `POST https://api.openai.com/v1/responses`。每个物理请求使用当下有效的短期 access token、`store: false`、`stream: true` 和完整所需历史，禁止端点重写和重定向。ZCode 在 developer 的 `additional_tools` 中提交本地函数工具，将原生 `web_search` 放在顶层 `tools`，消费到终止事件后确认响应状态。
+- CLI 从当前受信本机输入把执行上下文传给直接派生的 Agent 以及网页提取和搜索请求。每次物理请求由 CLI 按这次调用的上下文向 Host 申请鉴权。缺少本机输入授权与账号失效分别报告。授权标记随当前执行链传递，保持内存作用域。远程附件和自动输入继续走各自的准入。
+- 套餐模型的 WebSearch 能力表示 ZCode 可以构造并解析搜索请求。模型及账号的搜索权限由上游裁决，拒绝时返回对应错误。
 - 同一个 Responses 流处理器兼容缺少 `Content-Type` 的事件流，仍须解析 SSE 帧并在流结束前收到有效的 `response.completed`。显式返回其它媒体类型时视为协议错误。
 - 套餐调用前在模型选择器旁显示套餐和管理用量入口。额度限制提示用户前往 ChatGPT 管理用量，遇到撤销或续期终止错误提示重新连接。OpenAI 依据用户在 ChatGPT 中的设置和套餐规则决定配额与积分使用。登录、退出或服务错误均不得将请求转到 API Key 路径。
 
@@ -69,3 +71,18 @@ sequenceDiagram
 | SIWC-03 | 在对话选择账号目录模型并发送，校验函数工具续轮的请求体 | 请求仅发公开 Responses，使用本次授权，遵守流式协议；已有 API Provider 的请求格式不变 | Desktop E2E 通过已有 HTTPS 回放代理模拟上游，CLI 回归验证工具历史 |
 | SIWC-04 | 从手机、远端、Bot、扩展和定时任务尝试调用同一模型，或读取已退出连接 | 缺少本机输入授权时停止，未发出套餐推理。旧连接身份不能借用新登录 | CLI/Host 边界与桌面验收 |
 | SIWC-05 | 模拟短期 token 过期、额度耗尽、撤销、缺少 Content-Type 的完整流和中断流 | 续期按连接串行，替换旋转后的 refresh token。额度耗尽停止重试并显示管理入口。只把带有效完成事件的流视为成功 | 合成协议验收，真实账号单独验收 |
+| SIWC-06 | 受信本机输入发起 Agent、WebFetch 摘要和 WebSearch | 子请求逐次取得授权，搜索结果返回可引用链接。缺少受信授权时在发出请求前停止 | CLI 合成协议与工具回归 |
+
+```mermaid
+sequenceDiagram
+    participant R as 本机 Renderer
+    participant H as Window Host
+    participant C as CLI 执行轮
+    participant T as 子代理或工具
+    R->>H: 本机提交消息
+    H->>C: 标记受信命令
+    C->>T: 传递本轮执行上下文
+    T->>H: 申请本次模型请求鉴权
+    H-->>T: 本机鉴权结果
+    T-->>C: 工具结果或错误
+```

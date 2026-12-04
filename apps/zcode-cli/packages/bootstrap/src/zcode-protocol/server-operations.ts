@@ -1937,7 +1937,16 @@ export async function listSessionSubagents(
   const params = parseParams(zcodeSessionSubagentsParamsSchema, rawParams ?? {});
   const store = context.deps.sessionStore;
   const liveParent = context.sessions.get(params.sessionId);
-  if (!store) {
+  // 首发接纳会先提升 record.persistence，runtime 标记才反映首次写入是否完成。
+  const awaitingFirstWrite = liveParent?.app.runtime?.isSessionPersisted?.() === false;
+  const parentSession = await store?.getSession(params.sessionId as SessionId);
+  // 旧查询不能把已关闭或换代的会话当作当前草稿。
+  if (
+    !store ||
+    (!parentSession &&
+      awaitingFirstWrite &&
+      context.sessions.get(params.sessionId) === liveParent)
+  ) {
     return {
       parentMessageIdsByChildId: undefined as Record<string, string[]> | undefined,
       revision: liveParent?.stateRevision ?? 0,
@@ -1947,7 +1956,6 @@ export async function listSessionSubagents(
     };
   }
 
-  const parentSession = await store.getSession(params.sessionId as SessionId);
   if (!parentSession) {
     // 诊断：hydrate 会复用子任务种子读取；若 task index/旧 ACP task 残留了无效 ID，
     // 这里会把“持久化记录不存在”包装成 v4.hydrate，必须记录调用阶段而不是只看错误文本。

@@ -37,7 +37,6 @@ export interface WorkspaceHeaderTitleSectionProps {
   resolvedActiveTaskMeta?: ZCodeTaskMeta | null;
   gitSummary: GitRepositorySummary;
   gitDirtyFileCount: number;
-  sessionLogPath: string | null;
   nativeSessionLogProvider: ZCodeProvider | null;
   nativeSessionLogPath: string | null;
   nativeSessionLogExists: boolean;

@@ -1,5 +1,11 @@
 # Tool Change Chain Spec
 
+## ChatGPT 套餐工具与网页出口（2026-12-04）
+
+工具执行器将完整的当前执行上下文交给 Agent、WebSearch 和 WebFetch 派生调用。CLI 在本次模型请求前经 Host 取授权，受信输入标记保持内存作用域。WebSearch 的本地 wrapper、工具权限与结果持久化继续沿用现有入口。OpenAI Responses 的搜索结果以 URL 来源返回到 wrapper，供应商拒绝由工具结果反馈。
+
+WebFetch 的每次实际 GET 走 HTTP adapter 的公网出口策略，检查决策应用到连接使用的地址。工具按原权限流程处理 URL、重定向、取消与大小限制。代理侧解析无法验证时请求按公网出口策略失败，并报告具体限制。参见 [WebFetch](05-webfetch.md) 和 [WebSearch](13-websearch.md)。
+
 工具 schema、顺序与描述是固定字节（tools 段字节进入缓存前缀）：`@zcode/contracts` 里的工具 JSON Schema 都由
 `toToolJsonSchema` 生成，规则见下面「工具 JSON Schema 生成」；core 里的会话控制工具与 ReadTopicResource 直接调用
 zod 的 `toJSONSchema`，ReplyToChannel 的输入 schema 是手写的。属性声明顺序不变；ToolSearch 输入 schema 走同一入口。

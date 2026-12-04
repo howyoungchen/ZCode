@@ -12,7 +12,7 @@ ZCode v2 第一版实现遵循本文的 L2 runtime 契约：工具本身只表�
 
 实现状态（2026-07-07 修正）：`WebFetch` 主链路移除外部 `domain_info` / WebFetchPreflight 前置校验。此前调用第三方 domain safety service 会在企业网络、代理或安全策略阻断该服务时，让原本可访问的目标 URL 在真实 fetch 前失败。当前契约改为：通过 URL runtime schema、用户/项目 `domain:<hostname>` 权限规则、`HttpClientPort` 统一网络入口、manual safe redirect、egress proxy 响应和网络事件审计承担边界；handler 不再在目标请求前依赖外部域名判定服务。
 
-实现状态（2026-07-08 安全边界调整）：ZCode 的 `WebFetch` 请求从 agent runtime 所在机器发出，而不是强制经过远端 WebFetch proxy。移除外部 `domain_info` 后，当前只保留 URL 字面量层面的本地/私网目标阻断：普通域名不做本地 DNS lookup preflight，避免公网目标因为本机 DNS 慢或企业网络解析策略在真实 fetch 前失败；字面量 IP、`.localhost` 等本地目标仍在进入 `HttpClientPort` 前阻断。IP 解析和基础 range 判断复用 `ipaddr.js`，ZCode 只保留 WebFetch 专用 public policy、IPv4-mapped IPv6、DNS64 `64:ff9b::/96` 解包、`198.18.0.0/15`、`64:ff9b:1::/48`、`100::/64`、`2001:2::/48`、`2001:10::/28`、`2001:20::/28` 等 URL 字面量安全覆盖。该 guard 不能被 `network.noProxy` / `NO_PROXY` 绕过。
+实现状态（2026-12-04）：WebFetch 从当前 Agent runtime 发出请求。URL 字面量在工具层校验，每个 GET（含允许的重定向）向 `HttpClientPort` 声明公网出口。HTTP adapter 校验解析地址和连接使用的地址。解析地址无法验证的普通代理返回结构化出口错误，由既有 noProxy 规则选中的直连仍使用同一公网校验。
 
 ## 输入契约
 
@@ -33,7 +33,7 @@ ZCode v2 第一版实现遵循本文的 L2 runtime 契约：工具本身只表�
   `localhost` 等 single-label host。
 - 每次真实 GET 前必须执行 URL 字面量 egress guard：拒绝 `.localhost`、loopback、
   link-local、private、carrier-grade NAT、multicast、unspecified、broadcast、reserved 等
-  非公网字面量 IP。普通域名不再做本地 DNS resolve preflight；IP parse/range 使用
+  非公网字面量 IP。普通域名交给 HTTP 端口的公网出口策略；IP parse/range 使用
   `ipaddr.js`，同时对 IPv4-mapped IPv6 和 DNS64 `64:ff9b::/96` 解包后复用 IPv4 public
   policy；`198.18.0.0/15`、`64:ff9b:1::/48`、`100::/64`、`2001:2::/48`、
   `2001:10::/28`、`2001:20::/28` 等库标记为 unicast 但不应被
@@ -214,17 +214,14 @@ ZCode 如果支持 WebFetch 摘要，也应把版权和引用限制放在 `WebFe
 - 自定义 CA 至少支持 `network.caCertFile` 和 `ZCODE_AGENT_CA_CERT`；标准 CA 变量只由 runtime 派生给受控子进程。
 - WebFetch 自己不得重新解析这些环境变量，必须完全复用 `HttpClientPort` 的统一解析逻辑。
 - WebFetch 通过 `HttpClientPort` 使用普通 HTTP 总请求超时，默认 60000ms；该超时不适用于 provider SSE 等长流式请求。
-- WebFetch 请求必须在 tool handler 层执行 URL 字面量 egress policy，再进入 `HttpClientPort`。
-  修复原因：ZCode WebFetch 不强制经过远端 WebFetch proxy；
-  移除外部 `domain_info` 后，只依赖普通 HTTP proxy / noProxy 会让模型驱动的 GET 访问
-  agent runtime 所在机器的本地服务、云 metadata endpoint 或内网地址。当前策略暂不对普通
-  域名做本地 DNS lookup，只阻断 URL 中直接出现的本地/私网目标。
+- WebFetch 在工具层校验 URL 后，对每次 GET 设置 `egressPolicy: "public"`。HTTP adapter 负责 DNS 和连接地址结果校验。权限、超时、取消、跨域重定向与缓存继续沿用 WebFetch 规则。
 - URL 字面量 egress guard 必须早于代理/noProxy 解析生效，不能被 `NO_PROXY=127.0.0.1` 等配置绕过。
 
 请求字段：
 
 - `url`：完整 URL。
 - `method`：第一版 WebFetch 固定 `GET`。
+- `egressPolicy`：每次请求固定为 `public`。
 - `headers`：由 tool/service 传入，adapter 追加 trace header。
 - `timeoutMs`：外层超时，由 tool contract 和输入共同裁剪。
 - `maxResponseBytes`：响应体硬上限。

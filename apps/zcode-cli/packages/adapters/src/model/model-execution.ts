@@ -85,6 +85,7 @@ export interface AiSdkResolvedModel {
   modelId: ModelId;
   model: LanguageModel;
   providerKind: AiSdkProviderKind;
+  chatGptPlan?: boolean;
   providerOptions?: Record<string, unknown>;
   rawRequestBodyCapture?: RawRequestBodyCapture;
   requestObservations?: ModelRequestSecurityPort;
@@ -281,6 +282,7 @@ export class AiSdkModelExecution {
       modelId: snapshot.modelId,
       model: factory(snapshot.modelId.toString()),
       providerKind: providerConfig.kind,
+      chatGptPlan: providerConfig.access.type === "chatgpt-plan",
       providerOptions: withOpenAiResponsesReplayOptions(providerConfig, optionMaps, optionValues),
       rawRequestBodyCapture,
       requestObservations: this.requestSecurity,
@@ -1162,13 +1164,15 @@ export function createChatGptPlanResponsesFetch(fetch: ProviderFetch): ProviderF
     }
     const streaming = body.stream === true;
     for (const key of UNSUPPORTED_PLAN_FIELDS) delete body[key];
-    const tools = Array.isArray(body.tools)
-      ? body.tools.filter((item) => {
-          const type = asRecord(item)?.type;
-          return type === "function" || type === "custom";
-        })
-      : [];
-    delete body.tools;
+    const suppliedTools = Array.isArray(body.tools) ? body.tools : [];
+    const tools = suppliedTools.filter((item) => {
+      const type = asRecord(item)?.type;
+      return type === "function" || type === "custom";
+    });
+    // 本地函数走 additional_tools。套餐协议允许的服务端网页搜索仍走顶层工具。
+    const webSearchTools = suppliedTools.filter((item) => asRecord(item)?.type === "web_search");
+    if (webSearchTools.length > 0) body.tools = webSearchTools;
+    else delete body.tools;
     // Plan 预览协议把本地函数定义放在 developer 的 additional_tools 项。
     body.input = [
       ...(tools.length ? [{ type: "additional_tools", role: "developer", tools }] : []),

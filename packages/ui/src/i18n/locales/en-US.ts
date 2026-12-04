@@ -2787,7 +2787,6 @@ const enUS: Record<string, string> = {
   "fileActions.defaultApp": "Default",
   "fileActions.copyAbsolutePath": "Copy absolute path",
   "fileActions.copyRelativePath": "Copy relative path",
-  "appHeader.copyTaskPath": "Copy task path",
   "appHeader.copyClaudeJsonlPath": "Copy JSONL path",
   "appHeader.copySessionId": "Copy session ID",
   "appHeader.reloadSession": "Reload session",
@@ -3981,6 +3980,8 @@ const enUS: Record<string, string> = {
   "settings.builtinTools.condition.offPeak": "Requires off-peak tasks",
   "settings.builtinTools.condition.runtime":
     "Available in supported session types or with the required capability",
+  "settings.builtinTools.tool.WebSearch":
+    "Search the web. Requires native web search on the current model and access from its provider.",
   "settings.builtinTools.category.files": "Files and shell",
   "settings.builtinTools.category.search": "Search",
   "settings.builtinTools.category.web": "Web",
@@ -8481,7 +8482,6 @@ const enUS: Record<string, string> = {
   "feedback.submit.template.section.taskTitle": "Task title: {title}",
   "feedback.submit.template.section.taskId": "Task ID: {id}",
   "feedback.submit.template.section.taskWorkspace": "Workspace: {path}",
-  "feedback.submit.template.section.taskSessionPath": "Task session: {path}",
   "feedback.submit.template.section.taskLogPath": "Task log: {path}",
   "feedback.submit.template.section.problem": "Issue",
   "feedback.submit.template.section.whatDoing": "What I Was Doing",

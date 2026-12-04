@@ -228,11 +228,13 @@ export function describeBuiltInTools(): ZCodeBuiltinToolDefinition[] {
     const internal = INTERNAL_BUILTIN_TOOL_NAMES.has(name);
     const category = internal ? "runtime" : (TOOL_CATEGORY_BY_NAME.get(name) ?? "sessions");
     let condition: ZCodeBuiltinToolDefinition["condition"] = "runtime";
+    // WebSearch 随执行模型加载，目录的全局开关不能把它标为始终可用。
     if (
-      category === "files" ||
-      category === "web" ||
-      category === "planning" ||
-      category === "interaction"
+      name !== "WebSearch" &&
+      (category === "files" ||
+        category === "web" ||
+        category === "planning" ||
+        category === "interaction")
     ) {
       condition = "always";
     } else if (category === "search") {
