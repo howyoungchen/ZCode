@@ -34,3 +34,5 @@ flowchart LR
 Linux Electron 回放 `desktop-e2e-20261203-171703-338` 共通过 11 项，覆盖零产品上报、零 OTLP 请求及本地 TTFT 日志。通用版发行策略关闭账号、营销与扫码远控。营销奖励回放在入口检查阶段结束，手机配对场景未运行。
 
 桌面安装包的依赖补齐和验收门禁同步移除旧 exporter 和 ARMS 专用闭包，按现有运行时依赖校验 `app.asar`。
+
+Desktop Main 在渲染进程启动前配置 Crashpad staging 目录，并以 `uploadToServer: false` 开始采集。真实渲染进程崩溃后，既有归档保存本机 `.dmp` 及诊断元数据。进程异常的本地错误日志包含脱敏后的消息和调用栈。验收核对隔离目录的真实转储、Crashpad 上传开关与本地日志。

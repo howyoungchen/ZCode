@@ -1,5 +1,5 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { prepareV4ConversationE2E } from "#e2e/helpers/v4-conversation";
 
 describe("CR 桌面崩溃重启", () => {
@@ -44,6 +44,13 @@ describe("CR 桌面崩溃重启", () => {
     }, url);
     try {
       expect(await readEvidence()).toEqual({ dialogs: [], order: [] });
+      const crashCapture = await browser.electron.execute((electron) => ({
+        stagingDir: electron.app.getPath("crashDumps"),
+        uploadsEnabled: electron.crashReporter.getUploadToServer(),
+      }));
+      expect(crashCapture.uploadsEnabled).toBe(false);
+      const archiveDir = join(dirname(crashCapture.stagingDir), "archive");
+      const previousDumps = new Set(await readdir(archiveDir));
       await browser.electron.execute(async (electron) => {
         const auxiliary = new electron.BrowserWindow({ show: false });
         await auxiliary.loadURL("data:text/html,<h1>E2E_AUXILIARY_CRASH</h1>");
@@ -65,6 +72,13 @@ describe("CR 桌面崩溃重启", () => {
           win.webContents.forcefullyCrashRenderer();
         });
       }, url);
+      await browser.waitUntil(
+        async () =>
+          (await readdir(archiveDir)).some(
+            (file) => file.endsWith(".dmp") && !previousDumps.has(file),
+          ),
+        { timeout: 30_000, timeoutMsg: "Crashpad did not archive a new local dump" },
+      );
       await browser.waitUntil(
         async () => {
           try {
