@@ -10,6 +10,36 @@ export function registerProviderPresentationCases(getEnvironment) {
     [390, "zh-CN", "light"],
     [1200, "en-US", "dark"],
   ]) {
+    test(`glm api templates ${width}/${locale}`, async () => {
+      const { browser, origin } = getEnvironment();
+      const page = await browser.newPage({ viewport: { width, height: 1000 } });
+      const mutations = [];
+      await page.route("**/mutation", async (route) => {
+        mutations.push(route.request().postDataJSON());
+        await route.fulfill({ status: 200, body: "{}" });
+      });
+      try {
+        for (const [id, label, baseUrl] of [
+          ["bigmodel-api", "BigModel Coding Plan", "https://open.bigmodel.cn/api/anthropic"],
+          ["zai-api", "Z.ai Coding Plan", "https://api.z.ai/api/anthropic"],
+          ["bigmodel-standard-api", "BigModel API", "https://open.bigmodel.cn/api/paas/v4"],
+          ["zai-standard-api", "Z.ai API", "https://api.z.ai/api/paas/v4"],
+        ]) {
+          await page.goto(`${origin}fixture?${new URLSearchParams({ locale, theme })}`, {
+            waitUntil: "domcontentloaded",
+          });
+          const card = page.getByTestId(`model-provider-template-item-${id}`);
+          await card.waitFor();
+          assert.equal(await card.innerText(), label);
+          const count = mutations.length;
+          await card.click();
+          await page.locator(`input[value="${baseUrl}"]`).waitFor();
+          assert.deepEqual(mutations.slice(count), [{ action: "create", payload: id }]);
+        }
+      } finally {
+        await page.close();
+      }
+    });
     test(`mimo templates ${width}/${locale}`, async () => {
       const { browser, origin, artifacts } = getEnvironment();
       const page = await browser.newPage({ viewport: { width, height: 1000 } });

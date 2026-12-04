@@ -329,9 +329,13 @@ describe("设置页 UI polish E2E", () => {
       await browser.execute(() =>
         Array.from(
           document.querySelectorAll(
-            '[data-provider-template-group="zhipu"] [data-testid^="model-provider-template-item-"]',
+            '[data-testid="model-provider-template-picker"] [data-testid^="model-provider-template-item-"]',
           ),
-        ).map((node) => node.getAttribute("data-testid")),
+        )
+          .map((node) => node.getAttribute("data-testid"))
+          .filter((id) =>
+            id?.match(/^model-provider-template-item-(bigmodel|zai)-(standard-)?api$/),
+          ),
       ),
     ).toEqual([
       "model-provider-template-item-bigmodel-api",

@@ -1,6 +1,7 @@
 import { createHash, createPublicKey, randomBytes, timingSafeEqual, verify } from "node:crypto";
 import { createServer } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
+import { net } from "electron";
 import { z } from "zod";
 import {
   CHATGPT_PLAN_API,
@@ -104,8 +105,13 @@ export function hasPlanScope(grant: Grant): boolean {
 async function request(url: string | URL, init?: RequestInit): Promise<Response> {
   try {
     const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-    return await fetch(url, {
+    // Node fetch 绕过设置页配置的代理和 CA，浏览器授权返回后换证可能失败。
+    // net.fetch 复用已应用桌面网络策略的默认 Session。
+    return await net.fetch(url.toString(), {
       ...init,
+      bypassCustomProtocolHandlers: true,
+      cache: "no-store",
+      credentials: "omit",
       redirect: "error",
       signal: init?.signal ? AbortSignal.any([timeout, init.signal]) : timeout,
     });

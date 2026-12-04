@@ -357,11 +357,18 @@ for (const [width, locale, theme] of [
     });
     try {
       await page.goto(`${origin}fixture?${new URLSearchParams({ locale, theme })}`);
-      const group = page.locator('[data-provider-template-group="zhipu"]');
-      await group.waitFor();
-      assert.equal(await group.locator("button").count(), 4);
+      const picker = page.getByTestId("model-provider-template-picker");
+      await picker.waitFor();
+      assert.equal(await picker.locator('[data-provider-template-group="zhipu"]').count(), 0);
+      assert.equal(
+        await picker.getByTestId("model-provider-template-item-chatgpt-plan").count(),
+        0,
+      );
+      const glmCards = picker.getByTestId(
+        /^model-provider-template-item-(bigmodel|zai)-(standard-)?api$/,
+      );
       assert.deepEqual(
-        await group.locator("button").evaluateAll((nodes) => nodes.map((n) => n.dataset.testid)),
+        await glmCards.evaluateAll((nodes) => nodes.map((n) => n.dataset.testid)),
         ["bigmodel-api", "zai-api", "bigmodel-standard-api", "zai-standard-api"].map(
           (id) => "model-provider-template-item-" + id,
         ),
@@ -371,7 +378,7 @@ for (const [width, locale, theme] of [
         true,
       );
       await page.screenshot({ path: join(artifacts, `templates-${width}.png`) });
-      await group.locator("button").first().click();
+      await glmCards.first().click();
       const toggle = page.getByTestId("model-provider-enabled-switch");
       await toggle.waitFor();
       assert.equal(await toggle.getAttribute("aria-checked"), "true");

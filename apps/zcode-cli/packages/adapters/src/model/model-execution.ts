@@ -1183,7 +1183,9 @@ export function createChatGptPlanResponsesFetch(fetch: ProviderFetch): ProviderF
       body: JSON.stringify({ ...body, store: false, stream: true }),
     });
     if (!response.ok) return response;
-    if (!response.body || !responseMayContainSseBusinessError(response))
+    // 实测套餐推理可返回完整 SSE 但省略 Content-Type。仍由同一解析器校验完成事件。
+    const contentType = response.headers.get("content-type");
+    if (!response.body || (contentType && !responseMayContainSseBusinessError(response)))
       throw new ModelProtocolError(
         ModelErrorCode.InvalidModelResponse,
         "Expected a ChatGPT plan event stream.",
@@ -1227,7 +1229,10 @@ export function createChatGptPlanResponsesFetch(fetch: ProviderFetch): ProviderF
     const headers = new Headers(response.headers);
     headers.delete("content-length");
     headers.delete("content-encoding");
-    if (streaming) return new Response(verified, { status: response.status, headers });
+    if (streaming) {
+      if (!contentType) headers.set("content-type", "text/event-stream");
+      return new Response(verified, { status: response.status, headers });
+    }
     // SDK 的非流式调用（如标题）仍经过同一条流式 HTTP 路径，只把完成事件投影成 SDK 所需的 JSON。
     await verified.pipeTo(new WritableStream());
     headers.set("content-type", "application/json");

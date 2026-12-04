@@ -131,19 +131,55 @@ describe("AI SDK Provider execution", () => {
     });
   });
 
-  it("SIWC-05 treats a stream without the terminal completion as an error", async () => {
-    const request = createChatGptPlanResponsesFetch(
-      async () =>
-        new Response('data: {"type":"response.output_text.delta","delta":"partial"}\n\n', {
-          headers: { "content-type": "text/event-stream" },
-        }),
-    );
+  it("SIWC-03 accepts a complete Responses event stream without Content-Type", async () => {
+    const frames =
+      'data: {"type":"response.output_text.delta","delta":"ok"}\n\n' +
+      'data: {"type":"response.completed","response":{"id":"fixture","status":"completed"}}\n\n';
+    const upstream = new Response(new TextEncoder().encode(frames));
+    expect(upstream.headers.has("content-type")).toBe(false);
+    const request = createChatGptPlanResponsesFetch(async () => upstream);
     const result = await request(`${CHATGPT_PLAN_API}/responses`, {
       method: "POST",
       body: JSON.stringify({ stream: true, input: [] }),
     });
-    await expect(result.text()).rejects.toThrow("response.completed");
+    expect(result.headers.get("content-type")).toBe("text/event-stream");
+    expect(await result.text()).toBe(frames);
   });
+
+  it("SIWC-05 rejects a response with an explicit non-SSE Content-Type", async () => {
+    const request = createChatGptPlanResponsesFetch(
+      async () =>
+        new Response("<html>Gateway page</html>", { headers: { "content-type": "text/html" } }),
+    );
+    await expect(
+      request(`${CHATGPT_PLAN_API}/responses`, {
+        method: "POST",
+        body: JSON.stringify({ stream: true, input: [] }),
+      }),
+    ).rejects.toThrow("Expected a ChatGPT plan event stream");
+  });
+
+  it.each([undefined, "text/event-stream"])(
+    "SIWC-05 treats an interrupted stream with Content-Type %s as an error",
+    async (contentType) => {
+      const request = createChatGptPlanResponsesFetch(
+        async () =>
+          new Response(
+            new TextEncoder().encode(
+              'data: {"type":"response.output_text.delta","delta":"partial"}\n\n',
+            ),
+            {
+              headers: contentType ? { "content-type": contentType } : undefined,
+            },
+          ),
+      );
+      const result = await request(`${CHATGPT_PLAN_API}/responses`, {
+        method: "POST",
+        body: JSON.stringify({ stream: true, input: [] }),
+      });
+      await expect(result.text()).rejects.toThrow("response.completed");
+    },
+  );
   it("旁路观测包装实际网络出口，不替换响应内容", async () => {
     const requests: string[] = [];
     const server = http.createServer((request, response) => {

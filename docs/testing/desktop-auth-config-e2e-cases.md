@@ -4,8 +4,12 @@
 
 | 用例 | 候选用例 | 验收重点 | 状态 |
 | --- | --- | --- | --- |
-| SIWC-01–03 | `auth-config/login/manual-review/pending/chatgpt-plan.test.ts` | 系统浏览器入口、回调校验、模型选择、公开 Responses、退出与返登 | Linux Electron 合成端到端通过，保留候选状态 |
+| SIWC-01–03 | `auth-config/login/manual-review/pending/chatgpt-plan.test.ts` | 从添加供应商打开授权详情，返回列表，连接后重新进入管理。检查回调校验、通过桌面设置代理加载目录、模型选择、公开 Responses、退出与返登 | 候选用例，Linux Electron 合成回放 1/1 通过 |
 | SIWC-04、SIWC-05 | [ChatGPT 套餐规格](../fork/chatgpt-plan.md#影响与验收边界) | 来源门禁、短期凭据和额度处理 | 桌面回放验证凭据续期与旋转。CLI 回归验证凭据缺失、额度耗尽和流中断处理 |
+
+代理回归产物位于 `packages/desktop/.e2e-artifacts/desktop-e2e-20261204094207835-p26636-65e6f440c17b3cc6`。旧构建在浏览器回调后停在连接失败。修复后抓包确认已鉴权的目录请求通过设置页代理且未携带 Session Cookie，后续推理和退出均通过。
+
+SIWC-02 的首次连接提示需在宽桌面窗口保持紧凑。旧构建实测宽度为 `65.5rem`，新构建通过 `28rem` 上限断言，退出并返登后提示只出现一次。SIWC-03 的主推理回放省略 `Content-Type`，通过代理抓包确认缺头响应仍完成对话。Linux Electron 合成回放 1/1 通过，产物位于 `packages/desktop/.e2e-artifacts/desktop-e2e-20261204100756038-p31450-64db97c5b0f33385`。
 
 从仓库根目录运行合成回放。OpenAI 登录、模型列表和推理均使用合成响应。
 

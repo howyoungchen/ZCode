@@ -2,6 +2,9 @@ import {
   TID_LOGIN_API_KEY_CONTINUE_BUTTON,
   TID_LOGIN_API_KEY_INPUT,
   TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON,
+  TID_MODEL_PROVIDER_API_FORMAT_TRIGGER,
+  TID_MODEL_PROVIDER_API_KEY_INPUT,
+  TID_MODEL_PROVIDER_BASE_URL_INPUT,
   TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON,
   TID_MODEL_PROVIDER_TEMPLATE_ITEM,
   TID_OAUTH_LOGIN_BUTTON,
@@ -11,6 +14,24 @@ import {
 } from "@zcode/shared/test-ids";
 import { clickTestIdByDom, readModelProviders, waitForTestIdByDom } from "#e2e/helpers/desktop-app";
 import { sel } from "#e2e/helpers/selectors";
+import { openModelProviderSettings } from "#e2e/helpers/settings-model-provider-boundary";
+
+const GLM_TEMPLATES = [
+  [
+    "bigmodel-api",
+    "BigModel Coding Plan",
+    "https://open.bigmodel.cn/api/anthropic",
+    /\/v1\/messages/,
+  ],
+  ["zai-api", "Z.ai Coding Plan", "https://api.z.ai/api/anthropic", /\/v1\/messages/],
+  [
+    "bigmodel-standard-api",
+    "BigModel API",
+    "https://open.bigmodel.cn/api/paas/v4",
+    /\/chat\/completions/,
+  ],
+  ["zai-standard-api", "Z.ai API", "https://api.z.ai/api/paas/v4", /\/chat\/completions/],
+] as const;
 
 describe("GF-01 通用版首次启动", () => {
   it("没有账号或家族配置时可进入模型设置并配置兼容 API", async () => {
@@ -30,6 +51,9 @@ describe("GF-01 通用版首次启动", () => {
     await clickTestIdByDom(TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON);
     await waitForTestIdByDom(testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, "custom"));
     expect(await browser.$('[data-provider-template-group="zhipu"]').isExisting()).toBe(false);
+    for (const [id] of GLM_TEMPLATES) {
+      await waitForTestIdByDom(testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, id));
+    }
     await clickTestIdByDom(TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON);
     await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "personalization"));
     await waitForTestIdByDom("system-prompt-editor");
@@ -61,5 +85,25 @@ describe("GF-01 通用版首次启动", () => {
         .$('[aria-label="Mobile remote control"], [aria-label="移动端远程控制"]')
         .isExisting(),
     ).toBe(false);
+
+    await openModelProviderSettings();
+    for (const [id, name, baseUrl, format] of GLM_TEMPLATES) {
+      await clickTestIdByDom(TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON);
+      await clickTestIdByDom(testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, id));
+      await expect($(sel(TID_MODEL_PROVIDER_BASE_URL_INPUT))).toHaveValue(baseUrl);
+      await expect($(sel(TID_MODEL_PROVIDER_API_FORMAT_TRIGGER))).toHaveText(format);
+      const key = `e2e-${id}-key`;
+      const keyInput = $(sel(TID_MODEL_PROVIDER_API_KEY_INPUT));
+      await keyInput.setValue(key);
+      await browser.keys("Tab");
+      await browser.waitUntil(
+        async () =>
+          (await readModelProviders()).some(
+            (provider) => provider.name === name && provider.apiKey === key,
+          ),
+        { timeout: 15_000, timeoutMsg: `${name} 的手动 API Key 未保存` },
+      );
+      expect(await $(sel(TID_OAUTH_LOGIN_BUTTON)).isExisting()).toBe(false);
+    }
   });
 });

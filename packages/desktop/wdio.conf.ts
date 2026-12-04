@@ -2687,6 +2687,29 @@ async function startCodingPlanDataPlaneProxy(specs: readonly string[]) {
         : []),
     ],
     responseMocks: [
+      ...(chatGptPlan
+        ? [
+            {
+              host: "api.openai.com",
+              method: "GET",
+              path: "/v1/models",
+              body: JSON.stringify({
+                models: [
+                  {
+                    slug: "e2e-visible-model",
+                    display_name: "E2E Visible Model",
+                    visibility: "list",
+                  },
+                  {
+                    slug: "e2e-hidden-model",
+                    display_name: "E2E Hidden Model",
+                    visibility: "hidden",
+                  },
+                ],
+              }),
+            },
+          ]
+        : []),
       // 签名默认开启后，Account 用例的测试凭据也会发起握手；本地响应避免访问线上。
       {
         host: "open.bigmodel.cn",
@@ -3861,6 +3884,9 @@ function seedE2EStartupState(specs: string[] = []) {
   const providerReadinessColdStartFixture = usesProviderReadinessColdStartFixture(specs);
   const shouldUseBigmodelAuth = codingPlanTeamSpec || codingPlanUpgradeE2E;
   const authProviderId = shouldUseBigmodelAuth ? BIGMODEL_PROVIDER_ID : E2E_AUTH_PROVIDER_ID;
+  const appSettingsProxy = workerSpecsContain(specs, "chatgpt-plan.test.ts")
+    ? codingPlanDataPlaneProxy
+    : upstreamCaptureProxy;
   writeFileSync(
     E2E_APP_SETTINGS_FILE,
     JSON.stringify(
@@ -3917,12 +3943,12 @@ function seedE2EStartupState(specs: string[] = []) {
         providerFamilyConnectionSelections: shouldUseBigmodelAuth
           ? { bigmodel: { kind: "individual-coding-plan" } }
           : {},
-        ...(upstreamCaptureProxy
+        ...(appSettingsProxy
           ? {
               // 修复原因：agent 子进程只信任设置页显式代理配置，不读取
               // WDIO 进程里的标准 HTTPS_PROXY；capture 模式必须预设这里才能抓到真实请求。
-              httpProxy: upstreamCaptureProxy.proxyUrl,
-              httpProxyCaCertPath: upstreamCaptureProxy.caCertPath,
+              httpProxy: appSettingsProxy.proxyUrl,
+              httpProxyCaCertPath: appSettingsProxy.caCertPath,
               httpProxyNoProxy: DEFAULT_E2E_NETWORK_CAPTURE_NO_PROXY,
             }
           : {}),

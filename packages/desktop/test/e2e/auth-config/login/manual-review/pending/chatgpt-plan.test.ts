@@ -4,6 +4,10 @@ import type { ChatGptPlanPlatformPort } from "@zcode/shared/chatgpt-plan";
 import {
   TID_CHAT_MODEL_SELECT_GROUP,
   TID_CHAT_MODEL_SELECT_TRIGGER,
+  TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON,
+  TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON,
+  TID_MODEL_PROVIDER_TEMPLATE_ITEM,
+  TID_MODEL_PROVIDER_TEMPLATE_PICKER,
   TID_SETTINGS_BACK_BUTTON,
   testId,
 } from "@zcode/shared/test-ids";
@@ -19,163 +23,184 @@ import {
 import { sendV4Prompt, waitForV4AssistantMessageContaining } from "#e2e/helpers/v4-conversation";
 
 const VISIBLE_MODEL = "e2e-visible-model";
-const HIDDEN_MODEL = "e2e-hidden-model";
 const PROMPT = "E2E_CHATGPT_PLAN_HELLO";
+const PLAN_PICKER_ITEM = testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, "chatgpt-plan");
 
 describe("ChatGPT 套餐登录", () => {
   it("SIWC-01–03 从桌面授权、选模发起推理、退出并复用自己的注册", async () => {
-    await browser.electron.execute(
-      async (electron, { visible, hidden }) => {
-        const originalFetch = globalThis.fetch;
-        const openExternal = electron.shell.openExternal;
-        const issuer = "https://auth.openai.com";
-        const api = "https://api.openai.com/v1";
-        const issuedClient = "oaiapp_e2e_chatgpt_plan";
-        const key = await crypto.subtle.generateKey(
-          {
-            name: "RSASSA-PKCS1-v1_5",
-            modulusLength: 2048,
-            publicExponent: new Uint8Array([1, 0, 1]),
-            hash: "SHA-256",
-          },
-          true,
-          ["sign", "verify"],
-        );
-        const jwk = await crypto.subtle.exportKey("jwk", key.publicKey);
-        const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-        const clients: string[] = [];
-        let nonce = "";
-        let challenge = "";
-        let redirect = "";
-        let cancelled = false;
-        let invalidStateStatus = 0;
-        let refreshes = 0;
-        let revocations = 0;
-        Reflect.set(globalThis, "__zcodeE2EChatGptPlan", {
-          read: () => ({ clients, invalidStateStatus, refreshes, revocations }),
-          cancelNext: () => {
-            cancelled = true;
-          },
-          restore: () => {
-            globalThis.fetch = originalFetch;
-            electron.shell.openExternal = openExternal;
-          },
-        });
-        electron.shell.openExternal = async (raw, options) => {
-          const auth = new URL(raw);
-          if (auth.origin !== issuer || auth.pathname !== "/api/accounts/authorize") {
-            return openExternal(raw, options);
-          }
-          const clientId = auth.searchParams.get("client_id") ?? "";
-          clients.push(clientId);
-          nonce = auth.searchParams.get("nonce") ?? "";
-          challenge = auth.searchParams.get("code_challenge") ?? "";
-          redirect = auth.searchParams.get("redirect_uri") ?? "";
-          if (
-            auth.searchParams.get("resource") !== api ||
-            !auth.searchParams.get("scope")?.includes("chatgpt.tokens.use.direct")
-          )
-            throw new Error("Wrong plan grant");
-          if (cancelled) {
-            cancelled = false;
-            return;
-          }
-          invalidStateStatus = (await originalFetch(`${redirect}?state=wrong&code=fixture`)).status;
-          const callback = new URL(redirect);
-          callback.searchParams.set("state", auth.searchParams.get("state") ?? "");
-          if (clientId === "dynamic_agent_client")
-            callback.searchParams.set("client_id", issuedClient);
-          callback.searchParams.set("code", "e2e-code");
-          await originalFetch(callback);
-        };
-        globalThis.fetch = async (input, init) => {
-          const url = new URL(input instanceof Request ? input.url : String(input));
-          if (url.href === `${issuer}/.well-known/jwks.json`) {
-            return Response.json({ keys: [{ ...jwk, alg: "RS256", kid: "fixture" }] });
-          }
-          if (url.href === `${issuer}/.well-known/openid-configuration`) {
-            return Response.json({
-              issuer,
-              revocation_endpoint: `${issuer}/api/accounts/oauth/revoke`,
-            });
-          }
-          if (url.href === `${issuer}/api/accounts/oauth/revoke`) {
-            const fields = new URLSearchParams(String(init?.body));
-            if (fields.get("token") !== "e2e-refresh-rotated")
-              return new Response(null, { status: 400 });
-            revocations += 1;
-            return new Response(null, { status: 200 });
-          }
-          if (url.href === `${issuer}/api/accounts/oauth/token`) {
-            const fields = new URLSearchParams(String(init?.body));
-            if (fields.get("grant_type") === "refresh_token") {
-              if (
-                fields.get("client_id") !== issuedClient ||
-                fields.get("refresh_token") !== "e2e-refresh" ||
-                fields.get("resource") !== api
-              )
-                return new Response(null, { status: 400 });
-              refreshes += 1;
-              return Response.json({
-                access_token: "e2e-access-renewed",
-                refresh_token: "e2e-refresh-rotated",
-                token_type: "Bearer",
-                expires_in: 3600,
-              });
-            }
-            const verifier = new TextEncoder().encode(fields.get("code_verifier") ?? "");
-            const pkce = Buffer.from(await crypto.subtle.digest("SHA-256", verifier)).toString(
-              "base64url",
-            );
+    await browser.electron.execute(async (electron) => {
+      const originalFetch = globalThis.fetch;
+      const originalNetFetch = electron.net.fetch;
+      const openExternal = electron.shell.openExternal;
+      const issuer = "https://auth.openai.com";
+      const api = "https://api.openai.com/v1";
+      const issuedClient = "oaiapp_e2e_chatgpt_plan";
+      await electron.session.defaultSession.cookies.set({
+        url: api,
+        name: "e2e_siwc_cookie",
+        value: "fixture",
+      });
+      const key = await crypto.subtle.generateKey(
+        {
+          name: "RSASSA-PKCS1-v1_5",
+          modulusLength: 2048,
+          publicExponent: new Uint8Array([1, 0, 1]),
+          hash: "SHA-256",
+        },
+        true,
+        ["sign", "verify"],
+      );
+      const jwk = await crypto.subtle.exportKey("jwk", key.publicKey);
+      const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+      const clients: string[] = [];
+      let nonce = "";
+      let challenge = "";
+      let redirect = "";
+      let cancelled = false;
+      let invalidStateStatus = 0;
+      let refreshes = 0;
+      let revocations = 0;
+      Reflect.set(globalThis, "__zcodeE2EChatGptPlan", {
+        read: () => ({ clients, invalidStateStatus, refreshes, revocations }),
+        cancelNext: () => {
+          cancelled = true;
+        },
+        restore: () => {
+          globalThis.fetch = originalFetch;
+          electron.net.fetch = originalNetFetch;
+          electron.shell.openExternal = openExternal;
+        },
+      });
+      electron.shell.openExternal = async (raw, options) => {
+        const auth = new URL(raw);
+        if (auth.origin !== issuer || auth.pathname !== "/api/accounts/authorize") {
+          return openExternal(raw, options);
+        }
+        const clientId = auth.searchParams.get("client_id") ?? "";
+        clients.push(clientId);
+        nonce = auth.searchParams.get("nonce") ?? "";
+        challenge = auth.searchParams.get("code_challenge") ?? "";
+        redirect = auth.searchParams.get("redirect_uri") ?? "";
+        if (
+          auth.searchParams.get("resource") !== api ||
+          !auth.searchParams.get("scope")?.includes("chatgpt.tokens.use.direct")
+        )
+          throw new Error("Wrong plan grant");
+        if (cancelled) {
+          cancelled = false;
+          return;
+        }
+        invalidStateStatus = (await originalFetch(`${redirect}?state=wrong&code=fixture`)).status;
+        const callback = new URL(redirect);
+        callback.searchParams.set("state", auth.searchParams.get("state") ?? "");
+        if (clientId === "dynamic_agent_client")
+          callback.searchParams.set("client_id", issuedClient);
+        callback.searchParams.set("code", "e2e-code");
+        await originalFetch(callback);
+      };
+      globalThis.fetch = async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        if (url.origin === issuer || url.href === `${api}/models`) {
+          throw new Error("ChatGPT 套餐请求绕过了桌面 Session");
+        }
+        return originalFetch(input, init);
+      };
+      electron.net.fetch = async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        if (url.href === `${issuer}/.well-known/jwks.json`) {
+          return Response.json({ keys: [{ ...jwk, alg: "RS256", kid: "fixture" }] });
+        }
+        if (url.href === `${issuer}/.well-known/openid-configuration`) {
+          return Response.json({
+            issuer,
+            revocation_endpoint: `${issuer}/api/accounts/oauth/revoke`,
+          });
+        }
+        if (url.href === `${issuer}/api/accounts/oauth/revoke`) {
+          const fields = new URLSearchParams(String(init?.body));
+          if (fields.get("token") !== "e2e-refresh-rotated")
+            return new Response(null, { status: 400 });
+          revocations += 1;
+          return new Response(null, { status: 200 });
+        }
+        if (url.href === `${issuer}/api/accounts/oauth/token`) {
+          const fields = new URLSearchParams(String(init?.body));
+          if (fields.get("grant_type") === "refresh_token") {
             if (
-              pkce !== challenge ||
-              fields.get("redirect_uri") !== redirect ||
-              fields.get("client_id") !== issuedClient
+              fields.get("client_id") !== issuedClient ||
+              fields.get("refresh_token") !== "e2e-refresh" ||
+              fields.get("resource") !== api
             )
               return new Response(null, { status: 400 });
-            const signed = `${encode({ alg: "RS256", kid: "fixture" })}.${encode({ iss: issuer, aud: issuedClient, sub: "e2e-user", exp: Math.floor(Date.now() / 1000) + 300, nonce, email: "siwc@example.test" })}`;
-            const signature = Buffer.from(
-              await crypto.subtle.sign(
-                "RSASSA-PKCS1-v1_5",
-                key.privateKey,
-                new TextEncoder().encode(signed),
-              ),
-            ).toString("base64url");
+            refreshes += 1;
             return Response.json({
-              access_token: "e2e-access",
-              refresh_token: "e2e-refresh",
+              access_token: "e2e-access-renewed",
+              refresh_token: "e2e-refresh-rotated",
               token_type: "Bearer",
-              id_token: `${signed}.${signature}`,
-              expires_in: 1,
-              scope: "openid email resource.invoke chatgpt.tokens.use.direct",
+              expires_in: 3600,
             });
           }
-          if (url.href === `${api}/models`) {
-            if (new Headers(init?.headers).get("authorization") !== "Bearer e2e-access-renewed")
-              return new Response(null, { status: 401 });
-            return Response.json({
-              models: [
-                { slug: visible, display_name: "E2E Visible Model", visibility: "list" },
-                { slug: hidden, display_name: "E2E Hidden Model", visibility: "hidden" },
-              ],
-            });
-          }
-          return originalFetch(input, init);
-        };
-      },
-      { visible: VISIBLE_MODEL, hidden: HIDDEN_MODEL },
-    );
+          const verifier = new TextEncoder().encode(fields.get("code_verifier") ?? "");
+          const pkce = Buffer.from(await crypto.subtle.digest("SHA-256", verifier)).toString(
+            "base64url",
+          );
+          if (
+            pkce !== challenge ||
+            fields.get("redirect_uri") !== redirect ||
+            fields.get("client_id") !== issuedClient
+          )
+            return new Response(null, { status: 400 });
+          const signed = `${encode({ alg: "RS256", kid: "fixture" })}.${encode({ iss: issuer, aud: issuedClient, sub: "e2e-user", exp: Math.floor(Date.now() / 1000) + 300, nonce, email: "siwc@example.test" })}`;
+          const signature = Buffer.from(
+            await crypto.subtle.sign(
+              "RSASSA-PKCS1-v1_5",
+              key.privateKey,
+              new TextEncoder().encode(signed),
+            ),
+          ).toString("base64url");
+          return Response.json({
+            access_token: "e2e-access",
+            refresh_token: "e2e-refresh",
+            token_type: "Bearer",
+            id_token: `${signed}.${signature}`,
+            expires_in: 1,
+            scope: "openid email resource.invoke chatgpt.tokens.use.direct",
+          });
+        }
+        if (url.origin === issuer) throw new Error("缺少 ChatGPT 授权端点的合成响应");
+        if (
+          url.href === `${api}/models` &&
+          new Headers(init?.headers).get("authorization") !== "Bearer e2e-access-renewed"
+        )
+          return new Response(null, { status: 401 });
+        return originalNetFetch(input, init);
+      };
+    });
     const action = (name: "read" | "cancelNext" | "restore") =>
       browser.electron.execute(
         (_electron, key) => Reflect.get(globalThis, "__zcodeE2EChatGptPlan")[key](),
         name,
       );
     try {
+      await browser.electron.execute(({ BrowserWindow }) => {
+        BrowserWindow.getFocusedWindow()?.setSize(1200, 800);
+      });
       if (await $(sel("generic-provider-open-settings")).isExisting()) {
         await clickTestIdByDom("generic-provider-open-settings");
       } else {
         await openModelProviderSettings();
       }
+      expect(await $(sel("chatgpt-plan-card")).isExisting()).toBe(false);
+      await clickTestIdByDom(TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON);
+      await waitForTestIdByDom(testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, "openai"));
+      expect(await $(sel("chatgpt-plan-connect")).isExisting()).toBe(false);
+      await clickTestIdByDom(PLAN_PICKER_ITEM);
+      await waitForTestIdByDom("chatgpt-plan-connect");
+      expect((await action("read")).clients).toEqual([]);
+      await clickTestIdByDom(TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON);
+      await waitForTestIdByDom(TID_MODEL_PROVIDER_TEMPLATE_PICKER);
+      expect(await $(sel("chatgpt-plan-card")).isExisting()).toBe(false);
+      await clickTestIdByDom(PLAN_PICKER_ITEM);
       await waitForTestIdByDom("chatgpt-plan-connect");
       await action("cancelNext");
       await clickTestIdByDom("chatgpt-plan-connect");
@@ -183,6 +208,15 @@ describe("ChatGPT 套餐登录", () => {
       await clickTestIdByDom("chatgpt-plan-cancel");
       await clickTestIdByDom("chatgpt-plan-connect");
       await waitForTestIdByDom("chatgpt-plan-acknowledge");
+      const welcomeWidth = await browser.execute(() => {
+        const dialog = document
+          .querySelector('[data-testid="chatgpt-plan-acknowledge"]')
+          ?.closest('[role="dialog"]');
+        const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+        return dialog ? dialog.getBoundingClientRect().width / rootFontSize : null;
+      });
+      expect(welcomeWidth).not.toBeNull();
+      expect(welcomeWidth).toBeLessThanOrEqual(28);
       await clickTestIdByDom("chatgpt-plan-acknowledge");
       await expect($(sel("chatgpt-plan-card"))).toHaveText(
         expect.stringContaining("siwc@example.test"),
@@ -225,16 +259,29 @@ describe("ChatGPT 套餐登录", () => {
         const captured = JSON.parse(
           await readFile(capturePath, "utf8"),
         ) as E2ENetworkCaptureArtifact;
-        return captured.records.some(
+        const authorizedRequests = captured.records.filter(
           (record) =>
             record.status === "complete" &&
             record.statusCode === 200 &&
-            record.url === "https://api.openai.com/v1/responses" &&
-            Boolean(record.requestHeaders.authorization) &&
-            JSON.stringify(record.requestJson)?.includes(PROMPT),
+            Boolean(record.requestHeaders.authorization),
+        );
+        return (
+          authorizedRequests.some(
+            (record) =>
+              record.url === "https://api.openai.com/v1/models" && !record.requestHeaders.cookie,
+          ) &&
+          authorizedRequests.some(
+            (record) =>
+              record.url === "https://api.openai.com/v1/responses" &&
+              !record.responseHeaders["content-type"] &&
+              JSON.stringify(record.requestJson)?.includes(PROMPT),
+          )
         );
       });
       await openModelProviderSettings();
+      expect(await $(sel("chatgpt-plan-card")).isExisting()).toBe(false);
+      await clickTestIdByDom(TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON);
+      await clickTestIdByDom(PLAN_PICKER_ITEM);
       await clickTestIdByDom("chatgpt-plan-disconnect");
       await waitForTestIdByDom("chatgpt-plan-connect");
       await clickTestIdByDom("chatgpt-plan-connect");

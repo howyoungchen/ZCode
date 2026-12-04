@@ -748,11 +748,13 @@ nodes:
       - "template-created provider"
       - "供应商模板"
       - "模板创建供应商"
+      - "GLM API Key"
     docs:
       - "docs/working-memory/provider-refactor/design/registry/configuration.md"
       - "docs/working-memory/provider-refactor/design/registry/provider-and-model-configuration-overview.md"
       - "docs/working-memory/provider-refactor/steps/todo-55-provider-template-inheritance-cutover.md"
       - "docs/working-memory/provider-refactor/steps/todo-61-provider-template-picker-and-brand-metadata.md"
+      - "docs/fork/01-generic-debranding.md"
     codeSeeds:
       - symbol: "ProviderTemplateMap"
         file: "packages/provider/src/config/provider-config.ts"
@@ -770,15 +772,19 @@ nodes:
       - "Account Providers remain concrete Built-in Provider roots and are constrained by Account Config; ordinary API services are Templates that create Personal Provider instances."
       - "ProviderTemplate is a domain shell containing localized name metadata and a Provider Config Overlay; Model Config Rules remain centralized so their precedence stays explicit."
       - "Provider branding is declared once by Provider Config.logo; the UI logo resource table maps open built-in keys to packaged theme assets and unknown keys fall back without affecting executability."
+      - "BigModel and Z.ai each expose a Coding Plan and a standard API template in Add Provider even when official account integration is disabled."
+      - "Generic edition requests using a manual GLM Coding Plan Key reach the configured provider endpoint with that Key."
 
   - id: "capability.chatgpt-plan"
     kind: "capability"
     label: "ChatGPT plan sign-in for local desktop conversations"
-    aliases: ["Sign in with ChatGPT", "ChatGPT subscription", "ChatGPT 套餐", "订阅登录"]
+    aliases: ["Sign in with ChatGPT", "ChatGPT subscription", "ChatGPT 套餐", "OpenAI 订阅", "订阅登录"]
     docs: ["docs/fork/chatgpt-plan.md", "docs/testing/desktop-auth-config-e2e-cases.md"]
     codeSeeds:
       - symbol: "ModelProviderSection"
         file: "packages/ui/src/settings/ModelProviderSection.tsx"
+      - symbol: "ProviderTemplatePicker"
+        file: "packages/ui/src/settings/model-provider-section/ProviderTemplatePicker.tsx"
       - symbol: "ProviderRegistryService"
         file: "packages/provider/src/registry-service.ts"
       - symbol: "createProviderRuntimeHeadersPort"
@@ -786,6 +792,7 @@ nodes:
     invariants:
       - "Desktop Main owns the authorized connection and emits a token-free model catalog. The plan authorizes local desktop input, with separate credentials and billing from API key providers."
       - "The OpenAI account catalog supplies visible models and the official Responses endpoint enforces model and plan access. No credentials are provisioned to a remote runtime."
+      - "The plan opens from the Add Provider picker using the local desktop platform port. The existing account connection is managed from the same entry."
 
   - id: "capability.plan-entitlements"
     kind: "capability"
