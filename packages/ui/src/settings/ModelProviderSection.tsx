@@ -27,24 +27,12 @@ import {
   ZAI_PROVIDER_ID,
 } from "@zcode/shared";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
-import {
-  CHATGPT_PLAN_CONNECTIONS_URL,
-  CHATGPT_PLAN_TERMS_URL,
-  CHATGPT_PLAN_USAGE_URL,
-  type ChatGptPlanAction,
-  type ChatGptPlanPlatformPort,
-  type ChatGptPlanStatus,
-} from "@zcode/shared/chatgpt-plan";
 import { Button } from "@/components/ui/button.js";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog.js";
-import chatGptSignInLogo from "@/assets/provider-icons/chatgpt-sign-in-logo.svg";
+  ChatGptPlanConnection,
+  ChatGptPlanWelcome,
+  useChatGptPlanSettings,
+} from "@/fork-ui/index.js";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
 import { useModelProviders } from "@/hooks/useModelProviders.js";
 import { resolveEntitledAccountProviderAccess } from "@/lib/accountProviderAccess.js";
@@ -61,10 +49,7 @@ import {
 } from "./model-provider-section/constants.js";
 import { ModelProviderSectionDetail } from "./model-provider-section/Detail.js";
 import { ModelProviderSectionLayout } from "./model-provider-section/SectionLayout.js";
-import {
-  ProviderTemplatePicker,
-  ProviderTemplatePickerHeader,
-} from "./model-provider-section/ProviderTemplatePicker.js";
+import { ProviderTemplatePicker } from "./model-provider-section/ProviderTemplatePicker.js";
 import type { CodingPlanLoginOptions } from "./model-provider-section/codingPlanPricingCards.js";
 import { useModelProviderNavigation } from "./model-provider-section/useModelProviderNavigation.js";
 import { reportPresetSubscriptionSuccess } from "./model-provider-section/oauthActions.js";
@@ -278,7 +263,7 @@ export function ModelProviderSection({
   const confirmDialog = useConfirmDialog();
   const platform = usePlatform();
   const chatGptPlan = useChatGptPlanSettings(platform.chatGptPlan);
-  const { modelSelectionService, oauthService } = useServices();
+  const { oauthService } = useServices();
   const {
     modelProviders,
     providerTemplates,
@@ -1312,267 +1297,5 @@ export function ModelProviderSection({
       </ModelProviderSectionLayout>
       <ChatGptPlanWelcome connection={chatGptPlan} />
     </>
-  );
-}
-
-function useChatGptPlanSettings(port: ChatGptPlanPlatformPort | undefined) {
-  const [status, setStatus] = useState<ChatGptPlanStatus>();
-  const [failed, setFailed] = useState(false);
-  const actions = useRef(new Set<ChatGptPlanAction>());
-  const [pending, setPending] = useState<ReadonlySet<ChatGptPlanAction>>(() => new Set());
-  const revision = useRef(0);
-  useEffect(() => {
-    if (!port) return;
-    let disposed = false;
-    const initialRevision = revision.current;
-    const unsubscribe = port.onDidChange((next) => {
-      revision.current += 1;
-      setFailed(false);
-      setStatus(next);
-    });
-    void port
-      .call("read")
-      .then((next) => {
-        if (!disposed && revision.current === initialRevision) setStatus(next);
-      })
-      .catch(() => {
-        if (!disposed && revision.current === initialRevision) setFailed(true);
-      });
-    return () => {
-      disposed = true;
-      unsubscribe();
-    };
-  }, [port]);
-
-  const request = async (action: ChatGptPlanAction) => {
-    // 本地同步准入防连击。浏览器授权期间仍允许独立的取消操作。
-    if (!port || actions.current.has(action) || (actions.current.size > 0 && action !== "cancel"))
-      return;
-    actions.current.add(action);
-    setPending(new Set(actions.current));
-    setFailed(false);
-    const previousRevision = revision.current;
-    try {
-      const next = await port.call(action);
-      if (revision.current === previousRevision) setStatus(next);
-    } catch {
-      if (revision.current === previousRevision) setFailed(true);
-    } finally {
-      actions.current.delete(action);
-      setPending(new Set(actions.current));
-    }
-  };
-  return { status, failed, pending, request };
-}
-
-type ChatGptPlanSettingsState = ReturnType<typeof useChatGptPlanSettings>;
-
-function ChatGptPlanConnection({
-  connection,
-  onBack,
-}: {
-  connection: ChatGptPlanSettingsState;
-  onBack: () => void;
-}) {
-  const { intl } = useZCodeIntl();
-  const { openExternal } = usePlatform();
-  const { status, failed, pending, request } = connection;
-  const busy = pending.size > 0;
-  const connected = status?.phase === "connected";
-  const connecting = status?.phase === "connecting";
-  const disconnecting = status?.phase === "disconnecting";
-  const issue = failed ? "unavailable" : status?.issue;
-  return (
-    <section className="space-y-4" data-testid="chatgpt-plan-card">
-      <ProviderTemplatePickerHeader
-        title={intl.formatMessage({ id: "chatgptPlan.title" })}
-        backLabel={intl.formatMessage({ id: "common.back" })}
-        onBack={onBack}
-      />
-      {connected ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="min-w-0 break-all text-ui-base text-foreground-subtle">
-            {status.email ?? intl.formatMessage({ id: "chatgptPlan.connected" })}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => openExternal(CHATGPT_PLAN_USAGE_URL)}
-            >
-              {intl.formatMessage({ id: "chatgptPlan.manageUsage" })}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => void request("refresh")}
-            >
-              {intl.formatMessage({ id: "chatgptPlan.refresh" })}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              data-testid="chatgpt-plan-disconnect"
-              disabled={busy}
-              onClick={() => void request("disconnect")}
-            >
-              {intl.formatMessage({ id: "chatgptPlan.disconnect" })}
-            </Button>
-          </div>
-        </div>
-      ) : connecting ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <p role="status" className="text-ui-base text-foreground-subtle">
-            {intl.formatMessage({ id: "chatgptPlan.waiting" })}
-          </p>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            data-testid="chatgpt-plan-cancel"
-            disabled={pending.has("cancel")}
-            onClick={() => void request("cancel")}
-          >
-            {intl.formatMessage({ id: "common.cancel" })}
-          </Button>
-        </div>
-      ) : disconnecting || (!status && !failed) ? (
-        <p role="status" className="text-ui-base text-foreground-subtle">
-          {intl.formatMessage({ id: "common.loading" })}
-        </p>
-      ) : !status ? (
-        <Button type="button" variant="outline" size="sm" onClick={() => void request("read")}>
-          {intl.formatMessage({ id: "common.retry" })}
-        </Button>
-      ) : (
-        <>
-          <p className="max-w-prose text-ui-base text-foreground-subtle">
-            {intl.formatMessage({ id: "chatgptPlan.privacy" })}{" "}
-            <button
-              type="button"
-              className="text-icon-blue underline"
-              onClick={() => openExternal(CHATGPT_PLAN_TERMS_URL)}
-            >
-              {intl.formatMessage({ id: "chatgptPlan.terms" })}
-            </button>
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              className="border border-white/30 bg-black text-white hover:bg-neutral-800"
-              data-oai-siwc-button=""
-              data-testid="chatgpt-plan-connect"
-              disabled={busy}
-              onClick={() => void request("connect")}
-            >
-              <img src={chatGptSignInLogo} alt="" className="size-4" />
-              {intl.formatMessage({ id: "chatgptPlan.connect" })}
-            </Button>
-            {status?.hasRegistration ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                data-oai-siwc-button=""
-                disabled={busy}
-                onClick={() => void request("connectNew")}
-              >
-                {intl.formatMessage({ id: "chatgptPlan.anotherAccount" })}
-              </Button>
-            ) : null}
-            {status?.hasSession ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => void request("disconnect")}
-              >
-                {intl.formatMessage({ id: "chatgptPlan.disconnect" })}
-              </Button>
-            ) : null}
-          </div>
-        </>
-      )}
-      {issue ? (
-        <p role="status" className="text-ui-base text-foreground-subtle">
-          {intl.formatMessage({ id: `chatgptPlan.issue.${issue}` })}
-          {issue === "revocationUnconfirmed" || issue === "storageUnavailable" ? (
-            <>
-              {" "}
-              <button
-                type="button"
-                className="text-icon-blue underline"
-                onClick={() => openExternal(CHATGPT_PLAN_CONNECTIONS_URL)}
-              >
-                {intl.formatMessage({ id: "chatgptPlan.manageConnection" })}
-              </button>
-            </>
-          ) : null}
-        </p>
-      ) : null}
-      {status?.catalog?.models.length ? (
-        <details className="text-ui-sm text-foreground-subtle">
-          <summary className="cursor-pointer" data-testid="chatgpt-plan-models">
-            {intl.formatMessage(
-              { id: "chatgptPlan.availableModels" },
-              { count: status.catalog.models.length },
-            )}
-          </summary>
-          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-            {status.catalog.models.map((model) => (
-              <li key={model.id}>{model.name}</li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
-    </section>
-  );
-}
-
-function ChatGptPlanWelcome({ connection }: { connection: ChatGptPlanSettingsState }) {
-  const { intl } = useZCodeIntl();
-  const { openExternal } = usePlatform();
-  const { status, request, pending } = connection;
-  // 供应商设置持有确认状态。关闭添加或管理详情不会卸载确认弹窗。
-  return (
-    <Dialog
-      open={status?.welcomePending === true}
-      onOpenChange={(open) => {
-        if (!open) void request("acknowledgeWelcome");
-      }}
-    >
-      {/* 通用弹窗默认随视口拉宽，简短的套餐说明需要限制内容宽度。 */}
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader className="pr-8">
-          <DialogTitle>{intl.formatMessage({ id: "chatgptPlan.welcomeTitle" })}</DialogTitle>
-          <DialogDescription>
-            {intl.formatMessage({ id: "chatgptPlan.welcomeDescription" })}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => openExternal(CHATGPT_PLAN_USAGE_URL)}
-          >
-            {intl.formatMessage({ id: "chatgptPlan.manageUsage" })}
-          </Button>
-          <Button
-            type="button"
-            data-testid="chatgpt-plan-acknowledge"
-            disabled={pending.size > 0}
-            onClick={() => void request("acknowledgeWelcome")}
-          >
-            {intl.formatMessage({ id: "chatgptPlan.welcomeAcknowledge" })}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

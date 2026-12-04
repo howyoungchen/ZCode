@@ -720,13 +720,14 @@ export function SessionPane({
   const platform = useOptionalPlatform();
   const {
     conversationShareService,
-    highspeedCardService,
+    highspeedCardService: availableHighspeedCardService,
     oauthService,
     modelSelectionService,
     usageStatsService,
     zcodeSessionService,
     zcodeTaskService,
   } = useServices();
+  const highspeedCardService = forkFeatures.highspeed ? availableHighspeedCardService : undefined;
   const { intl, locale, localeResolved } = useZCodeIntl();
   const slashCommands = useSlashCommands(workspacePath, workspaceIdentity);
   const baseWorkspaceServices = useBaseWorkspaceServices();
@@ -1284,7 +1285,7 @@ export function SessionPane({
     generation: 0,
   });
   useEffect(() => {
-    if (!forkFeatures.highspeed) return;
+    if (!highspeedCardService) return;
     let generation = 0;
     let disposed = false;
     const refresh = (changed = false) => {
@@ -1312,7 +1313,7 @@ export function SessionPane({
   );
   const invalidateActiveHighspeedCard = useCallback(
     (cardId: string, failureKey: string) => {
-      if (!claimHighspeedCardInvalidation(failureKey)) return;
+      if (!highspeedCardService || !claimHighspeedCardInvalidation(failureKey)) return;
       void highspeedCardService
         .invalidateCard(cardId)
         .then(() => {
@@ -1392,7 +1393,7 @@ export function SessionPane({
   }
   useEffect(() => {
     let disposed = false;
-    if (!sessionId) {
+    if (!highspeedCardService || !sessionId) {
       setActiveHighspeedCard(null);
       return () => undefined;
     }
@@ -1459,7 +1460,7 @@ export function SessionPane({
     };
   }, [activeHighspeedCard]);
   useEffect(() => {
-    if (!sessionId) return;
+    if (!highspeedCardService || !sessionId) return;
     const nextAutoShareAt = resolveNextHighspeedAutoShareAt(sessionId);
     if (nextAutoShareAt === null) return;
     const delayMs = Math.max(0, nextAutoShareAt - Date.now()) + 20;
@@ -1470,9 +1471,9 @@ export function SessionPane({
       delayMs,
     );
     return () => window.clearTimeout(timer);
-  }, [highspeedState, sessionId]);
+  }, [highspeedCardService, highspeedState, sessionId]);
   useEffect(() => {
-    if (!sessionId) return;
+    if (!highspeedCardService || !sessionId) return;
     // Bug 根因（2026-08-31）：到期唤醒依赖 renderer setTimeout；窗口隐藏/被遮挡时页面被
     // Chromium 冻结，定时器停摆，卡级 TPS 采样与完成态持久化停在原地，footer 查看按钮
     // 一直置灰，直到用户再发一条消息才被 store 版本号变化救活（违反 spec 9.3「到期边界
@@ -1488,9 +1489,9 @@ export function SessionPane({
       document.removeEventListener("visibilitychange", refreshFromWindowWake);
       window.removeEventListener("focus", refreshFromWindowWake);
     };
-  }, [refreshHighspeedAutoShareClock, sessionId]);
+  }, [highspeedCardService, refreshHighspeedAutoShareClock, sessionId]);
   useEffect(() => {
-    if (!sessionId || snapshot?.sessionId !== sessionId) return;
+    if (!highspeedCardService || !sessionId || snapshot?.sessionId !== sessionId) return;
     const terminalStates = new Set(["completedSuccess", "completedInterrupted", "failed"]);
     const partition = getConversationRowsPartition(snapshot.rows.window);
     // 只有带 highspeed 元数据与 sourceCommandId 的行会被 hydration 采用；历史段索引按引用缓存。
@@ -3846,7 +3847,7 @@ export function SessionPane({
         taskId: string,
         submissionSelection?: ModelSelection,
       ): Promise<HighspeedPrepareTurnResult | null> => {
-        if (!forkFeatures.highspeed) return null;
+        if (!highspeedCardService) return null;
         // 规则 15：prepare 的选择与本次提交同源——用户刚切换的模型必须在首次发送就驱动
         // admission。曾按会话投影旧组合抽卡，抽中后把用户切到非 Coding Plan 模型的提交
         // 覆盖成卡模型，表现为"选了别的模型还是抽中加速"。
@@ -5590,7 +5591,9 @@ export function SessionPane({
   // 分享页可能过期或未上线，所以只读本地副本，不回源。
   const [importedShare, setImportedShare] = useState<ImportedConversationShare | null>(null);
   const importedShareContextId =
-    shareHandoverContext && shareHandoverContext.status !== "discarded"
+    forkFeatures.conversationSharing &&
+    shareHandoverContext &&
+    shareHandoverContext.status !== "discarded"
       ? shareHandoverContext.contextId
       : null;
   useEffect(() => {
@@ -6275,7 +6278,6 @@ export function SessionPane({
   // subagent 右侧 child tab 是观察视图；复用普通 SessionPane 时
   // 若仍创建 composer，会让用户误以为可以直接向 child session 继续输入。
   const showQuotaBanner =
-    forkFeatures.codingPlan &&
     quotaBanner.state.visible &&
     !quotaBanner.dismissed &&
     (!projectedComposerError || quotaBanner.takesOverError || quotaBanner.state.blocksSubmit);
@@ -6863,7 +6865,6 @@ export function SessionPane({
                     headerSlot={
                       // unsupportedRowCount 也要开这个门：整份副本的行都被本 build 跳过时
                       // rows 为空，但只读块必须留下来显示「需要更新 ZCode」，不能整块消失。
-                      forkFeatures.conversationSharing &&
                       importedShare &&
                       (importedShare.rows.length > 0 || importedShare.unsupportedRowCount > 0) ? (
                         <ConversationShareImportNotice

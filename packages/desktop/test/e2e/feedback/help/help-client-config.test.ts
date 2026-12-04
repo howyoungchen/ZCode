@@ -135,6 +135,8 @@ describe("帮助配置 client/configs", () => {
       await expect($('[role="menuitem"]*=Export logs')).toBeDisplayed();
       await expect($('[role="menuitem"]*=User community')).not.toExist();
       await expect($('[role="menuitem"]*=Product docs')).not.toExist();
+      await browser.keys("Escape");
+      await $('[role="menu"]').waitForExist({ reverse: true });
     });
   }
 
@@ -143,7 +145,9 @@ describe("帮助配置 client/configs", () => {
       return (window as unknown as { zcode: DesktopBridge }).zcode.getDeviceId();
     });
     await $('button[aria-label="Help"]').click();
-    await $('[role="menuitem"]*=Copy device MID').click();
+    const copy = $('[role="menuitem"]*=Copy device MID');
+    await copy.waitForClickable();
+    await copy.click();
     await browser.waitUntil(
       async () =>
         (await browser.electron.execute((electron) => electron.clipboard.readText())) === expected,

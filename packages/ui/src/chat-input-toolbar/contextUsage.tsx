@@ -2,27 +2,18 @@
 import {
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
-import { DatabaseIcon, GaugeIcon } from "lucide-react";
 import {
   type CodingPlanResetType,
-  type ConversationStatistics,
   type ZCodeContextUsageBreakdownItem,
   type ZCodeProvider,
 } from "@zcode/shared";
-import {
-  TID_CHAT_CONTEXT_USAGE_TRIGGER,
-  TID_CHAT_CONVERSATION_STATS_TRIGGER,
-  TID_CHAT_CONVERSATION_TOKEN_USAGE_TRIGGER,
-  testId,
-} from "@zcode/shared/test-ids";
-import type { ZCodeAgentSessionTarget } from "@zcode/services";
+import { TID_CHAT_CONTEXT_USAGE_TRIGGER } from "@zcode/shared/test-ids";
 import {
   Context,
   ContextContentBody,
@@ -30,8 +21,6 @@ import {
   ContextTrigger,
 } from "@/components/ai-elements/context.js";
 import { cn } from "@/components/lib/utils.js";
-import { Button } from "@/components/ui/button.js";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card.js";
 import { Progress } from "@/components/ui/progress.js";
 import { useOptionalTabStore } from "@/store/TabStoreProvider.js";
 import { isSettingsTab } from "@/store/tabStore.js";
@@ -39,7 +28,6 @@ import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { resolveCodingPlanUsageRemainingState } from "@/CodingPlanUsageRemainingPanel.js";
 import { CodingPlanQuotaResetStatusContent } from "@/components/coding-plan-quota-reset/CodingPlanQuotaResetStatus.js";
 import { useCodingPlanQuotaResetUi } from "@/hooks/useCodingPlanQuotaResetUi.js";
-import { useConversationStatistics } from "@/hooks/useUsageStats.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
   CODING_PLAN_QUOTA_RESET_AUTOMATIC_PROCESSING_MS,
@@ -66,8 +54,6 @@ import {
 import { runContextPanelActionWithClose } from "@/chat-input-toolbar/contextPanelAction.js";
 import { coordinateCodingPlanQuotaResetAutoPlay } from "@/chat-input-toolbar/codingPlanQuotaResetAutoPlay.js";
 import { formatCompactTokenNumber } from "@/lib/tokenNumberFormat.js";
-import { workDurationUnitSeparator } from "@/lib/workDuration.js";
-import { formatConversationWorkDuration } from "@/v4/conversationWorkDuration.js";
 import {
   CONTEXT_QUOTA_RESET_URGENT_SECONDS,
   ContextQuotaResetOpportunityReminderContent,
@@ -255,189 +241,6 @@ export function refreshContextUsageOnOpen(
   if (open) {
     void onAccess?.();
   }
-}
-
-const conversationUsageCards = [
-  {
-    kind: "statistics",
-    testId: TID_CHAT_CONVERSATION_STATS_TRIGGER,
-    title: "chat.conversationUsage.statistics",
-    icon: GaugeIcon,
-  },
-  {
-    kind: "tokens",
-    testId: TID_CHAT_CONVERSATION_TOKEN_USAGE_TRIGGER,
-    title: "chat.conversationUsage.tokens",
-    icon: DatabaseIcon,
-  },
-] as const;
-type ConversationUsageCardKind = (typeof conversationUsageCards)[number]["kind"];
-
-function ConversationUsageDetails({
-  kind,
-  title,
-  data,
-}: {
-  kind: ConversationUsageCardKind;
-  title: string;
-  data: ConversationStatistics | null | undefined;
-}) {
-  const { intl, locale } = useZCodeIntl();
-  const formatTokens = (value?: number) =>
-    value === undefined ? "—" : `${value.toLocaleString(locale)} tok`;
-  const formatDuration = (ms: number | null | undefined) => {
-    if (ms == null) return "—";
-    if (ms >= 60_000) return formatConversationWorkDuration(ms, intl, locale);
-    const seconds = (ms / 1000).toLocaleString(locale, { maximumFractionDigits: 1 });
-    return `${seconds}${workDurationUnitSeparator(locale)}${intl.formatMessage({ id: "chat.history.duration.second" })}`;
-  };
-  const cacheHitRate = data?.cacheHitRate;
-  const tps = data?.outputTokensPerSecond;
-  const summary =
-    kind === "statistics"
-      ? data &&
-        intl.formatMessage(
-          { id: "chat.conversationUsage.turnsAndSteps" },
-          {
-            turns: data.turnCount.toLocaleString(locale),
-            steps: data.stepCount.toLocaleString(locale),
-          },
-        )
-      : formatTokens(data?.totalTokens);
-  const rows =
-    kind === "statistics"
-      ? [
-          ["modelTime", formatDuration(data?.modelDurationMs)],
-          ["toolTime", formatDuration(data?.toolDurationMs)],
-          ["ttft", formatDuration(data?.averageTtftMs)],
-          [
-            "tps",
-            tps == null ? "—" : `${tps.toLocaleString(locale, { maximumFractionDigits: 0 })} tok/s`,
-          ],
-        ]
-      : [
-          [
-            "cacheHit",
-            cacheHitRate == null ? "—" : cacheHitRate.toLocaleString(locale, { style: "percent" }),
-          ],
-          ["uncachedInput", formatTokens(data?.uncachedInputTokens)],
-          ["cacheRead", formatTokens(data?.cacheReadTokens)],
-          ["output", formatTokens(data?.outputTokens)],
-        ];
-  return (
-    <>
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="text-ui-base font-medium">{title}</span>
-        {data !== undefined ? (
-          <span className="shrink-0 text-right text-ui-sm text-foreground-subtle tabular-nums">
-            {summary ?? "—"}
-          </span>
-        ) : null}
-      </div>
-      {data === undefined ? (
-        <div role="status" className="mt-2 text-ui-sm text-foreground-subtle">
-          {intl.formatMessage({ id: "common.loading" })}
-        </div>
-      ) : (
-        <dl className="mt-2 space-y-1.5 border-t border-border pt-2 text-ui-sm">
-          {rows.map(([label, value]) => (
-            <div key={label} className="flex justify-between gap-3">
-              <dt className="text-foreground-subtle">
-                {intl.formatMessage({ id: `chat.conversationUsage.${label}` })}
-              </dt>
-              <dd className="shrink-0 text-right tabular-nums">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-    </>
-  );
-}
-
-export function ConversationUsageIcons({
-  target,
-  blocked,
-}: {
-  target: ZCodeAgentSessionTarget;
-  blocked: boolean;
-}) {
-  const { intl } = useZCodeIntl();
-  const id = useId();
-  const [active, setActive] = useState<ConversationUsageCardKind | null>(null);
-  const settingsVisible = useOptionalTabStore((state) =>
-    state.tabs.some((tab) => tab.id === state.activeTabId && isSettingsTab(tab)),
-  );
-  const available = !blocked && !settingsVisible;
-  const openCard = available ? active : null;
-  const data = useConversationStatistics(target, openCard !== null);
-
-  useEffect(() => {
-    if (!available) setActive(null);
-  }, [available]);
-
-  useEffect(() => {
-    if (!openCard) return;
-    const closeOnOutsideTouch = (event: PointerEvent) => {
-      const target = event.target;
-      if (
-        event.pointerType === "touch" &&
-        target instanceof Element &&
-        !target.closest("[data-conversation-usage-trigger]") &&
-        !document.getElementById(`${id}-${openCard}`)?.contains(target)
-      )
-        setActive(null);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setActive(null);
-    };
-    // 触摸没有 hover leave。面板由同一个 open state 在外部触摸时关闭。
-    document.addEventListener("pointerdown", closeOnOutsideTouch, true);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnOutsideTouch, true);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [id, openCard]);
-
-  return conversationUsageCards.map(({ kind, testId: triggerId, title, icon: Icon }) => {
-    const open = openCard === kind;
-    const label = intl.formatMessage({ id: title });
-    const contentId = `${id}-${kind}`;
-    const setOpen = (nextOpen: boolean) => {
-      setActive((current) => (nextOpen && available ? kind : current === kind ? null : current));
-    };
-    return (
-      <HoverCard key={kind} open={open} onOpenChange={setOpen} openDelay={180} closeDelay={120}>
-        <HoverCardTrigger asChild>
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            className="shrink-0 text-foreground-subtle"
-            aria-label={label}
-            aria-expanded={open}
-            aria-describedby={open ? contentId : undefined}
-            data-testid={triggerId}
-            data-conversation-usage-trigger=""
-            onPointerDown={(event) => {
-              // HoverCard 忽略触摸悬停，并阻止 touchstart 后的 click。
-              if (event.pointerType === "touch") setOpen(!open);
-            }}
-          >
-            <Icon className="size-3.5" aria-hidden />
-          </Button>
-        </HoverCardTrigger>
-        <HoverCardContent
-          id={contentId}
-          side="top"
-          data-testid={testId(triggerId, "card")}
-          className="w-72 max-w-[calc(100vw-1.5rem)]"
-        >
-          <ConversationUsageDetails kind={kind} title={label} data={data} />
-        </HoverCardContent>
-      </HoverCard>
-    );
-  });
 }
 
 export function ChatContextUsage({
@@ -634,13 +437,15 @@ export function ChatContextUsage({
     now: opportunityNow,
     opportunity: { ...opportunityBadge, sourceKey: resetSourceKey },
   });
+  const opportunityKey = opportunityReminder?.opportunityKey;
+  const opportunityPhase = opportunityReminder?.phase;
   const dismissOpportunityReminder = useCallback(() => {
-    if (!opportunityReminder) return;
-    contextQuotaResetOpportunityDismissalStore.dismiss(opportunityReminder);
-  }, [opportunityReminder?.opportunityKey, opportunityReminder?.phase]);
+    if (!opportunityKey || !opportunityPhase) return;
+    contextQuotaResetOpportunityDismissalStore.dismiss({ opportunityKey, phase: opportunityPhase });
+  }, [opportunityKey, opportunityPhase]);
   useEffect(() => {
     // 设置覆盖层保留工作区挂载；后台监听不能把设置页点击算作提醒已读。
-    if (!isWorkspaceVisible || !opportunityReminder || contextOpen) return;
+    if (!isWorkspaceVisible || !opportunityKey || contextOpen) return;
     const handleOutsidePointerDown = (event: PointerEvent) => {
       if (
         shouldDismissContextQuotaResetOpportunityReminder(
@@ -653,13 +458,7 @@ export function ChatContextUsage({
     };
     document.addEventListener("pointerdown", handleOutsidePointerDown, true);
     return () => document.removeEventListener("pointerdown", handleOutsidePointerDown, true);
-  }, [
-    isWorkspaceVisible,
-    contextOpen,
-    dismissOpportunityReminder,
-    opportunityReminder?.opportunityKey,
-    opportunityReminder?.phase,
-  ]);
+  }, [isWorkspaceVisible, contextOpen, dismissOpportunityReminder, opportunityKey]);
   // 五小时与周额度各自维护撒花轨迹，避免一类完成压制另一类的触发器动效。
   const resetCelebrationStateByTypeRef = useRef<
     Record<CodingPlanResetType, CodingPlanQuotaResetCelebrationState | null>
@@ -691,6 +490,8 @@ export function ChatContextUsage({
     sourceKey: resetSourceKey,
     completedAtByType: automaticCompletionCandidateByType,
   };
+  const { commitAutomaticCompletion, releaseAutomaticCompletion, reserveAutomaticCompletion } =
+    resetUi;
   const [autoPlayReservationRetryTick, setAutoPlayReservationRetryTick] = useState(0);
 
   // Main 返回 claim winner 前 Composer 可能已经卸载或切换 source。现在先获取带 token
@@ -730,7 +531,7 @@ export function ChatContextUsage({
         continue;
       }
       void coordinateCodingPlanQuotaResetAutoPlay({
-        reserve: () => resetUi.reserveAutomaticCompletion(resetType, completedAt),
+        reserve: () => reserveAutomaticCompletion(resetType, completedAt),
         isCurrent: () => {
           const latest = latestAutomaticCompletionCandidateRef.current;
           return (
@@ -739,8 +540,8 @@ export function ChatContextUsage({
             latest.completedAtByType[resetType] === completedAt
           );
         },
-        commit: resetUi.commitAutomaticCompletion,
-        release: resetUi.releaseAutomaticCompletion,
+        commit: commitAutomaticCompletion,
+        release: releaseAutomaticCompletion,
         onCommitted: () => {
           const current = claimedAutomaticCompletionRef.current;
           const completedAtByType =
@@ -788,13 +589,12 @@ export function ChatContextUsage({
       }
     };
   }, [
-    automaticCompletionCandidateByType.FIVE_HOUR,
-    automaticCompletionCandidateByType.WEEK,
+    automaticCompletionCandidateByType,
     autoPlayReservationRetryTick,
     resetSourceKey,
-    resetUi.commitAutomaticCompletion,
-    resetUi.releaseAutomaticCompletion,
-    resetUi.reserveAutomaticCompletion,
+    commitAutomaticCompletion,
+    releaseAutomaticCompletion,
+    reserveAutomaticCompletion,
   ]);
 
   // Tooltip/撒花只消费本窗口已经 claim 成功且仍对应当前候选的 used_at。
@@ -945,9 +745,7 @@ export function ChatContextUsage({
     if (!contextOpen) {
       return;
     }
-    if (opportunityReminder) {
-      dismissOpportunityReminder();
-    }
+    dismissOpportunityReminder();
     setResetTooltipDismissed((prev) => {
       let changed = false;
       const next = { ...prev };
@@ -964,14 +762,7 @@ export function ChatContextUsage({
       }
       return changed ? next : prev;
     });
-  }, [
-    contextOpen,
-    phaseByType,
-    automaticCompletedAtByType,
-    opportunityReminder?.opportunityKey,
-    opportunityReminder?.phase,
-    dismissOpportunityReminder,
-  ]);
+  }, [contextOpen, phaseByType, automaticCompletedAtByType, dismissOpportunityReminder]);
 
   const handleAutoResetCelebrated = useCallback((completedAt: number) => {
     setArmedAutoConfetti((prev) => {

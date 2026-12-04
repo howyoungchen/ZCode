@@ -1,4 +1,3 @@
-import { useInterfaceModeTelemetry } from "@/lib/appTelemetry.js";
 import { ProjectDirectoryProvider } from "@/project-sidebar/ProjectDirectoryProvider.js";
 import { DataSyncDialogProvider } from "@/data-sync/index.js";
 import { RemoteProjectPicker } from "@/project-sidebar/RemoteProjectPicker.js";
@@ -17,7 +16,7 @@ import {
   RequestSecurityWorkspaceBridge,
   setRequestSecurityReporter,
 } from "@/request-security-edition/index.js";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LucideProvider, RefreshCw } from "lucide-react";
 import {
   APP_RUNTIME_PREFERENCES_CHANGED_BROADCAST_CHANNEL,
@@ -75,7 +74,7 @@ import { StoreProvider, useZCodeStore } from "@/store/StoreProvider.js";
 import { setMcpStorePlatform } from "@/store/mcpStore.js";
 import { useZCodeSessionStore } from "@/store/zcodeSessionStore.js";
 import { TabStoreProvider, useTabStore, useTabStoreApi } from "@/store/TabStoreProvider.js";
-import { isSettingsTab, isWorkspaceTab, type WorkspaceTabState } from "@/store/tabStore.js";
+import { isSettingsTab, isWorkspaceTab } from "@/store/tabStore.js";
 import { logger } from "@/logger.js";
 import { RootShell } from "@/root/RootShell.js";
 import { RootWorkspaceContent } from "@/root/RootWorkspaceContent.js";
@@ -105,7 +104,6 @@ import {
   useWebRemoteControlFeatureEnabled,
 } from "@/WebRemoteControlFeatureProvider.js";
 import { useRemoteConnectionLogs } from "@/hooks/useRemoteConnectionLogs.js";
-import { useWebRemoteControlStatus } from "@/hooks/useWebRemoteControlStatus.js";
 import {
   CODE_COMMENT_REMOVE_BROADCAST_CHANNEL,
   CODE_COMMENT_PREVIEW_RESTORE_BROADCAST_CHANNEL,
@@ -235,7 +233,6 @@ function RootInner({
   initialWorkspaceLoadingFallback,
 }: RootProps) {
   const credentialRecovery = useCredentialStoreRecovery(isDesktop === true);
-  useInterfaceModeTelemetry(platform, isDesktop === true);
   useEffect(() => {
     setRequestSecurityReporter(platform);
     setMcpStorePlatform(platform);
@@ -421,34 +418,29 @@ function RootInner({
     services.zcodeAgentService,
   ]);
 
+  const hasAppSettings = appSettings !== undefined && appSettings !== null;
+  const askUserQuestionAutoResolutionEnabled =
+    appSettings?.askUserQuestionAutoResolutionEnabled !== false;
+  const modelIoFullRetentionEnabled = appSettings?.modelIoFullRetentionEnabled === true;
+  const pluginAutoRecommendationEnabled = appSettings?.pluginAutoRecommendationEnabled === true;
   useEffect(() => {
-    if (!appSettings) {
-      return;
-    }
-    void services.zcodeAgentService
-      .syncAppRuntimePreferences({
-        askUserQuestionAutoResolutionEnabled:
-          appSettings.askUserQuestionAutoResolutionEnabled !== false,
-        modelIoFullRetentionEnabled: appSettings.modelIoFullRetentionEnabled === true,
-        pluginAutoRecommendationEnabled: appSettings.pluginAutoRecommendationEnabled === true,
-      })
-      .catch((error) => {
-        logger.warn("[settings] 初始化运行时偏好失败", error);
-      });
-    void services.botsService
-      .syncAppRuntimePreferences({
-        askUserQuestionAutoResolutionEnabled:
-          appSettings.askUserQuestionAutoResolutionEnabled !== false,
-        modelIoFullRetentionEnabled: appSettings.modelIoFullRetentionEnabled === true,
-        pluginAutoRecommendationEnabled: appSettings.pluginAutoRecommendationEnabled === true,
-      })
-      .catch((error) => {
-        logger.warn("[settings] 初始化 Bot 运行时偏好失败", error);
-      });
+    if (!hasAppSettings) return;
+    const preferences = {
+      askUserQuestionAutoResolutionEnabled,
+      modelIoFullRetentionEnabled,
+      pluginAutoRecommendationEnabled,
+    };
+    void services.zcodeAgentService.syncAppRuntimePreferences(preferences).catch((error) => {
+      logger.warn("[settings] 初始化运行时偏好失败", error);
+    });
+    void services.botsService.syncAppRuntimePreferences(preferences).catch((error) => {
+      logger.warn("[settings] 初始化 Bot 运行时偏好失败", error);
+    });
   }, [
-    appSettings?.askUserQuestionAutoResolutionEnabled,
-    appSettings?.modelIoFullRetentionEnabled,
-    appSettings?.pluginAutoRecommendationEnabled,
+    askUserQuestionAutoResolutionEnabled,
+    hasAppSettings,
+    modelIoFullRetentionEnabled,
+    pluginAutoRecommendationEnabled,
     services.botsService,
     services.zcodeAgentService,
   ]);
@@ -562,13 +554,6 @@ function RootInner({
     [tabStoreApi],
   );
   const webRemoteControlFeatureEnabled = useWebRemoteControlFeatureEnabled();
-  // Bugfix: WebRemoteControlDialog 只是可开关的展示入口，不能由它的本地 state 决定全局远控状态。
-  // Root 直接轮询 main 进程状态，让远控会话 running/active 成为唯一真值来源。
-  const webRemoteControlStatus = useWebRemoteControlStatus({
-    enabled: Boolean(webRemoteControlFeatureEnabled && isDesktop),
-  });
-  const webRemoteControlSessionActive =
-    webRemoteControlStatus.status === "running" || webRemoteControlStatus.status === "active";
   const refreshProviderState = useRootProviderStateRefresh(services);
   useRootProviderSettingsSnapshot(services);
   useEffect(() => {
@@ -1564,6 +1549,12 @@ function RootInner({
     </ScopedErrorBoundary>
   );
 
+  const officialAccountActions = forkFeatures.officialAccount
+    ? {
+        onLogin: user ? undefined : handleOpenLoginEntry,
+        onLogout: user ? handleLogout : undefined,
+      }
+    : undefined;
   const settingsLayerProps = {
     isDesktop,
     isMacDesktop,
@@ -1581,8 +1572,7 @@ function RootInner({
     onCreateTask: handleCreateTask,
     onOpenWorkspace: handleOpenWorkspace,
     allowOpenWorkspace,
-    onLogin: forkFeatures.officialAccount && !user ? handleOpenLoginEntry : undefined,
-    onLogout: forkFeatures.officialAccount && user ? handleLogout : undefined,
+    ...officialAccountActions,
     user,
   };
 
@@ -1727,8 +1717,8 @@ function RootInner({
                 allowRemoteWorkspace={allowRemoteWorkspace}
                 handleBackFromSettings={handleBackFromSettings}
                 handleOpenTaskFromSettings={handleOpenTaskFromSettings}
-                handleLogout={forkFeatures.officialAccount && user ? handleLogout : undefined}
-                onLogin={forkFeatures.officialAccount && !user ? handleOpenLoginEntry : undefined}
+                handleLogout={officialAccountActions?.onLogout}
+                onLogin={officialAccountActions?.onLogin}
                 user={user}
                 reconnectingRemoteWorkspaceKeys={reconnectingRemoteWorkspaceKeys}
                 remoteWorkspaceRecoveryByWorkspaceKey={remoteWorkspaceRecoveryByWorkspaceKey}

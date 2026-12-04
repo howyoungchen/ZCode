@@ -1,1 +1,1 @@
-export { forkFeatures } from "./contract.js";
+export { forkFeatures, type ForkFeatures } from "./contract.js";

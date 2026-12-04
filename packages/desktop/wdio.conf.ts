@@ -5540,10 +5540,11 @@ export const config: WebdriverIO.Config = {
     configureHighspeedE2EMock(specs);
     currentE2EBeforeSessionError = null;
     applyE2EWorkerModelRetryEnv(process.env, specs, configuredModelRetryMaxRetries);
-    currentE2EChromiumUserDataDir = resolveE2EWorkerChromiumProfileDir(
+    const chromiumProfileDirectory = resolveE2EWorkerChromiumProfileDir(
       E2E_CHROMIUM_USER_DATA_ROOT_DIR,
       cid,
     );
+    currentE2EChromiumUserDataDir = chromiumProfileDirectory;
     const chromeCapabilities = capabilities as {
       "goog:chromeOptions"?: { args?: string[] };
     };
@@ -5659,6 +5660,14 @@ export const config: WebdriverIO.Config = {
           startPluginCdnZipFixtureIfNeeded,
           startOffPeakMockIfNeeded: startOffPeakE2EMock,
         });
+        if (workerSpecsContain(specs, "chatgpt-plan.test.ts")) {
+          // Main 的首次 Host 连接会读取凭据。预先放入隔离的损坏文件，使该次读取必然走恢复分支。
+          const directory = resolve(chromiumProfileDirectory, "chatgpt-plan");
+          await mkdir(directory, { recursive: true });
+          const credentialFile = resolve(directory, "credentials.json");
+          await writeFile(credentialFile, "{invalid", "utf8");
+          process.env.ZCODE_E2E_CHATGPT_PLAN_CREDENTIAL_FILE = credentialFile;
+        }
         // 内置清单已有真实资源；普通用例显式使用空资源，避免无关测试启动时下载大包。
         delete process.env.ZCODE_E2E_PREINSTALLED_TOOLS_CATALOG;
         delete process.env.ZCODE_PREINSTALLED_TOOLS_CDN_BASE_URL;

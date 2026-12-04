@@ -142,6 +142,9 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
   const zoomOutShortcutLabel = useShortcutCommandLabel("zoomOut");
   const resetZoomShortcutLabel = useShortcutCommandLabel("resetZoom");
   const isRestoringOAuthSession = useZCodeStore((state) => state.isRestoringOAuthSession);
+  const accountProfile = forkFeatures.officialAccount;
+  const login = accountProfile && !user ? onLogin : undefined;
+  const logout = accountProfile ? onLogout : undefined;
   const profileBadge = getSidebarProfileBadge(user, intl.formatMessage);
   const avatarFallbackText = getAvatarFallbackText(user);
   const avatarKey = user?.avatarUrl ?? user?.id ?? "guest";
@@ -247,15 +250,11 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
               size={"lg"}
               className="min-w-0 flex-1 justify-start gap-2 overflow-hidden rounded-tl-2xl rounded-bl-2xl border-0 pl-0"
               data-testid={TID_LOGIN_TRIGGER}
-              aria-label={
-                forkFeatures.officialAccount
-                  ? profileBadge
-                  : intl.formatMessage({ id: "common.more" })
-              }
+              aria-label={accountProfile ? profileBadge : intl.formatMessage({ id: "common.more" })}
             >
               {/* Bugfix: Button 默认 shrink-0 且带 whitespace-nowrap，超长用户名会把 footer 撑出 sidebar。
                 这里让触发按钮和文本列都允许收缩，并只在用户名自身做单行截断。 */}
-              {forkFeatures.officialAccount ? profileContent : <Ellipsis className="size-4" />}
+              {accountProfile ? profileContent : <Ellipsis className="size-4" />}
             </Button>
           </DropdownMenuTrigger>
           {/* Bugfix: 菜单内容保持挂载，避免每次点击头像菜单都重建 footer 内部状态。 */}
@@ -264,7 +263,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
             className="w-max min-w-50 max-w-[calc(100vw-2rem)]"
             forceMount
           >
-            {forkFeatures.officialAccount && user ? (
+            {accountProfile && user ? (
               <>
                 <div
                   data-testid="profile-menu-header"
@@ -452,21 +451,23 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
                 </Badge>
               </DropdownMenuItem>
             ) : null}
-            {forkFeatures.officialAccount && onLogin && !user ? (
+            {login ? (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={onLogin} data-testid={TID_LOGIN_MENU_ITEM}>
+                <DropdownMenuItem onSelect={login} data-testid={TID_LOGIN_MENU_ITEM}>
                   <LogInIcon className="size-4" />
                   {intl.formatMessage({ id: "app.login" })}
                 </DropdownMenuItem>
               </>
             ) : null}
-            {forkFeatures.officialAccount && onLogout ? <DropdownMenuSeparator /> : null}
-            {forkFeatures.officialAccount && onLogout ? (
-              <DropdownMenuItem onSelect={onLogout} data-testid={TID_LOGOUT_BUTTON}>
-                <LogOut className="size-4" />
-                {intl.formatMessage({ id: "app.logout" })}
-              </DropdownMenuItem>
+            {logout ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={logout} data-testid={TID_LOGOUT_BUTTON}>
+                  <LogOut className="size-4" />
+                  {intl.formatMessage({ id: "app.logout" })}
+                </DropdownMenuItem>
+              </>
             ) : null}
           </DropdownMenuContent>
         </DropdownMenu>

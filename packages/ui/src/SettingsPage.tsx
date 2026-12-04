@@ -505,10 +505,10 @@ export function SettingsPage({
     usageProviderSettingsView,
     BUILTIN_MODEL_PROVIDER_IDS.bigmodelTeamCodingPlan,
   );
+  const showUsageProviderTabs = forkFeatures.codingPlan && activeSection === "usage";
   const usageZaiEntitlement = useUsageEntitlement({
     enabled:
-      forkFeatures.codingPlan &&
-      activeSection === "usage" &&
+      showUsageProviderTabs &&
       !usageProviderSettingsLoading &&
       Boolean(usageZaiProviderFingerprint),
     includeSubscription: true,
@@ -527,8 +527,7 @@ export function SettingsPage({
   });
   const usageBigmodelEntitlement = useUsageEntitlement({
     enabled:
-      forkFeatures.codingPlan &&
-      activeSection === "usage" &&
+      showUsageProviderTabs &&
       !usageProviderSettingsLoading &&
       Boolean(usageBigmodelProviderFingerprint),
     includeSubscription: true,
@@ -1817,7 +1816,7 @@ export function SettingsPage({
                                     })}
                                   </span>
                                 ) : null}
-                                {forkFeatures.codingPlan && activeSection === "usage" ? (
+                                {showUsageProviderTabs ? (
                                   <SettingsUsageProviderTabs
                                     activeTab={usageActiveTab}
                                     codingPlanSources={usageCodingPlanSources}

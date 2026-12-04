@@ -1,3 +1,4 @@
+import { writeE2EJsonFileAtomically } from "#e2e/helpers/e2e-atomic-json-file";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { ChatGptPlanPlatformPort } from "@zcode/shared/chatgpt-plan";
@@ -30,6 +31,21 @@ const PLAN_NAV_ITEM = testId(TID_MODEL_PROVIDER_NAV_ITEM, "chatgpt-plan");
 
 describe("ChatGPT 套餐登录", () => {
   it("SIWC-01–03 从桌面授权、选模发起推理、退出并复用自己的注册", async () => {
+    const readPlan = () =>
+      browser.execute(async () => {
+        const { zcode } = window as typeof window & {
+          zcode: { chatGptPlan: ChatGptPlanPlatformPort };
+        };
+        return zcode.chatGptPlan.call("read");
+      });
+    expect(await readPlan()).toMatchObject({ issue: "storageUnavailable", phase: "disconnected" });
+    const credentialFile = process.env.ZCODE_E2E_CHATGPT_PLAN_CREDENTIAL_FILE;
+    if (!credentialFile) throw new Error("Missing isolated ChatGPT plan storage fixture");
+    await writeE2EJsonFileAtomically(credentialFile, {});
+    const afterReset = await readPlan();
+    expect(afterReset).toMatchObject({ phase: "disconnected", hasRegistration: false });
+    expect(afterReset.issue).toBeUndefined();
+
     await browser.electron.execute(async (electron) => {
       const originalFetch = globalThis.fetch;
       const originalNetFetch = electron.net.fetch;

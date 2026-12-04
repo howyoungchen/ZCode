@@ -70,3 +70,8 @@ Key 草稿 → 保存供应商 → Host 写入 Personal 配置 → Registry 更�
 - 禁用云反馈时 QuickPick 不注册反馈。隐藏 ZCode 官方帮助、社区入口和教程引流。可用插件卡片使用随包或通用本地图标，保留供应商端点、文档与授权链接。
 - 通用版的手动 API Key 型 Provider（含普通 GLM Key）直接使用 Registry 中配置的端点。路由适配器不改写这些请求。
 - 推荐卡片使用随包图片或本地 Lucide 图标。实际候选池来自 `featureSuggestedPrompts.ts` 与 Client Scenes，旧办公推荐表已退出运行时。
+
+## UI 模块边界
+
+- `fork-edition` 导出只读 `ForkFeatures` 发行契约。启动层根据能力选择账号及远控入口，侧栏一次计算账号动作与显示模型，设置在用量页入口选择可用标签，会话的高速、套餐和分享能力在各自请求与挂载入口收口。
+- `fork-ui` 提供新手配置表单、ChatGPT 套餐设置和会话统计入口。共享的 Registry、ChatGPT Main 服务和 CLI SQLite 仍持有各自持久状态。抽离组件只移动展示、调用和局部交互状态。
