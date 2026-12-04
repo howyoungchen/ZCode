@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AppInfo, WindowInfo, WindowStateOutput } from "@trycua/cua-driver";
 import { z } from "zod";
-import { jsonBlock, WindowsComputerUseError, type ComputerUseResult } from "./error.js";
+import { isAbortError, jsonBlock, WindowsComputerUseError, type ComputerUseResult } from "./error.js";
 import type { WindowTarget, WindowsActionReceipt, WindowsDriver } from "./native.js";
 
 const appRefSchema = z.union([
@@ -48,7 +48,19 @@ const schemas = {
   type: z.strictObject({ ...actionOptions, text: z.string().min(1).max(8192) }),
   key: z.strictObject({
     ...actionOptions,
-    text: z.string().trim().min(1).max(64),
+    text: z.string().trim().min(1).max(64).transform((text, ctx) => {
+      // 末尾的加号可以是实际按键。先识别它，再验证分隔后的每个修饰项。
+      if (text === "+") return { key: "+", modifiers: [] };
+      const beforeLast = text.slice(0, -1).trimEnd();
+      const isPlus = text.endsWith("+") && beforeLast.endsWith("+");
+      const parts = (isPlus ? beforeLast.slice(0, -1) : text).split("+").map((part) => part.trim());
+      const key = isPlus ? "+" : parts.pop();
+      if (!key || parts.some((part) => !part)) {
+        ctx.addIssue({ code: "custom", message: "A key and nonempty modifiers are required" });
+        return z.NEVER;
+      }
+      return { key, modifiers: parts };
+    }),
     repeat: z.literal(1).optional(),
   }),
   request_access: z.strictObject({ capabilities: z.array(z.string()).optional() }),
@@ -302,11 +314,14 @@ async function act(
         receipt = await driver.key(observed, tool.args.text, current.session, signal);
         break;
     }
-  } catch {
+  } catch (error) {
+    // 取消由调用 owner 结算。其他驱动错误保留原因，以便区分未确认投递与控制停止。
+    if (signal.aborted || isAbortError(error)) throw error;
     throw new WindowsComputerUseError(
       "STALE_STATE",
       "The driver did not confirm delivery. Observe the selected window before trying again.",
       true,
+      { cause: error },
     );
   }
   if (receipt.refused) {

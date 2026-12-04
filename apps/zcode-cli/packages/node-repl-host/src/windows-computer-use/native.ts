@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { createServer } from "node:net";
-import { userInfo } from "node:os";
 import type {
   ActionResult,
   AppInfo,
@@ -13,6 +12,11 @@ import { WindowsComputerUseError } from "./error.js";
 export interface WindowTarget {
   pid: number;
   windowId: bigint;
+}
+
+export interface WindowsKeyChord {
+  key: string;
+  modifiers: string[];
 }
 
 export interface WindowsActionReceipt {
@@ -45,7 +49,7 @@ export interface WindowsDriver {
   ): Promise<WindowsActionReceipt>;
   key(
     target: WindowTarget,
-    text: string,
+    chord: WindowsKeyChord,
     session: string,
     signal: AbortSignal,
   ): Promise<WindowsActionReceipt>;
@@ -120,15 +124,13 @@ export async function loadWindowsDriver(): Promise<WindowsDriver> {
           { signal },
         ),
       ),
-    key: async (target, text, session, signal) => {
-      const parts = text.split("+").map((part) => part.trim());
-      const key = parts.pop() ?? "";
+    key: async (target, { key, modifiers }, session, signal) => {
       return keyboardReceipt(
         await driver.pressKey(
           {
             target: new ActionTarget.Window(target),
             key,
-            modifiers: parts,
+            modifiers,
             session,
           },
           { signal },
@@ -151,6 +153,15 @@ export async function loadWindowsDriver(): Promise<WindowsDriver> {
 const DESKTOP_READOBJECTS = 1;
 const UOI_NAME = 2;
 const GA_ROOT = 2;
+const NAME_SAM_COMPATIBLE = 2;
+
+function getWindowsSessionId(koffi: typeof import("koffi")): number | undefined {
+  const getProcessSession = koffi.load("kernel32.dll").func(
+    "int ProcessIdToSessionId(uint32_t pid, _Out_ uint32_t *session)",
+  );
+  const session = [0];
+  return getProcessSession(process.pid, session) ? session[0] : undefined;
+}
 
 function createDesktopGuard(koffi: typeof import("koffi")): WindowsDriver["assertDesktop"] {
   const user32 = koffi.load("user32.dll");
@@ -169,12 +180,7 @@ function createDesktopGuard(koffi: typeof import("koffi")): WindowsDriver["asser
   );
   const getThreadDesktop = user32.func("void *GetThreadDesktop(uint32_t threadId)");
   const getCurrentThreadId = kernel32.func("uint32_t GetCurrentThreadId()");
-  const getProcessSession = kernel32.func(
-    "int ProcessIdToSessionId(uint32_t pid, _Out_ uint32_t *session)",
-  );
-  const processSession = [0];
-  const interactiveSession =
-    getProcessSession(process.pid, processSession) && processSession[0] !== 0;
+  const interactiveSession = (getWindowsSessionId(koffi) ?? 0) !== 0;
   const isDefaultDesktop = (desktop: unknown) => {
     const name = Buffer.alloc(256);
     const size = [0];
@@ -195,8 +201,6 @@ function createDesktopGuard(koffi: typeof import("koffi")): WindowsDriver["asser
     } finally {
       closeDesktop(desktop);
     }
-    const foreground = getForegroundWindow();
-    if (!foreground) throw screenUnavailable();
     if (!target) return;
 
     // 提交时再向 Win32 校验 HWND 所有者，防止观察之后窗口被销毁、替换或切到其他前台窗口。
@@ -208,8 +212,10 @@ function createDesktopGuard(koffi: typeof import("koffi")): WindowsDriver["asser
       );
     }
     if (requireForeground) {
-      const root = getAncestor(foreground, GA_ROOT) ?? foreground;
-      if (koffi.address(root) !== target.windowId) {
+      // 切换窗口时 HWND 可以为空，交互桌面仍然可用。前台条件仅约束键盘。
+      const foreground = getForegroundWindow();
+      const root = foreground ? getAncestor(foreground, GA_ROOT) ?? foreground : undefined;
+      if (!root || koffi.address(root) !== target.windowId) {
         throw new WindowsComputerUseError(
           "FOREGROUND_REQUIRED",
           "Bring the observed window to the foreground before typing or pressing a key.",
@@ -229,11 +235,24 @@ function screenUnavailable() {
 export type ReleaseDesktopLease = () => Promise<void>;
 
 export async function acquireWindowsDesktopLease(): Promise<ReleaseDesktopLease> {
+  const { default: koffi } = await import("koffi");
+  const session = getWindowsSessionId(koffi);
+  if (!session) throw screenUnavailable();
+  const getUserName = koffi.load("secur32.dll").func(
+    "uint8_t GetUserNameExW(int format, _Out_ void *name, _Inout_ uint32_t *size)",
+  );
+  const accountBuffer = Buffer.alloc(1024);
+  const size = [accountBuffer.length / 2];
+  if (!getUserName(NAME_SAM_COMPATIBLE, accountBuffer, size)) {
+    throw new WindowsComputerUseError("HELPER_UNAVAILABLE", "The Windows account could not be identified.");
+  }
+  const account = accountBuffer.toString("utf16le", 0, size[0] * 2);
   const user = createHash("sha256")
-    .update(userInfo().username.toLowerCase())
+    .update(account.toLowerCase())
     .digest("hex")
     .slice(0, 24);
-  const address = `\\\\.\\pipe\\zcode-computer-use-${user}`;
+  // 同名账户可跨域，终端服务也可有多个桌面。锁仅串行同一 Windows 会话与系统账户。
+  const address = `\\\\.\\pipe\\zcode-computer-use-${session}-${user}`;
   // Windows 会在进程退出时收回 named pipe。绑定本身就是跨进程的独占获取，避免先查后写的竞态。
   const lease = createServer((socket) => {
     socket.destroy();

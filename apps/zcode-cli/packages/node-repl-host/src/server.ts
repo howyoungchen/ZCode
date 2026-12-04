@@ -462,7 +462,11 @@ export function captureComputerUseRuntimeFromEnvironment(
   if (socketPath === ZCODE_CUA_WINDOWS_DRIVER_BROKER_SOCKET) {
     return process.platform === "win32" && process.arch === "x64" &&
       env[ZCODE_CUA_NODE_REPL_HOST_ENV_KEY] === "1"
-      ? createWindowsComputerUseRuntime()
+      ? createWindowsComputerUseRuntime({
+          onDriverError: (code, errorName) => {
+            process.stderr.write(`[windows-computer-use] ${code} (${errorName})\n`);
+          },
+        })
       : undefined;
   }
   if (socketPath === IN_PROCESS_BROKER_SOCKET) {

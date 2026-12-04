@@ -7,9 +7,14 @@ export class WindowsComputerUseError extends Error {
     readonly code: string,
     message: string,
     readonly actionSent = false,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
   }
+}
+
+export function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
 }
 
 export function errorResult(error: unknown): ComputerUseResult {

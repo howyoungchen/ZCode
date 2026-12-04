@@ -4,6 +4,7 @@ import type { ComputerUseRuntimeContext, ComputerUseRuntimeExecuteInput } from "
 import type { WindowsComputerUseRuntime } from "./contract.js";
 import {
   errorResult,
+  isAbortError,
   jsonBlock,
   WindowsComputerUseError,
   type ComputerUseResult,
@@ -29,9 +30,11 @@ interface ActiveCall extends ToolSession {
 export function createWindowsComputerUseRuntime({
   loadDriver = loadWindowsDriver,
   acquireLease = acquireWindowsDesktopLease,
+  onDriverError,
 }: {
   loadDriver?: () => Promise<WindowsDriver>;
   acquireLease?: () => Promise<ReleaseDesktopLease>;
+  onDriverError?: (code: string, errorName: string) => void;
 } = {}): WindowsComputerUseRuntime {
   let active: ActiveCall | undefined;
   let driverPromise: Promise<WindowsDriver> | undefined;
@@ -46,6 +49,8 @@ export function createWindowsComputerUseRuntime({
       throw new WindowsComputerUseError(
         "HELPER_UNAVAILABLE",
         "The bundled Windows Computer Use driver could not be loaded.",
+        false,
+        { cause: error },
       );
     });
     return driverPromise;
@@ -60,8 +65,11 @@ export function createWindowsComputerUseRuntime({
       } catch {
         // SDK 会话可能在启动失败或取消时已结束，桌面租约仍须释放。
       } finally {
-        await call.release?.();
-        if (active === call) active = undefined;
+        try {
+          await call.release?.();
+        } finally {
+          if (active === call) active = undefined;
+        }
       }
     })();
     return call.closing;
@@ -116,14 +124,19 @@ export function createWindowsComputerUseRuntime({
         try {
           return await operation;
         } catch (error) {
+          if (error instanceof WindowsComputerUseError && error.cause instanceof Error) {
+            onDriverError?.(error.code, error.cause.name);
+          }
           return errorResult(
-            operationSignal.aborted &&
+            (isAbortError(error) || operationSignal.aborted) &&
               !(error instanceof WindowsComputerUseError && error.actionSent)
               ? stoppedError()
               : error,
           );
         } finally {
           delete call.pending;
+          // 驱动初始化失败后没有可结算的 SDK 会话，立即归还已取得的桌面租约。
+          if (!call.driver) await release(call);
         }
       } catch (error) {
         return errorResult(error);
