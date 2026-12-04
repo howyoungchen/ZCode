@@ -17,7 +17,7 @@ import { basename, dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { runCommand } from "../../../scripts/spawn-command.mjs";
-import { stageAgentBundle } from "./stage-agent-bundle.mjs";
+import { bundlesWindowsComputerUse, stageAgentBundle } from "./stage-agent-bundle.mjs";
 import {
   isSharpRequiredByComputerUse,
   stageSharpIntoBundledAgents,
@@ -535,6 +535,8 @@ function stageSharpForNodeReplPlugin() {
 }
 
 function stageKoffiForCuaPlugin() {
+  // 开源 Windows CUA 的原生入口在 node_repl，技能包无需再暂存一份 Koffi。
+  if (bundlesWindowsComputerUse(platformKey)) return;
   const cuaPluginStagedDir = resolve(glmDir, "packages", "zcode-cua-plugin");
   if (!existsSync(resolve(cuaPluginStagedDir, ".zcode-plugin", "plugin.json"))) {
     console.log("[prepare:agent-bundle] zcode-cua-plugin not staged, skip koffi staging");

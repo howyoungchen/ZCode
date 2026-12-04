@@ -207,7 +207,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       "../../node-repl-host",
       "../../../node-repl-host",
     ],
-    version: "0.7.2",
+    version: "0.7.2-zcode.1",
   },
   {
     listing: {

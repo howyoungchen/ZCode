@@ -35,6 +35,12 @@ sequenceDiagram
 
 ## 验收
 
+Windows x64 的租约以当前交互 Windows session ID 与系统返回的域账号为范围，同一桌面中的调用保持互斥。命名管道只占用内核租约，立即丢弃来访连接。每进程随机化会取消跨进程互斥，Node 的管道监听也不提供定制 ACL。提前占用同一租约仍会造成拒绝服务，错误按租约占用呈现。原生驱动加载失败立即释放租约。未找到前台窗口时允许观察和后台元素点击，键盘返回 `FOREGROUND_REQUIRED`。按键接受 `+`、`Ctrl++`，空键名和修饰项拒绝执行。取消结果按停止处理，驱动异常保留本地诊断。
+
+Windows 驱动和 Koffi 从各自的实际依赖装配，第三方授权清单随插件版本和构建输入更新。`node-repl-host` 的通用版使用独立的 SemVer 后缀区分插件缓存。
+
+打包脚本与运行时共用 `forkFeatures.windowsComputerUse`。开关开启且目标为 `win32-x64` 才暂存、校验开源驱动及其 Koffi。该目标的技能插件由共享宿主执行，Koffi 只随 `node-repl-host` 交付。
+
 首版验收使用无预装 Cua Driver 的隔离配置。Windows 安装包与运行时的断言见 [电脑控制用例目录](../testing/cua-e2e-case-catalog.md#generic-windows-x64)。安装器资产和 Windows 实机动作分别记录证据。以实际复查窗口内容证明动作效果，以受信任 broker 的拒绝结果以及旁观窗口内容证明隔离。
 
 在 Windows x64 仓库根目录，把已解包或已安装的桌面程序路径传给原生验收脚本。

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import desktopBuilderConfig from "../electron-builder.config.js";
-import { resolveForkVersion } from "../scripts/build-metadata.mjs";
+import { resolveForkMacBundleVersion, resolveForkVersion } from "../scripts/build-metadata.mjs";
 import { resolveDesktopProductIdentity } from "../scripts/desktop-product-identity.mjs";
 
 describe("通用版桌面打包版本", () => {
@@ -29,6 +29,12 @@ describe("通用版桌面打包版本", () => {
   it("拒绝无法编码为 Windows 构建号的值", () => {
     expect(() => resolveForkVersion("4.0.0", { "4.0.0": 0 })).toThrow(/revision/i);
     expect(() => resolveForkVersion("4.0.0", { "4.0.0": 65536 })).toThrow(/revision/i);
+  });
+
+  it("keeps macOS bundle versions numeric and increasing across fork and upstream patches", () => {
+    expect(resolveForkMacBundleVersion("4.0.0", 2)).toBe("4.0.2");
+    expect(resolveForkMacBundleVersion("4.0.0", 10)).toBe("4.0.10");
+    expect(resolveForkMacBundleVersion("4.0.1", 1)).toBe("4.0.65537");
   });
 });
 

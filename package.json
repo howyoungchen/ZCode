@@ -152,8 +152,5 @@
       "@radix-ui/react-menu@2.1.16": "patches/@radix-ui__react-menu@2.1.16.patch"
     }
   },
-  "license": "Apache-2.0",
-  "zcodeForkRevisions": {
-    "4.0.0": 4
-  }
+  "license": "Apache-2.0"
 }

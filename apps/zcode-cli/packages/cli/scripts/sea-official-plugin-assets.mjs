@@ -75,7 +75,7 @@ export const officialSeaPlugins = [
     requiresRuntime: true,
     requiredRuntimePaths: ["dist/mcp/server.js"],
     rootPath: join("packages", "node-repl-host"),
-    version: "0.7.2",
+    version: "0.7.2-zcode.1",
   },
   {
     marketplace: "zcode-plugins-official",
@@ -84,7 +84,7 @@ export const officialSeaPlugins = [
     requiresRuntime: true,
     requiredRuntimePaths: ["dist/mcp/server.js"],
     rootPath: join("packages", "android-emulator-plugin"),
-    version: "0.1.3",
+    version: "0.1.4",
   },
   {
     marketplace: "zcode-plugins-official",

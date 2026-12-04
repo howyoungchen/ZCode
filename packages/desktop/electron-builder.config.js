@@ -9,9 +9,12 @@ import { runCommand, runCommandAndReadStdout } from "../../scripts/spawn-command
 import { loadBuiltinProviderConfig } from "../../scripts/builtin-provider-config.mjs";
 import { noticesFileName, stageElectronNotices } from "../../scripts/third-party-notices.mjs";
 import { resolveNativeSearchReleasePlan } from "../../scripts/native-search-tools-config.mjs";
-import { getBuildMetadata } from "./scripts/build-metadata.mjs";
+import { getBuildMetadata, resolveForkMacBundleVersion } from "./scripts/build-metadata.mjs";
 import { collectRuntimeModuleClosureEntries } from "./scripts/runtime-dependency-closure.mjs";
-import { assertBundledWindowsComputerUse } from "./scripts/stage-agent-bundle.mjs";
+import {
+  assertBundledWindowsComputerUse,
+  bundlesWindowsComputerUse,
+} from "./scripts/stage-agent-bundle.mjs";
 import {
   resolvePackagedNodePtyPrebuildPath,
   restoreTargetNodePtyPrebuild,
@@ -532,6 +535,7 @@ function assertPackagedCuaSharp(context) {
 }
 
 function assertPackagedCuaKoffi(context) {
+  if (bundlesWindowsComputerUse(targetPlatform.key)) return;
   const problems = verifyStagedKoffi({
     resourcesDir: resolvePackagedResourcesDir(context),
     targetPlatform,
@@ -762,10 +766,12 @@ export default {
     );
     runTimedSync("afterPack:assertPackagedCuaSharp", () => assertPackagedCuaSharp(context));
     runTimedSync("afterPack:assertPackagedCuaKoffi", () => assertPackagedCuaKoffi(context));
-    await runTimedAsync("afterPack:assertBundledWindowsComputerUse", () => assertBundledWindowsComputerUse({
-      glmDir: resolve(resolvePackagedResourcesDir(context), "glm"),
-      platformKey: actualWindowsTarget?.key ?? targetPlatform.key,
-    }));
+    await runTimedAsync("afterPack:assertBundledWindowsComputerUse", () =>
+      assertBundledWindowsComputerUse({
+        glmDir: resolve(resolvePackagedResourcesDir(context), "glm"),
+        platformKey: actualWindowsTarget?.key ?? targetPlatform.key,
+      }),
+    );
     runTimedSync("afterPack:assertPackagedCuaHelper", () => assertPackagedCuaHelper(context));
     runTimedSync("afterPack:assertPackagedMacElectronLocales", () =>
       assertPackagedMacElectronLocales(context),
@@ -967,6 +973,15 @@ export default {
     },
   ],
   mac: {
+    ...(buildMetadata.forkRevision !== undefined
+      ? {
+          bundleShortVersion: buildMetadata.appVersion,
+          bundleVersion: resolveForkMacBundleVersion(
+            buildMetadata.appVersion,
+            buildMetadata.forkRevision,
+          ),
+        }
+      : {}),
     minimumSystemVersion: "13.0.0",
     target: ["dmg", "zip"],
     category: "public.app-category.developer-tools",

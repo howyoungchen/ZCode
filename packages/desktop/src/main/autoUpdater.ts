@@ -227,7 +227,9 @@ function applyDevAutoUpdateRuntimeOverrides(): void {
 }
 
 function normalizeVersionForCompare(version: string): string | null {
-  return semver.valid(semver.coerce(version.trim()));
+  const value = version.trim();
+  // 通用版补丁号在 prerelease 段，coerce 会把同一上游版本的所有补丁折叠成一个值。
+  return semver.valid(value) ?? semver.valid(semver.coerce(value));
 }
 
 function isVersionGreaterThan(candidateVersion: string, baselineVersion: string): boolean {
@@ -1042,13 +1044,13 @@ function shouldDiscardStalePendingReleaseNotes(
     return false;
   }
 
-  const pendingCoerced = semver.valid(semver.coerce(pending));
-  const appCoerced = semver.valid(semver.coerce(current));
-  if (!pendingCoerced || !appCoerced) {
+  const pendingComparable = normalizeVersionForCompare(pending);
+  const appComparable = normalizeVersionForCompare(current);
+  if (!pendingComparable || !appComparable) {
     return false;
   }
 
-  return semver.lt(pendingCoerced, appCoerced);
+  return semver.lt(pendingComparable, appComparable);
 }
 
 function isPendingReleaseNotesForFutureVersion(payload: PostUpdateReleaseNotesPayload): boolean {

@@ -14,6 +14,7 @@ import { access, cp } from "node:fs/promises";
 import { resolve } from "node:path";
 import { collectRuntimeModuleClosureEntries } from "./runtime-dependency-closure.mjs";
 import { stageKoffiIntoBundledAgents } from "./koffi-package-assets.mjs";
+import { forkFeatures } from "../../shared/src/fork-edition/contract.ts";
 
 export const AGENT_BUNDLE_SOURCE_RELATIVE = "apps/zcode-cli/packages/cli/dist/zcode.cjs";
 
@@ -49,8 +50,12 @@ const WINDOWS_COMPUTER_USE_MODULES = {
   "@ubjs/node-win32-x64-msvc": ["uniffi-runtime-napi.win32-x64-msvc.node"],
 };
 
+export function bundlesWindowsComputerUse(platformKey) {
+  return forkFeatures.windowsComputerUse && platformKey === WINDOWS_COMPUTER_USE_PLATFORM;
+}
+
 export async function assertBundledWindowsComputerUse({ glmDir, platformKey }) {
-  if (platformKey !== WINDOWS_COMPUTER_USE_PLATFORM) return;
+  if (!bundlesWindowsComputerUse(platformKey)) return;
   const nodeModules = resolve(glmDir, NODE_REPL_HOST_PLUGIN_PATH, "node_modules");
   const files = [
     ...Object.entries(WINDOWS_COMPUTER_USE_MODULES).flatMap(([name, paths]) =>
@@ -80,7 +85,7 @@ async function stageWindowsComputerUse({
   glmDir,
   platformKey,
 }) {
-  if (platformKey !== WINDOWS_COMPUTER_USE_PLATFORM) return;
+  if (!bundlesWindowsComputerUse(platformKey)) return;
   const modules = collectRuntimeModuleClosureEntries(
     ["@trycua/cua-driver"],
     [nodeReplHostSource, repoRoot],
@@ -102,7 +107,7 @@ async function stageWindowsComputerUse({
     }),
   );
   stageKoffiIntoBundledAgents({
-    koffiPackageRoot: resolve(repoRoot, "apps/zcode-cli/packages/adapters"),
+    koffiPackageRoot: nodeReplHostSource,
     glmDir: nodeReplHostTarget,
     targetPlatform: { os: "win32", arch: "x64" },
   });

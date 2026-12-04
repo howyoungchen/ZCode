@@ -101,14 +101,22 @@ export function resolveForkVersion(appVersion, revisions) {
   };
 }
 
+/** Apple 使用三个数字字段，把上游 patch 与 fork 修订编码进第三段。 */
+export function resolveForkMacBundleVersion(appVersion, forkRevision) {
+  const [major, minor, patch] = appVersion.split(".").map(Number);
+  return `${major}.${minor}.${patch * 65_536 + forkRevision}`;
+}
+
 export function collectBuildMetadata() {
   const rootPackageJson = readJson(resolve(workspaceDir, "package.json"));
   const desktopPackageJson = readJson(resolve(desktopDir, "package.json"));
   const appVersion = normalizeVersion(rootPackageJson.version);
+  const forkVersionPath = resolve(workspaceDir, "fork-version.json");
+  const forkRevisions = existsSync(forkVersionPath) ? readJson(forkVersionPath) : undefined;
 
   return {
     appVersion,
-    ...resolveForkVersion(appVersion, rootPackageJson.zcodeForkRevisions),
+    ...resolveForkVersion(appVersion, forkRevisions),
     minCompatibleVersion: normalizeVersion(
       rootPackageJson.zcodeCompatibility?.minCompatibleVersion ?? rootPackageJson.version,
     ),
