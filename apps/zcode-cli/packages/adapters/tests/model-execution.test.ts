@@ -5,9 +5,10 @@ import { runWithModelInvocationContext, WEBSEARCH_PROVIDER_NATIVE_SPEC } from "@
 import { ModelConfigRules, ProviderConfigMap, ProviderConfigResolver } from "@zcode/provider";
 import { describe, expect, it, vi } from "vitest";
 import { createAnthropicCompatFetch } from "../src/model/anthropic-stream-compat.js";
+import { classifyModelFailure } from "../src/model/failure-classifier.js";
 import {
   ProviderBusinessError,
-  createChatGptPlanResponsesFetch,
+  createChatGptPlanResponsesFetch as createPlanFetch,
   createProviderBusinessErrorFetch,
   observeProviderFetch,
 } from "../src/model/model-execution.js";
@@ -15,7 +16,86 @@ import { CHATGPT_PLAN_API } from "@zcode/shared/chatgpt-plan";
 import { AiSdkModelAdapter } from "../src/model/runner.js";
 import { TestProviderConfigFixture } from "./test-provider-config.js";
 
+function createChatGptPlanResponsesFetch(
+  fetch: typeof globalThis.fetch,
+  streamTiming?: { firstContentAt?: number },
+) {
+  return createPlanFetch(fetch, {
+    providerId: "chatgpt-plan-fixture",
+    providerKind: "openai",
+    streamTiming,
+  });
+}
+
 describe("AI SDK Provider execution", () => {
+  it.each([
+    ["usage_limit_reached", false, /usage limit reached/],
+    ["subscription_sharing_usage_unavailable", true, /temporarily unavailable/],
+  ])("classifies a headerless plan failure %s", async (code, retryable, message) => {
+    const frame = sseFrame("response.failed", {
+      type: "response.failed",
+      response: { error: { code, message: "Fixture error" } },
+    });
+    const request = createChatGptPlanResponsesFetch(async () =>
+      new Response(new TextEncoder().encode(frame)),
+    );
+    const result = await request(`${CHATGPT_PLAN_API}/responses`, {
+      method: "POST",
+      body: JSON.stringify({ stream: true, input: [] }),
+    });
+    const error = await result.text().catch((error: unknown) => error);
+    expect(error).toMatchObject({ providerCode: code });
+    expect(classifyModelFailure(error)).toMatchObject({ retryable, message });
+  });
+
+  it("records the first headerless content frame without waiting for a small stream to finish", async () => {
+    const encoder = new TextEncoder();
+    const delta = encoder.encode(sseFrame("response.output_text.delta", {
+      type: "response.output_text.delta",
+      delta: "ok",
+    }));
+    const completed = encoder.encode(sseFrame("response.completed", {
+      type: "response.completed",
+      response: { id: "fixture", status: "completed" },
+    }));
+    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+    const writer = writable.getWriter();
+    const streamTiming: { firstContentAt?: number } = {};
+    const request = createChatGptPlanResponsesFetch(async () =>
+      new Response(readable, { headers: { "content-length": String(delta.length + completed.length) } }),
+      streamTiming,
+    );
+    const before = Date.now();
+    const response = await request(`${CHATGPT_PLAN_API}/responses`, {
+      method: "POST",
+      body: JSON.stringify({ stream: true, input: [] }),
+    });
+    const reader = response.body!.getReader();
+    await writer.write(delta);
+    expect(await reader.read()).toEqual({ done: false, value: delta });
+    expect(streamTiming.firstContentAt).toBeGreaterThanOrEqual(before);
+    await writer.write(completed);
+    const closed = writer.close();
+    expect(await reader.read()).toEqual({ done: false, value: completed });
+    expect(await reader.read()).toEqual({ done: true, value: undefined });
+    await closed;
+  });
+
+  it("cancels the plan stream while waiting for a non-streaming result", async () => {
+    const controller = new AbortController();
+    const cancelled = Promise.withResolvers<unknown>();
+    const upstream = new ReadableStream<Uint8Array>({ cancel: cancelled.resolve });
+    const request = createChatGptPlanResponsesFetch(async () => new Response(upstream));
+    const result = request(`${CHATGPT_PLAN_API}/responses`, {
+      method: "POST",
+      body: JSON.stringify({ stream: false, input: [] }),
+      signal: controller.signal,
+    });
+    controller.abort();
+    await expect(result).rejects.toMatchObject({ name: "AbortError" });
+    await expect(cancelled.promise).resolves.toMatchObject({ name: "AbortError" });
+  });
+
   it("SIWC-04/05 publishes only the account catalog, requires live authorization and stops on a streamed plan limit", async () => {
     const providerId = "chatgpt-plan-fixture";
     const resolution = new ProviderConfigResolver().resolve({

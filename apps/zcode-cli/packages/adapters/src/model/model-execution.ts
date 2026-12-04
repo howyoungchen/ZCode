@@ -327,15 +327,14 @@ export class AiSdkModelExecution {
       providerConfig,
       transport: providerTransport,
     });
-    const businessErrorFetch = createProviderBusinessErrorFetch({
-      fetch: requestTransport,
+    const businessErrorOptions = {
       providerId,
       providerKind: providerConfig.kind,
       streamTiming,
-    });
+    };
     const fetch = isChatGptPlan
-      ? createChatGptPlanResponsesFetch(businessErrorFetch)
-      : businessErrorFetch;
+      ? createChatGptPlanResponsesFetch(requestTransport, businessErrorOptions)
+      : createProviderBusinessErrorFetch({ ...businessErrorOptions, fetch: requestTransport });
     const optionFetch =
       optionMaps && optionValues
         ? createModelOptionMapFetch({
@@ -1147,7 +1146,34 @@ const UNSUPPORTED_PLAN_FIELDS = [
   "user",
 ] as const;
 
-export function createChatGptPlanResponsesFetch(fetch: ProviderFetch): ProviderFetch {
+export function createChatGptPlanResponsesFetch(
+  fetch: ProviderFetch,
+  options: Pick<ProviderBusinessErrorFetchOptions, "providerId" | "providerKind" | "streamTiming">,
+): ProviderFetch {
+  const fetchAndDetectBusinessErrors = createProviderBusinessErrorFetch({
+    ...options,
+    fetch: async (input, init) => {
+      const response = await fetch(input, init);
+      if (!response.ok) return response;
+      const contentType = response.headers.get("content-type");
+      if (
+        !response.body ||
+        (contentType !== null && contentType.split(";", 1)[0]?.trim().toLowerCase() !== "text/event-stream")
+      ) {
+        void response.body?.cancel().catch(() => {});
+        throw new ModelProtocolError(
+          ModelErrorCode.InvalidModelResponse,
+          "Expected a ChatGPT plan event stream.",
+        );
+      }
+      if (contentType !== null) return response;
+
+      // 套餐可能省略 Content-Type。先补头再识别业务错误和首字，避免走小响应整包读取。
+      const headers = new Headers(response.headers);
+      headers.set("content-type", "text/event-stream");
+      return new Response(response.body, { headers, status: response.status, statusText: response.statusText });
+    },
+  });
   return async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     const body = typeof init?.body === "string" ? safeParseRecord(init.body) : undefined;
@@ -1181,15 +1207,13 @@ export function createChatGptPlanResponsesFetch(fetch: ProviderFetch): ProviderF
         return message?.role === "system" ? { ...message, role: "developer" } : item;
       }),
     ];
-    const response = await fetch(input, {
+    const response = await fetchAndDetectBusinessErrors(input, {
       ...init,
       redirect: "error",
       body: JSON.stringify({ ...body, store: false, stream: true }),
     });
     if (!response.ok) return response;
-    // 实测套餐推理可返回完整 SSE 但省略 Content-Type。仍由同一解析器校验完成事件。
-    const contentType = response.headers.get("content-type");
-    if (!response.body || (contentType && !responseMayContainSseBusinessError(response)))
+    if (!response.body)
       throw new ModelProtocolError(
         ModelErrorCode.InvalidModelResponse,
         "Expected a ChatGPT plan event stream.",
@@ -1234,11 +1258,10 @@ export function createChatGptPlanResponsesFetch(fetch: ProviderFetch): ProviderF
     headers.delete("content-length");
     headers.delete("content-encoding");
     if (streaming) {
-      if (!contentType) headers.set("content-type", "text/event-stream");
       return new Response(verified, { status: response.status, headers });
     }
     // SDK 的非流式调用（如标题）仍经过同一条流式 HTTP 路径，只把完成事件投影成 SDK 所需的 JSON。
-    await verified.pipeTo(new WritableStream());
+    await verified.pipeTo(new WritableStream(), { signal: init?.signal ?? undefined });
     headers.set("content-type", "application/json");
     return new Response(JSON.stringify(completed), { status: response.status, headers });
   };

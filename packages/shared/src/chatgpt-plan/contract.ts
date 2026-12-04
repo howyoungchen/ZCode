@@ -8,6 +8,7 @@ export const CHATGPT_PLAN_TERMS_URL = "https://openai.com/policies/sign-in-with-
 export const CHATGPT_PLAN_PROVIDER_PREFIX = "chatgpt-plan-";
 export const CHATGPT_PLAN_ATTACH_HOST = "chatgpt-plan:attach-host";
 export const CHATGPT_PLAN_USAGE_LIMIT_CODES = [
+  "usage_limit_reached",
   "subscription_sharing_usage_limit_exceeded",
   "subscription_sharing_workplace_individual_usage_limit_exceeded",
 ] as const;

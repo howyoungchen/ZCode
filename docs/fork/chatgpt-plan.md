@@ -18,6 +18,10 @@ ZCode 通用版的桌面用户可在 **设置 → 模型供应商 → 添加供�
 
 ## 模型发现与调用
 
+- adapter 在业务错误探测前补齐 SSE 媒体类型。首个有效内容帧到达即记录首字时间，小响应也按帧交付。终态校验在业务错误分类后运行。需要 JSON 结果的内部调用也消费这条流，取消时停止消费。
+- 模型目录返回 401 后按同一连接强制续期一次，再读取目录。仅在明确的终止性续期错误、续期丢失权限或新 token 仍被拒绝时结束本机授权。临时失败保留现有注册与授权。启动读取已授权但目录为空的连接时，再尝试一次发现。
+- Main 使用凭据文件锁及恢复代次与后台凭据重置协调。重置后的空记录视为首次加载，失败读取可重试且禁止用新身份覆盖旧记录。回调先把结果页交给浏览器，再结算授权。目录状态逐 Host 和窗口投递，生命周期结束时解除订阅。
+
 - 用获授权的 token 在 `GET https://api.openai.com/v1/models` 获取当前账号目录。保留 `visibility: list` 的条目及服务端排序，以 `display_name` 展示，`slug` 用于调用。连接完成后发布模型，设置页可主动刷新。显示目录与通过某次推理请求的权限是两个事实。
 - 账号投影进入现有 Provider Registry 和本地 Agent，模型身份绑定本机连接。模型展示、切换时读取的目录均采用同一本机可见范围，选中和推理以 `slug` 关联。以既有模型规则估计会话预算，未知模型使用保守预算并遵循服务端推理默认值。模型列表随退出或确定失效撤下。账号令牌不写入 Provider Config、设置导出、Task 记录和 Remote Provisioning。
 - 订阅请求直达 `POST https://api.openai.com/v1/responses`。每个物理请求使用当下有效的短期 access token、`store: false`、`stream: true` 和完整所需历史，禁止端点重写和重定向。ZCode 在 developer 的 `additional_tools` 中提交本地函数工具，将原生 `web_search` 放在顶层 `tools`，消费到终止事件后确认响应状态。
@@ -29,6 +33,8 @@ ZCode 通用版的桌面用户可在 **设置 → 模型供应商 → 添加供�
 [模型调用与列表](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) · [Responses 预览限制](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) · [界面指引](https://developers.openai.com/siwc/ui-ux-guidelines) · [官方登录按钮标志](https://developers.openai.com/assets/siwc/chatgpt-logo-white.svg)
 
 ## 状态所有者和接口
+
+CLI 先核对内存会话或已落盘会话的模型，再交给 `CommandInbox` 准入。当前会话 record 按活跃队列项跟踪本机授权。自动出队继承该项仍有效的授权。消费、删除及关闭会话终止授权，冷恢复不重建授权。本机手动发送和恢复 Goal 使用当次可信命令的授权。手机沿用同一接受顺序生成可重放投影，套餐输入在 admission 与队列写入前被拒绝。
 
 | 用户入口 | 状态与校验 | 命令 | 所有者 |
 | --- | --- | --- | --- |
@@ -72,6 +78,8 @@ sequenceDiagram
 | SIWC-04 | 从手机、远端、Bot、扩展和定时任务尝试调用同一模型，或读取已退出连接 | 缺少本机输入授权时停止，未发出套餐推理。旧连接身份不能借用新登录 | CLI/Host 边界与桌面验收 |
 | SIWC-05 | 模拟短期 token 过期、额度耗尽、撤销、缺少 Content-Type 的完整流和中断流 | 续期按连接串行，替换旋转后的 refresh token。额度耗尽停止重试并显示管理入口。只把带有效完成事件的流视为成功 | 合成协议验收，真实账号单独验收 |
 | SIWC-06 | 受信本机输入发起 Agent、WebFetch 摘要和 WebSearch | 子请求逐次取得授权，搜索结果返回可引用链接。缺少受信授权时在发出请求前停止 | CLI 合成协议与工具回归 |
+| SIWC-07 | 本机队列自动提升、本机恢复 Goal、远端向冷套餐会话提交 | 本机执行获得当前授权，冷恢复项需本机手动发送，远端请求无准入或队列写入 | CLI 协议回归 |
+| SIWC-08 | 合成回调拒绝、目录 401 后旋转凭据、首次目录失败并重启 | 浏览器收到完整结果页，目录以新 token 重试，空目录重启后恢复 | 桌面合成回放 |
 
 ```mermaid
 sequenceDiagram
