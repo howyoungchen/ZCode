@@ -3,7 +3,9 @@ import { z } from "zod";
 import {
   appToolSearchModeSchema,
   builtinToolDenylistSchema,
+  configurableBuiltinToolNameSchema,
   DEFAULT_APP_TOOL_SEARCH_MODE,
+  INTERNAL_BUILTIN_TOOL_NAMES,
 } from "./app-runtime-preferences.js";
 import { SUPPORTED_LOCALES, type AppSettings } from "./protocol.js";
 import { resolvePersistedUiLocale, resolvePersistedUiLocalePreference } from "./locale.js";
@@ -584,7 +586,10 @@ const appSettingsObjectSchema = z.object({
   providerFamilyDomainUpdatedAt: z.number().int().nonnegative().optional(),
   providerFamilyDomainMigrated: z.boolean().default(false),
   nativeSearchEnhancementsEnabled: z.boolean().default(true),
-  builtinToolDenylist: builtinToolDenylistSchema.optional().catch(undefined),
+  builtinToolDenylist: builtinToolDenylistSchema
+    .transform((names) => names.filter((name) => !INTERNAL_BUILTIN_TOOL_NAMES.has(name)))
+    .optional()
+    .catch(undefined),
   toolSearchMode: appToolSearchModeSchema.default(DEFAULT_APP_TOOL_SEARCH_MODE),
   totalTokensReminderEnabled: z.boolean().default(false),
   agentAlwaysBackgroundEnabled: z.boolean().default(true),
@@ -688,7 +693,7 @@ export const appSettingsPatchSchema = z.object({
   providerFamilyDomainUpdatedAt: z.number().int().nonnegative().optional(),
   providerFamilyDomainMigrated: z.boolean().optional(),
   nativeSearchEnhancementsEnabled: z.boolean().optional(),
-  builtinToolDenylist: builtinToolDenylistSchema.optional(),
+  builtinToolDenylist: z.array(configurableBuiltinToolNameSchema).optional(),
   toolSearchMode: appToolSearchModeSchema.optional(),
   totalTokensReminderEnabled: z.boolean().optional(),
   agentAlwaysBackgroundEnabled: z.boolean().optional(),

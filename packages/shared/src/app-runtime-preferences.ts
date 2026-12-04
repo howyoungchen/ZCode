@@ -37,4 +37,14 @@ export const INTERNAL_BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "escalate",
 ]);
 
+export const configurableBuiltinToolNameSchema = builtinToolNameSchema.refine(
+  (name) => !INTERNAL_BUILTIN_TOOL_NAMES.has(name),
+  "Internal tool preference",
+);
+
+export const builtinToolPreferenceChangeSchema = z.union([
+  z.strictObject({ name: configurableBuiltinToolNameSchema, enabled: z.boolean() }),
+  z.strictObject({ reset: z.literal(true) }),
+]);
+
 export const BUILTIN_TOOL_DENYLIST_ENTRY = "runtime/builtin_tool_denylist";

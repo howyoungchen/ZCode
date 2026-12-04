@@ -2428,6 +2428,7 @@ export function createLocalServices(options: {
   // primaryWindowCoordinator 创建并复用已有窗口，renderer 刷新复用原 Host。以后支持多个主窗口时，
   // 删除需要改由 main 跨 Host 协调（docs/git/worktree.md §8.3）。
   const worktreeRemovalGate = createWorktreeRemovalGate();
+  const runtimePreferencesLog = createServiceLogger("session-runtime-preferences");
   const zcodeAgentService = createZCodeAgentService({
     credentialCipherProvider,
     reportPluginTelemetryEvent: options?.reportPluginTelemetryEvent,
@@ -2667,6 +2668,13 @@ export function createLocalServices(options: {
       : {}),
     // 只有 Desktop Host 注入回复语言；远端与 Web 不注入，CLI 读到 null 后按对话语言回复。
     resolveReplyLanguage: options?.resolveReplyLanguage,
+    readBuiltinToolPreferences: async () => {
+      const settings = await settingService.get();
+      return {
+        nativeSearchEnhancementsEnabled: settings.nativeSearchEnhancementsEnabled !== false,
+        toolDenylist: settings.builtinToolDenylist ? [...settings.builtinToolDenylist] : undefined,
+      };
+    },
     ...(isDesktopAttachedRemote
       ? { sessionRuntimePreferencesAuthority: "external" as const }
       : {
@@ -2676,7 +2684,14 @@ export function createLocalServices(options: {
             const [settings, prompts] = await Promise.all([
               settingService.get(),
               scope === "runtime-materialization"
-                ? settingService.getPromptPreferences?.()
+                ? settingService.getPromptPreferences?.().catch(() => {
+                    // 用户提示词损坏不能阻止新会话或冷恢复。设置页继续读取原文件并展示错误。
+                    runtimePreferencesLog.warn(
+                      undefined,
+                      "Invalid system prompt preferences; using defaults",
+                    );
+                    return undefined;
+                  })
                 : undefined,
             ]);
             const promptPreferences = prompts && "systemPrompt" in prompts ? prompts : undefined;

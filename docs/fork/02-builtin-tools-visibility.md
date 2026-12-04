@@ -30,6 +30,8 @@ sequenceDiagram
 
 ## 挂钩与存储
 
+- 单项改动与恢复默认各有严格的命令形状。通用设置更新同样禁止写入内部名称，更新经过现有设置串行写入和投影。目录读取与提示词文件独立。工作流 actor 的附加禁用项只会收紧父会话禁用项，包含远端约束。
+
 - `settingsPageConfig.ts`、`SettingsPage.tsx`、设置导航和 UI hooks 接入目录分区。使用语义色和 `text-ui-*`，提供中英文文案。
 - `packages/shared/src/validationAppSettings.ts` 声明并校验设置字段。`packages/shared/src/zcode-protocol/index.ts` 使用既有 `toolDenylist` 会话字段并声明目录接口。
 - `packages/services/src/zcode-agent` 通过同一 CLI 入口的 `app-server --inspect built-in-tools` 读取静态目录。查询以单次命令运行，跳过 Provider 初始化，并在标准输入关闭时照常输出 JSON。创建会话或冷恢复沿用 CLI 到 Host 的 `session/requestRuntimePreferences`，用户选择以 `toolDenylist` 回传，CLI 合并已有调用方与结构性限制。

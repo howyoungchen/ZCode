@@ -1208,6 +1208,9 @@ interface CreateZCodeAgentServiceBaseOptions extends Omit<
   resolveSessionRuntimePreferences?: (
     scope: ZCodeSessionRuntimePreferencesScope,
   ) => Promise<ZCodeSessionRuntimePreferencesResult>;
+  readBuiltinToolPreferences?: () => Promise<
+    Pick<ZCodeSessionRuntimePreferencesResult, "nativeSearchEnhancementsEnabled" | "toolDenylist">
+  >;
   /** manual run 落库后由当前 host 直接派发；返回时 prompt 必须已被 session 接受。 */
   onAutomationManualRunRequested?: (params: {
     automation: ZCodeAutomation;
@@ -4776,7 +4779,7 @@ export function createZCodeAgentService(
         });
       const [tools, preferences, workflow] = await Promise.all([
         builtinToolDefinitions,
-        resolveSessionRuntimePreferences?.("runtime-materialization"),
+        options?.readBuiltinToolPreferences?.(),
         getDynamicWorkflowClientConfig(),
       ]);
       const denylist = new Set(preferences?.toolDenylist);

@@ -1,4 +1,3 @@
-import { builtinToolNameSchema, INTERNAL_BUILTIN_TOOL_NAMES } from "@zcode/shared";
 import { readFile, mkdir, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
@@ -10,6 +9,7 @@ import type {
 import {
   appSettingsPatchSchema,
   appSettingsSchema,
+  builtinToolPreferenceChangeSchema,
   DEFAULT_APP_PROMPT_PREFERENCES,
   appPromptPreferencesSchema,
   formatLogPrefix,
@@ -464,22 +464,19 @@ export function createSettingServiceWithMigrations(dependencies: SettingServiceD
     },
 
     async updateBuiltinToolPreference(change) {
-      const name = "name" in change ? builtinToolNameSchema.parse(change.name) : undefined;
-      if (name && INTERNAL_BUILTIN_TOOL_NAMES.has(name))
-        throw new Error("Internal tool preference");
-      if ("enabled" in change && typeof change.enabled !== "boolean")
-        throw new Error("Invalid tool preference");
+      // 旧分支将缺少字段的对象当成 reset。只有显式、合法的 reset 才清空所有选择。
+      const validated = builtinToolPreferenceChangeSchema.parse(change);
       await enqueueSettingsWrite(async (shouldCommit, enterCommitPhase) => {
         const settings = await readSettings();
         const denylist = new Set(settings.builtinToolDenylist);
-        if (name && "enabled" in change) {
-          if (change.enabled) denylist.delete(name);
-          else denylist.add(name);
+        if ("name" in validated) {
+          if (validated.enabled) denylist.delete(validated.name);
+          else denylist.add(validated.name);
         } else {
           denylist.clear();
         }
         settings.builtinToolDenylist = [...denylist];
-        await writeSettings(settings, shouldCommit, enterCommitPhase);
+        await writeSettings(await projectSettings(settings), shouldCommit, enterCommitPhase);
       });
     },
 

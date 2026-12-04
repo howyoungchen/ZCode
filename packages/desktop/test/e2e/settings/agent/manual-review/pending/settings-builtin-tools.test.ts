@@ -1,15 +1,25 @@
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { TID_SETTINGS_SECTION_NAV, TID_TASK_SETTINGS_BUTTON, testId } from "@zcode/shared/test-ids";
 import {
   clickTestIdByDom,
   DEFAULT_WORKSPACE,
+  getE2EAppDataPaths,
   waitForTestIdByDom,
   waitForWorkspaceApp,
 } from "#e2e/helpers/desktop-app";
 import { sel } from "#e2e/helpers/selectors";
 
 describe("GF-03 内置工具设置", () => {
+  const promptPath = () => join(getE2EAppDataPaths().storageRoot, "system-prompt.json");
+
+  after(async () => {
+    await rm(promptPath(), { force: true });
+  });
+
   it("展示内置目录，支持查找、禁用和恢复默认，内部项只读", async () => {
     await waitForWorkspaceApp(DEFAULT_WORKSPACE, 30_000);
+    await writeFile(promptPath(), "{");
     await clickTestIdByDom(TID_TASK_SETTINGS_BUTTON);
     await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "builtinTools"));
     await waitForTestIdByDom("builtin-tool-search");
