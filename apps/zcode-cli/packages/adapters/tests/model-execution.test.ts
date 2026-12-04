@@ -1,16 +1,149 @@
 import http, { type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { generateText, jsonSchema, Output } from "ai";
+import { runWithModelInvocationContext } from "@zcode/contracts";
+import { ModelConfigRules, ProviderConfigMap, ProviderConfigResolver } from "@zcode/provider";
 import { describe, expect, it, vi } from "vitest";
 import { createAnthropicCompatFetch } from "../src/model/anthropic-stream-compat.js";
 import {
   ProviderBusinessError,
+  createChatGptPlanResponsesFetch,
   createProviderBusinessErrorFetch,
   observeProviderFetch,
 } from "../src/model/model-execution.js";
+import { CHATGPT_PLAN_API } from "@zcode/shared/chatgpt-plan";
+import { AiSdkModelAdapter } from "../src/model/runner.js";
 import { TestProviderConfigFixture } from "./test-provider-config.js";
 
 describe("AI SDK Provider execution", () => {
+  it("SIWC-04/05 publishes only the account catalog, requires live authorization and stops on a streamed plan limit", async () => {
+    const providerId = "chatgpt-plan-fixture";
+    const resolution = new ProviderConfigResolver().resolve({
+      accountProviders: ProviderConfigMap.empty(),
+      personalProviders: ProviderConfigMap.empty(),
+      personalModels: new ModelConfigRules([]),
+      zcodeBuiltinProviders: ProviderConfigMap.empty(),
+      zcodeBuiltinModelRules: new ModelConfigRules([]),
+      chatGptPlan: {
+        providerId,
+        revision: "c2523c67-f1c6-4e0a-a0ed-fa9ca34a3d91",
+        models: [
+          {
+            id: "fixture",
+            name: "Account Model",
+            contextWindow: 256_000,
+            reasoningEfforts: ["low", "high"],
+          },
+        ],
+      },
+    });
+    const [provider] = resolution.registryProviders;
+    const [selected] = provider!.models;
+    expect(selected).toMatchObject({ modelId: "fixture", displayName: "Account Model" });
+    const transport = vi.fn<typeof fetch>(async () =>
+      sseResponse([
+        sseFrame("response.failed", {
+          type: "response.failed",
+          response: {
+            error: { code: "subscription_sharing_usage_limit_exceeded", message: "Limit reached" },
+          },
+        }),
+      ]),
+    );
+    const adapter = new AiSdkModelAdapter({ env: { OPENAI_API_KEY: "unrelated-key" }, transport });
+    const model = adapter.createModel({
+      providerId,
+      modelId: selected!.modelId,
+      providerConfig: provider!.config,
+      modelConfig: selected!.config,
+      options: { reasoningLevel: "default", maxOutputTokens: 1000 },
+    });
+    const stream = () =>
+      Array.fromAsync(model.streamText({ messages: [{ role: "user", content: "test" }] }));
+    await expect(stream()).rejects.toThrow(/ChatGPT plan is unavailable/);
+    expect(transport).not.toHaveBeenCalled();
+    await expect(
+      runWithModelInvocationContext(
+        {
+          refreshRuntimeHeadersBeforeAttempt: async () => ({
+            headersApplied: true,
+            requestAuth: { apiKey: "local-fixture-access" },
+          }),
+        },
+        stream,
+      ),
+    ).rejects.toThrow(/ChatGPT plan usage limit reached/);
+    expect(transport).toHaveBeenCalledTimes(1);
+    const [url, init] = transport.mock.calls[0]!;
+    expect(String(url)).toBe(`${CHATGPT_PLAN_API}/responses`);
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer local-fixture-access");
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      store: false,
+      stream: true,
+      include: ["reasoning.encrypted_content"],
+    });
+  });
+
+  it("SIWC-03 uses only the official streaming Responses route and serializes stateless tool history", async () => {
+    const terminal = { id: "e2e-response", output: [], status: "completed" };
+    const transport = vi.fn<typeof fetch>(
+      async () =>
+        new Response(
+          `data: ${JSON.stringify({ type: "response.completed", response: terminal })}\n\n`,
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+    );
+    const request = createChatGptPlanResponsesFetch(transport);
+    const body = JSON.stringify({
+      store: true,
+      stream: false,
+      model: "fixture",
+      max_output_tokens: 800,
+      previous_response_id: "previous",
+      temperature: 1,
+      input: [
+        { type: "message", role: "system", content: "be concise" },
+        { type: "function_call_output", call_id: "call-1", output: "ok" },
+      ],
+      tools: [{ type: "function", name: "Read", parameters: {} }, { type: "file_search" }],
+    });
+    await expect(
+      request("https://example.test/v1/responses", { method: "POST", body }),
+    ).rejects.toThrow();
+    expect(transport).not.toHaveBeenCalled();
+    const response = await request(`${CHATGPT_PLAN_API}/responses`, { method: "POST", body });
+    expect(await response.json()).toEqual(terminal);
+    const init = transport.mock.calls[0]?.[1];
+    expect(init?.redirect).toBe("error");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      store: false,
+      stream: true,
+      model: "fixture",
+      input: [
+        {
+          type: "additional_tools",
+          role: "developer",
+          tools: [{ type: "function", name: "Read", parameters: {} }],
+        },
+        { type: "message", role: "developer", content: "be concise" },
+        { type: "function_call_output", call_id: "call-1", output: "ok" },
+      ],
+    });
+  });
+
+  it("SIWC-05 treats a stream without the terminal completion as an error", async () => {
+    const request = createChatGptPlanResponsesFetch(
+      async () =>
+        new Response('data: {"type":"response.output_text.delta","delta":"partial"}\n\n', {
+          headers: { "content-type": "text/event-stream" },
+        }),
+    );
+    const result = await request(`${CHATGPT_PLAN_API}/responses`, {
+      method: "POST",
+      body: JSON.stringify({ stream: true, input: [] }),
+    });
+    await expect(result.text()).rejects.toThrow("response.completed");
+  });
   it("旁路观测包装实际网络出口，不替换响应内容", async () => {
     const requests: string[] = [];
     const server = http.createServer((request, response) => {

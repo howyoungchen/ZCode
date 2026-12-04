@@ -7,6 +7,8 @@ import { getCredentialsFilePath } from "@zcode/services/node";
 import { ingestToolExecResource } from "./desktopResourceTelemetry.js";
 import { bindAppControlNavigationHost } from "#src/app-control-navigation/main.js";
 import { ingestMcpResourceSamples } from "./processResourceMcpTelemetrySource.js";
+import { CHATGPT_PLAN_ATTACH_HOST } from "@zcode/shared/chatgpt-plan";
+import { exposeChatGptPlanToHost, type DesktopChatGptPlan } from "#src/chatgpt-plan/index.js";
 /* eslint-disable max-lines -- host process 统一处理 main↔host 生命周期、日志、ZCode Agent，拆分前先保持跨进程消息收口。 */
 import {
   type HostAgentProcessErrorResponse,
@@ -176,6 +178,7 @@ export function spawnHostProcess(
   initMessage: HostInitMessage,
   dependencies: {
     hostProcessLocalEnv: Record<string, string>;
+    chatGptPlan?: DesktopChatGptPlan;
     /** Main 进程已完成服务端灰度裁决；Host 只消费这个快照，不自行请求或分桶。 */
     desktopContextPromptEnabled?: () => boolean;
     logger: {
@@ -728,6 +731,12 @@ export function spawnHostProcess(
       }
     : { ...initMessage, databaseStartupId: databaseStartupRelay.startupId };
 
+  if (dependencies.chatGptPlan) {
+    const { port1, port2 } = new MessageChannelMain();
+    exposeChatGptPlanToHost(port1, dependencies.chatGptPlan);
+    child.once("exit", () => port1.close());
+    child.postMessage({ type: CHATGPT_PLAN_ATTACH_HOST }, [port2]);
+  }
   if (options?.attachInitialServicePort === false) {
     child.postMessage(hostInitMessage);
   } else {

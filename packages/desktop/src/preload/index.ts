@@ -115,6 +115,7 @@ import {
   shouldEnableE2ETestBridge,
 } from "@zcode/shared";
 import { createOAuthCallbackHandler } from "./oauthCallbackBridge.js";
+import { chatGptPlanStatusSchema, type ChatGptPlanPlatformPort } from "@zcode/shared/chatgpt-plan";
 
 if (shouldEnableE2ETestBridge(process.env)) {
   contextBridge.exposeInMainWorld("__zcodeFinalArmsCustomEventsE2E", {
@@ -773,6 +774,21 @@ contextBridge.exposeInMainWorld("zcode", {
   },
   /** 打开外部 URL（用于 OAuth 跳转浏览器） */
   openExternal: (url: string) => ipcRenderer.send(PlatformChannels.OpenExternal, url),
+  chatGptPlan: {
+    async call(action) {
+      return chatGptPlanStatusSchema.parse(
+        await ipcRenderer.invoke(PlatformChannels.ChatGptPlanAction, action),
+      );
+    },
+    onDidChange(callback) {
+      const listener = (_event: unknown, payload: unknown) => {
+        const parsed = chatGptPlanStatusSchema.safeParse(payload);
+        if (parsed.success) callback(parsed.data);
+      };
+      ipcRenderer.on(PlatformChannels.ChatGptPlanChanged, listener);
+      return () => ipcRenderer.removeListener(PlatformChannels.ChatGptPlanChanged, listener);
+    },
+  } satisfies ChatGptPlanPlatformPort,
   /** 查询当前语言下是否存在可用的用户社群入口 */
   canOpenCommunity: (locale: Locale): Promise<boolean> =>
     ipcRenderer.invoke(PlatformChannels.CanOpenCommunity, locale),

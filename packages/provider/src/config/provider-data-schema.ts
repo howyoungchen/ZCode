@@ -54,13 +54,16 @@ export const zhipuAccountAccessDataSchema = z
     type: completeZhipuAccountAccessDataSchema.shape.type,
   })
   .strict();
+export const chatGptPlanAccessDataSchema = z.object({ type: z.literal("chatgpt-plan") }).strict();
 export const providerAccessDataSchema = z.discriminatedUnion("type", [
   apiKeyAccessDataSchema,
   zhipuAccountAccessDataSchema,
+  chatGptPlanAccessDataSchema,
 ]);
 export const completeProviderAccessDataSchema = z.discriminatedUnion("type", [
   completeApiKeyAccessDataSchema,
   completeZhipuAccountAccessDataSchema,
+  chatGptPlanAccessDataSchema,
 ]);
 
 export const completeProviderApiDataSchema = z

@@ -113,7 +113,10 @@ function createRecorder({ childPid, stream, workspaceKey }) {
     const meta = extractProtocolMeta(parsed.message);
     const message = parsed.message;
     const replyKey = `${direction}:${typeof meta.id}:${meta.id}`;
-    if (meta.method === "interaction/requestCredentialCipher") {
+    if (
+      meta.method === "interaction/requestCredentialCipher" ||
+      meta.method === "interaction/requestProviderRuntimeHeaders"
+    ) {
       const replyDirection = direction === "agent-to-app" ? "app-to-agent" : "agent-to-app";
       credentialReplies.add(`${replyDirection}:${typeof meta.id}:${meta.id}`);
       // 加解密载荷含凭据明文；调试抓包只保留元数据，转发的原始字节不变。

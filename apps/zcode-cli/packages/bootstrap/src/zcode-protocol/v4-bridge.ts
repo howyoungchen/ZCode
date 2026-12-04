@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { SessionLifecycleError } from "../session-lifecycle/index.js";
 import { closeSessionRuntime, getSessionLifecycle } from "./session-residency.js";
 import { isReadonlyAgentSessionKind } from "@zcode/shared";
+import { isChatGptPlanProvider, chatGptPlanUnavailableMessage } from "@zcode/shared/chatgpt-plan";
 import { readBackgroundBashOutputFromOwner } from "./background-work-owner.js";
 // v4 网关 binder。
 // 定位：ConversationV4Gateway 是域无关的通道运行时，本文件把它绑到协议服务器上下文：
@@ -1923,6 +1924,33 @@ export function createConversationV4Gateway(
         ? nativeExecutor.execute(envelope, admission)
         : Promise.reject(new V4CommandNotImplementedError(envelope.type)),
     admitCommandInput: async (envelope, admission) => {
+      if (
+        !envelope.localChatGptPlanInput &&
+        (isConversationInputAdmissionCommand(envelope.type) ||
+          envelope.type === "createSession" ||
+          envelope.type === "sendQueuedNow" ||
+          envelope.type === "editQueueItem" ||
+          envelope.type === "resumeGoal" ||
+          envelope.type === "createSelectionSideSession" ||
+          envelope.type === "resolveInteraction")
+      ) {
+        const record = envelope.sessionId ? context.sessions.get(envelope.sessionId) : undefined;
+        const payload = envelope.payload as {
+          modelSelection?: { providerId?: string };
+          firstInput?: { modelSelection?: { providerId?: string } };
+        };
+        if (
+          isChatGptPlanProvider(
+            record?.app.runtime.getSessionModelSelection()?.providerId ??
+              record?.restoredModelSelection?.providerId,
+          ) ||
+          isChatGptPlanProvider(
+            payload?.modelSelection?.providerId ?? payload?.firstInput?.modelSelection?.providerId,
+          )
+        ) {
+          throw new Error(chatGptPlanUnavailableMessage());
+        }
+      }
       // 仅隐藏 composer 不能阻止旧 child 标签页续聊。类型准入必须早于
       // ledger/输入历史写入；detached child 没有 record 时只查元数据，不激活第二个 runtime。
       if (

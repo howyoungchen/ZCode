@@ -59,6 +59,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { withChatGptPlanCatalog } from "@zcode/provider";
+import type { ChatGptPlanHostPort } from "@zcode/shared/chatgpt-plan";
 import { prependPathEntries } from "#src/runtime-tools/runtimeToolResolver.js";
 import {
   createNodeProviderRuntimePathEnv,
@@ -1343,6 +1345,7 @@ export function createLocalServices(options: {
   /** Desktop Host 私有通知；只在 Source 成功持久化后请求 Main 调度远端镜像。 */
   onProviderProvisioningSourceChanged?: (trigger: ProviderProvisioningSourceTrigger) => void;
   serviceAuthorityMode?: ServiceAuthorityMode;
+  chatGptPlan?: ChatGptPlanHostPort;
   /** 可信 Server Core 注入，区分物理持库 Host 与历史 workspace canonical route。 */
   projectStorageHostId?: string;
   sourceServerWorkspaceService?: ISourceServerWorkspaceService;
@@ -1728,6 +1731,11 @@ export function createLocalServices(options: {
       loadStartPlanMaterial,
     }),
   });
+  const chatGptPlan =
+    options.serviceAuthorityMode === "desktop-local" ? options.chatGptPlan : undefined;
+  const localAccountProviderConfigSource = chatGptPlan
+    ? withChatGptPlanCatalog(accountProviderConfigSource, chatGptPlan)
+    : accountProviderConfigSource;
   const accountProviderRuntimeLog = createServiceLogger("account-provider-runtime");
   const modelSelectionConfiguredDefaultSource = new NodeModelSelectionConfigRepository({
     personalRepository: providerConfigRuntime.personalRepository,
@@ -1773,7 +1781,7 @@ export function createLocalServices(options: {
     | undefined;
   const providerRuntime = createProviderRuntimeFromConfigRuntime({
     configRuntime: providerConfigRuntime,
-    accountSource: accountProviderConfigSource,
+    accountSource: localAccountProviderConfigSource,
     modelSelectionConfiguredDefaultSource,
     disposeModelSelectionConfiguredDefaultSource: () =>
       modelSelectionConfiguredDefaultSource.dispose(),
@@ -1871,7 +1879,6 @@ export function createLocalServices(options: {
   // 只要当前进程已经装配 Provider Runtime，就由该 Environment 自己的 Selection View
   // 决定执行就绪状态。Desktop-attached remote 也读取远端自己的 Config/Account Facts。
   const modelSelectionReadinessSource = providerRuntime.modelSelection;
-  const agentAccountProviderConfigSource = accountProviderConfigSource;
   // ===== Computer Use Helper lifecycle 层（port 自 feat）=====
   // 约束：lifecycle coordinator 懒获取 + 代际 fence（dispose 仅来自显式 workspace 生命周期）；
   // 不创建定时健康探测；Helper restart 尽可能复用 host transport，既有 Agent 的 session、
@@ -2463,9 +2470,8 @@ export function createLocalServices(options: {
     resolveSessionDirectories: async (target) =>
       (await projectService.resolveSessionDirectories({ ...target, taskId: target.sessionId }))
         .additionalDirectories,
-    ...(agentAccountProviderConfigSource
-      ? { accountProviderConfigSource: agentAccountProviderConfigSource }
-      : {}),
+    accountProviderConfigSource: localAccountProviderConfigSource,
+    chatGptPlan,
     accountRequestAuthService,
     readRequestVerificationConfig: () =>
       codingPlanSubscriptionService.getRequestVerificationConfig(),
@@ -2596,7 +2602,10 @@ export function createLocalServices(options: {
             [ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY]: randomBytes(16).toString("hex"),
           };
         }
-      } else if (cuaPluginEnabled && (process.platform === "darwin" || process.platform === "win32")) {
+      } else if (
+        cuaPluginEnabled &&
+        (process.platform === "darwin" || process.platform === "win32")
+      ) {
         const brokerSocket =
           process.platform === "win32" ? getStableCuaPipeName() : resolveBrokerSocketPath();
         cuaProductHelperEnv = {

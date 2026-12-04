@@ -1,4 +1,5 @@
-import { PLUGIN_DISCOVERY_INPUT } from "@zcode/contracts";
+import { CHATGPT_PLAN_USER_INPUT, PLUGIN_DISCOVERY_INPUT } from "@zcode/contracts";
+import { isChatGptPlanProvider } from "@zcode/shared/chatgpt-plan";
 import { parseRuntimeInputPresentation } from "@zcode/contracts";
 import {
   unpublishedPermissionGrants,
@@ -117,7 +118,13 @@ export async function steerTurn(
     });
   }
 
-  if (!activeTurn.steerable) {
+  // 引导输入会并入正在运行的请求。外部来源不能借用前一条桌面输入的套餐权限。
+  const canGuideChatGptPlan =
+    !activeTurn.traceContext[CHATGPT_PLAN_USER_INPUT] ||
+    !isChatGptPlanProvider(this.getSessionModelSelection()?.providerId) ||
+    request.intent?.[CHATGPT_PLAN_USER_INPUT] ||
+    request.traceContext?.[CHATGPT_PLAN_USER_INPUT];
+  if (!activeTurn.steerable || (request.delivery !== "queue" && !canGuideChatGptPlan)) {
     return await this.rejectTurnSteer("turn_not_steerable", {
       activeTurn,
       expectedTurnId: request.expectedTurnId,

@@ -29,6 +29,7 @@ export type ZCodeAgentV4ClientMode = "desktop-continuous" | "web-remote-replayab
 export interface ZCodeAgentV4ConnectionContext {
   connectionId: string;
   clientMode: ZCodeAgentV4ClientMode;
+  localDesktopOwner?: true;
   role?: "terminal-client" | "trusted-host-relay";
   /**
    * 这条连接的 clientHello 声明了认得 `workflowRun.*` 键级增量。与 `clientMode` 同族：
@@ -86,6 +87,7 @@ export function readTrustedZCodeAgentV4Connection(
   return {
     connectionId: context.connectionId,
     clientMode: context.clientMode,
+    ...(context.localDesktopOwner === true ? { localDesktopOwner: true } : {}),
     // 只认 true：缺席与 false 都是「旧消费者」，键在场与否是下游读端的判据。
     ...(context.workflowRunDeltas === true ? { workflowRunDeltas: true } : {}),
     ...(context.pluginDiscoveryUi === true ? { pluginDiscoveryUi: true } : {}),
@@ -307,6 +309,9 @@ export function createZCodeAgentConnectionScope(
     return {
       connectionId: context.connectionId,
       clientMode: context.clientMode,
+      ...(role === "terminal-client" && context.localDesktopOwner
+        ? { localDesktopOwner: true }
+        : {}),
       ...(clientWorkflowRunDeltas ? { workflowRunDeltas: true } : {}),
       ...(role === "terminal-client" && pluginDiscoveryUiSupported
         ? { pluginDiscoveryUi: true }

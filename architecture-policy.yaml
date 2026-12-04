@@ -2064,6 +2064,35 @@ modules:
     layers: {adapters: .}
     owner: agent
 
+  # chatgpt-plan-contract：由 architecture:adopt 登记
+  - id: chatgpt-plan-contract
+    roots:
+      - packages/shared/src/chatgpt-plan
+    managed: true
+    requires: []
+    publicEntrypoints:
+      - packages/shared/src/chatgpt-plan/contract.ts
+    layers:
+      contract: .
+    owner: model-provider
+  # desktop-chatgpt-plan：由 architecture:adopt 登记
+  - id: desktop-chatgpt-plan
+    roots:
+      - packages/desktop/src/chatgpt-plan
+      - packages/desktop/src/host/chatgpt-plan
+    managed: true
+    requires:
+      - chatgpt-plan-contract
+      - credential-security
+      - shared
+    publicEntrypoints:
+      - packages/desktop/src/chatgpt-plan/index.ts
+      - packages/desktop/src/chatgpt-plan/contract.ts
+      - packages/desktop/src/host/chatgpt-plan/index.ts
+    layers:
+      adapters: .
+    owner: model-provider
+
 global:
   # 临时时间戳（2026-09-10）：unmanaged-new-file 只约束此日期之后首次入库的文件。
   # 基于领先 staging 很多的分支开工时，merge-base 之前的"新增"文件不应被追溯。
@@ -2461,6 +2490,10 @@ exceptions:
       - packages/shared/src/conversation-telemetry/conversationTelemetryEngine.ts
       - packages/shared/src/conversation-telemetry/messageTelemetry.ts
     reason: Preserve the two original file-length annotations while relocating the existing implementation.
+  - id: chatgpt-plan-existing-provider-access-schema
+    rule: unmanaged-new-file
+    paths: [packages/provider/src/config/provider-data-schema.ts]
+    reason: Existing upstream Provider schema owns the access union; the local ChatGPT plan tag extends that contract here.
   - id: host-service-telemetry-existing-file
     rule: unmanaged-new-file
     paths: [packages/desktop/src/host/hostServiceResourceTelemetry.ts]

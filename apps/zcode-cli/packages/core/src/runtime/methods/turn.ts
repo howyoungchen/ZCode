@@ -1,4 +1,5 @@
 import {
+  CHATGPT_PLAN_USER_INPUT,
   PLUGIN_DISCOVERY_INPUT,
   beginLocalTurnPreparation,
   type LocalTtftDetail,
@@ -187,7 +188,7 @@ export async function executeTurnCommand(
         turnNumber: this.turnNumber,
       },
     });
-  const turnTraceContext = inputOrigin
+  const inputTraceContext = inputOrigin
     ? {
         ...baseTurnTraceContext,
         attributes: {
@@ -196,6 +197,9 @@ export async function executeTurnCommand(
         },
       }
     : baseTurnTraceContext;
+  const turnTraceContext = options?.intent?.[CHATGPT_PLAN_USER_INPUT]
+    ? { ...inputTraceContext, [CHATGPT_PLAN_USER_INPUT]: true as const }
+    : inputTraceContext;
   const traceId = turnTraceContext.traceId;
   const turnStartedAtMs = Date.now();
   const targetRunInputID = options?.inputId ?? String(turnId);

@@ -6,6 +6,7 @@ import {
   type ModelConfigRules,
 } from "./config/index.js";
 import type { AccountProviderStates } from "./account-provider-state.js";
+import type { ChatGptPlanCatalog, ChatGptPlanHostPort } from "@zcode/shared/chatgpt-plan";
 
 export interface ProviderSource<TSnapshot> {
   read(): Promise<TSnapshot>;
@@ -29,6 +30,37 @@ export interface AccountProviderConfigSnapshot {
   readonly basedOnZCodeBuiltinRevision: string;
   readonly providers: ProviderConfigMap;
   readonly states?: AccountProviderStates;
+  readonly chatGptPlan?: ChatGptPlanCatalog;
+}
+
+export function withChatGptPlanCatalog(
+  source: ProviderSource<AccountProviderConfigSnapshot> & {
+    refresh(reason: string): Promise<AccountProviderConfigSnapshot>;
+  },
+  plan: Pick<ChatGptPlanHostPort, "getCatalog" | "onDidChange">,
+) {
+  const project = (account: AccountProviderConfigSnapshot): AccountProviderConfigSnapshot => {
+    const catalog = plan.getCatalog();
+    return catalog
+      ? {
+          ...account,
+          revision: account.revision + ":chatgpt:" + catalog.revision,
+          chatGptPlan: catalog,
+        }
+      : account;
+  };
+  return {
+    read: async () => project(await source.read()),
+    refresh: async (reason: string) => project(await source.refresh(reason)),
+    onDidChange(listener: (reason: string) => void) {
+      const disposeSource = source.onDidChange(listener);
+      const disposePlan = plan.onDidChange(() => listener("chatgpt-plan-changed"));
+      return () => {
+        disposePlan();
+        disposeSource();
+      };
+    },
+  };
 }
 
 /** 首次 Account 事实尚未到达时，基于当前 Built-in 生成可发布的 fail-closed Overlay。 */
@@ -106,5 +138,6 @@ function freezeAccountProviderConfigSnapshot(
     basedOnZCodeBuiltinRevision: snapshot.basedOnZCodeBuiltinRevision,
     providers: snapshot.providers,
     ...(snapshot.states ? { states: snapshot.states } : {}),
+    ...(snapshot.chatGptPlan ? { chatGptPlan: snapshot.chatGptPlan } : {}),
   });
 }

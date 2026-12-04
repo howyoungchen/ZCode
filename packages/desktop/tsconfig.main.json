@@ -10,6 +10,7 @@
   },
   "include": [
     "src/main",
+    "src/chatgpt-plan",
     "src/shared",
     "src/scheduler",
     "src/extension-host",

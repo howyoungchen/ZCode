@@ -227,6 +227,7 @@ export class ProviderRegistryService {
           personalModels: config.personalModels,
           accountProviders: account.providers,
           accountStates: account.states,
+          chatGptPlan: account.chatGptPlan,
           personalProviderOrder: config.personalProviderOrder,
         });
         this.#registry.replace(resolution.registryProviders, [...reasons].join(","));
@@ -311,5 +312,6 @@ function freezeAccountSnapshot(
     basedOnZCodeBuiltinRevision: snapshot.basedOnZCodeBuiltinRevision,
     providers: snapshot.providers,
     ...(snapshot.states ? { states: snapshot.states } : {}),
+    ...(snapshot.chatGptPlan ? { chatGptPlan: snapshot.chatGptPlan } : {}),
   });
 }

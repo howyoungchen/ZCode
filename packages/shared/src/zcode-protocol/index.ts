@@ -36,6 +36,7 @@ export { conversationQuoteSchema, conversationQuotesSchema } from "../conversati
 // 上述旧协议 client/server 组删除时，本文件整体删除。
 // 注：外部零消费 schema 多为存活 schema 联合的内部依赖，随宿主文件一起处理，勿单删。
 import { z } from "zod";
+import { chatGptPlanCatalogSchema } from "@zcode/shared/chatgpt-plan";
 import { accountProviderUnavailableReasonSchema } from "../account-provider-state.js";
 import { bashOutputDisplaySchema } from "../bash-output-display.js";
 import { zcodeAutomationBotDeliveryTargetSchema } from "../bots.js";
@@ -2727,6 +2728,7 @@ export type ZCodeProviderTestModelConnectivityResult = z.infer<
 export const zcodeProviderUpdateAccountConfigParamsSchema = z
   .object({
     revision: nonEmptyString,
+    chatGptPlan: chatGptPlanCatalogSchema.optional(),
     basedOnZCodeBuiltinRevision: nonEmptyString,
     // Provider Config 的字段校验由 @zcode/provider 负责；协议层只约束可传输信封。
     providers: z.record(z.string(), z.unknown()),
@@ -2981,6 +2983,7 @@ export const zcodeProviderRuntimeHeadersRequestReasonSchema = z.enum(requestVeri
 export const zcodeProviderRuntimeHeadersRequestParamsSchema = z
   .object({
     requestId: nonEmptyString,
+    localChatGptPlanInput: z.literal(true).optional(),
     sessionId: nonEmptyString,
     turnId: nonEmptyString.optional(),
     workspace: zcodeWorkspaceRefSchema,

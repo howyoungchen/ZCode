@@ -27,7 +27,24 @@ import {
   ZAI_PROVIDER_ID,
 } from "@zcode/shared";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import {
+  CHATGPT_PLAN_CONNECTIONS_URL,
+  CHATGPT_PLAN_TERMS_URL,
+  CHATGPT_PLAN_USAGE_URL,
+  type ChatGptPlanAction,
+  type ChatGptPlanPlatformPort,
+  type ChatGptPlanStatus,
+} from "@zcode/shared/chatgpt-plan";
 import { Button } from "@/components/ui/button.js";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog.js";
+import chatGptSignInLogo from "@/assets/provider-icons/chatgpt-sign-in-logo.svg";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
 import { useModelProviders } from "@/hooks/useModelProviders.js";
 import { resolveEntitledAccountProviderAccess } from "@/lib/accountProviderAccess.js";
@@ -1162,6 +1179,9 @@ export function ModelProviderSection({
       onSelectNavItem={handleSelectNavItem}
       onReorderProviderIds={handleReorderProviderIds}
       reorderableProviderIds={reorderableProviderIds}
+      connectionPanel={
+        platform.chatGptPlan ? <ChatGptPlanConnection port={platform.chatGptPlan} /> : undefined
+      }
     >
       {(invalidProviderTarget || navigationUnavailable) && !templatePickerOpen ? (
         <p role="alert" className="mb-3 text-ui-base text-destructive">
@@ -1247,5 +1267,216 @@ export function ModelProviderSection({
         />
       )}
     </ModelProviderSectionLayout>
+  );
+}
+
+function ChatGptPlanConnection({ port }: { port: ChatGptPlanPlatformPort }) {
+  const { intl } = useZCodeIntl();
+  const { openExternal } = usePlatform();
+  const [status, setStatus] = useState<ChatGptPlanStatus>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let disposed = false;
+    let heardChange = false;
+    const unsubscribe = port.onDidChange((next) => {
+      heardChange = true;
+      setStatus(next);
+    });
+    void port
+      .call("read")
+      .then((next) => {
+        if (!disposed && !heardChange) setStatus(next);
+      })
+      .catch(() => {
+        if (!disposed && !heardChange) setFailed(true);
+      });
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
+  }, [port]);
+
+  const request = (action: ChatGptPlanAction) => {
+    setFailed(false);
+    void port.call(action).catch(() => setFailed(true));
+  };
+  const connected = status?.phase === "connected";
+  const busy = status?.phase === "connecting" || status?.phase === "disconnecting";
+  return (
+    <section
+      className="space-y-3 rounded-xl border border-border bg-card p-4"
+      data-testid="chatgpt-plan-card"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <h3 className="text-ui-base font-semibold">
+            {intl.formatMessage({ id: "chatgptPlan.title" })}
+          </h3>
+          {connected ? (
+            <p className="break-all text-ui-sm text-foreground-subtle">
+              {status.email ?? intl.formatMessage({ id: "chatgptPlan.connected" })}
+            </p>
+          ) : (
+            <p className="text-ui-sm text-foreground-subtle">
+              {intl.formatMessage({ id: "chatgptPlan.description" })}
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {connected ? (
+            <>
+              <Button type="button" size="sm" variant="outline" onClick={() => request("refresh")}>
+                {intl.formatMessage({ id: "chatgptPlan.refresh" })}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                data-testid="chatgpt-plan-disconnect"
+                onClick={() => request("disconnect")}
+              >
+                {intl.formatMessage({ id: "chatgptPlan.disconnect" })}
+              </Button>
+            </>
+          ) : status?.phase === "connecting" ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="chatgpt-plan-cancel"
+              onClick={() => request("cancel")}
+            >
+              {intl.formatMessage({ id: "common.cancel" })}
+            </Button>
+          ) : (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                className="border border-white/30 bg-black text-white hover:bg-neutral-800"
+                disabled={busy}
+                data-oai-siwc-button=""
+                data-testid="chatgpt-plan-connect"
+                onClick={() => request("connect")}
+              >
+                <img src={chatGptSignInLogo} alt="" className="size-4" />
+                {intl.formatMessage({ id: "chatgptPlan.connect" })}
+              </Button>
+              {status?.hasRegistration && !busy ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  data-oai-siwc-button=""
+                  onClick={() => request("connectNew")}
+                >
+                  {intl.formatMessage({ id: "chatgptPlan.anotherAccount" })}
+                </Button>
+              ) : null}
+              {status?.hasSession && !busy ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => request("disconnect")}
+                >
+                  {intl.formatMessage({ id: "chatgptPlan.disconnect" })}
+                </Button>
+              ) : null}
+            </>
+          )}
+        </div>
+      </div>
+      {connected ? null : (
+        <div className="space-y-1 text-ui-sm text-foreground-subtle">
+          <p>{intl.formatMessage({ id: "chatgptPlan.privacy" })}</p>
+          <button
+            type="button"
+            className="text-icon-blue underline"
+            onClick={() => openExternal(CHATGPT_PLAN_TERMS_URL)}
+          >
+            {intl.formatMessage({ id: "chatgptPlan.terms" })}
+          </button>
+        </div>
+      )}
+      {status?.phase === "connecting" ? (
+        <p role="status" className="text-ui-sm text-foreground-subtle">
+          {intl.formatMessage({ id: "chatgptPlan.waiting" })}
+        </p>
+      ) : null}
+      {failed || status?.issue ? (
+        <p role="status" className="text-ui-sm text-foreground-subtle">
+          {intl.formatMessage({
+            id: "chatgptPlan.issue." + (failed ? "unavailable" : status?.issue),
+          })}
+        </p>
+      ) : null}
+      {connected ||
+      status?.issue === "revocationUnconfirmed" ||
+      status?.issue === "storageUnavailable" ? (
+        <div className="flex flex-wrap gap-x-4 gap-y-2 text-ui-sm">
+          <button
+            type="button"
+            className="text-icon-blue underline"
+            onClick={() => openExternal(CHATGPT_PLAN_USAGE_URL)}
+          >
+            {intl.formatMessage({ id: "chatgptPlan.manageUsage" })}
+          </button>
+          <button
+            type="button"
+            className="text-icon-blue underline"
+            onClick={() => openExternal(CHATGPT_PLAN_CONNECTIONS_URL)}
+          >
+            {intl.formatMessage({ id: "chatgptPlan.manageConnection" })}
+          </button>
+        </div>
+      ) : null}
+      {status?.catalog?.models.length ? (
+        <details className="text-ui-sm text-foreground-subtle">
+          <summary className="cursor-pointer" data-testid="chatgpt-plan-models">
+            {intl.formatMessage(
+              { id: "chatgptPlan.availableModels" },
+              { count: status.catalog.models.length },
+            )}
+          </summary>
+          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+            {status.catalog.models.map((model) => (
+              <li key={model.id}>{model.name}</li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      <Dialog
+        open={status?.welcomePending === true}
+        onOpenChange={(open) => {
+          if (!open) request("acknowledgeWelcome");
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{intl.formatMessage({ id: "chatgptPlan.welcomeTitle" })}</DialogTitle>
+            <DialogDescription>
+              {intl.formatMessage({ id: "chatgptPlan.welcomeDescription" })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => openExternal(CHATGPT_PLAN_USAGE_URL)}
+            >
+              {intl.formatMessage({ id: "chatgptPlan.manageUsage" })}
+            </Button>
+            <Button
+              type="button"
+              data-testid="chatgpt-plan-acknowledge"
+              onClick={() => request("acknowledgeWelcome")}
+            >
+              {intl.formatMessage({ id: "chatgptPlan.welcomeAcknowledge" })}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
   );
 }

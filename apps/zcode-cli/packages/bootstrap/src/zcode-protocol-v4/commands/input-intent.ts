@@ -1,4 +1,8 @@
-import { PLUGIN_DISCOVERY_INPUT, type TurnInputIntentMetadata } from "@zcode/contracts";
+import {
+  CHATGPT_PLAN_USER_INPUT,
+  PLUGIN_DISCOVERY_INPUT,
+  type TurnInputIntentMetadata,
+} from "@zcode/contracts";
 import type { ModelSelection } from "@zcode/shared";
 import type {
   AttachmentRef,
@@ -57,6 +61,7 @@ export function inputIntentMetadata(
       : undefined;
   return {
     ...(envelope.pluginDiscoveryUi === true ? { [PLUGIN_DISCOVERY_INPUT]: true as const } : {}),
+    ...(envelope.localChatGptPlanInput ? { [CHATGPT_PLAN_USER_INPUT]: true as const } : {}),
     ...((envelope.inputOrigin ?? options.inputOrigin)
       ? { inputOrigin: envelope.inputOrigin ?? options.inputOrigin }
       : {}),
@@ -107,6 +112,7 @@ export function inputIntentMetadataFromCanonical(
     canonical.provenance?.sourceCommandId ?? canonical.sourceCommandId;
   return {
     ...(envelope.pluginDiscoveryUi === true ? { [PLUGIN_DISCOVERY_INPUT]: true as const } : {}),
+    ...(envelope.localChatGptPlanInput ? { [CHATGPT_PLAN_USER_INPUT]: true as const } : {}),
     ...((envelope.inputOrigin ?? canonical.inputOrigin)
       ? { inputOrigin: envelope.inputOrigin ?? canonical.inputOrigin }
       : {}),
@@ -145,8 +151,10 @@ export function inputIntentMetadataFromCanonical(
 export function inputIntentMetadataFromQueueItem(
   item: QueueItem,
   canonicalText: string,
+  locallyActivated?: true,
 ): TurnInputIntentMetadata {
   return {
+    ...(locallyActivated ? { [CHATGPT_PLAN_USER_INPUT]: true as const } : {}),
     ...(item.inputOrigin ? { inputOrigin: item.inputOrigin } : {}),
     ...(item.conversationQuotes ? { conversationQuotes: item.conversationQuotes } : {}),
     ...(item.botGroupSource ? { botGroupSource: item.botGroupSource } : {}),

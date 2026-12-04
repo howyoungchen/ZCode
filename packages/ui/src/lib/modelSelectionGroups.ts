@@ -6,11 +6,13 @@ import {
   type ZCodeProvider,
 } from "@zcode/shared";
 import type { ModelSelectionView } from "@zcode/services";
+import { isChatGptPlanProvider } from "@zcode/shared/chatgpt-plan";
 import type { ModelSelectGroup } from "@/ModelConfigSelect.js";
 import { decodeCustomModelValue, encodeCustomModelValue } from "@/lib/zcodeCustomModelValue.js";
 import { shouldShowModelVisionBadge } from "@/lib/modelVisionBadge.js";
 
 export interface ModelProviderGroupLabelOptions {
+  chatGptPlanLabel?: string;
   apiKeyLabel?: string;
   apiKeyBadgeLabel?: string;
   codingPlanLabel?: string;
@@ -36,6 +38,8 @@ export function buildRegistryModelSelectGroups(
   labels: ModelProviderGroupLabelOptions = {},
 ): ModelSelectGroup[] {
   return view.providers.flatMap((provider) => {
+    const chatGptPlan = isChatGptPlanProvider(provider.providerId);
+    if (chatGptPlan && !labels.chatGptPlanLabel) return [];
     if (!supportsRegistryApiFormat(selectedProvider, provider.config.api?.type)) {
       return [];
     }
@@ -47,6 +51,7 @@ export function buildRegistryModelSelectGroups(
 
     // 合并菜单仍需区分同名供应商的接入方式；API 标识直接来自 access，不能从名称猜测。
     const labelBadge =
+      (chatGptPlan ? labels.chatGptPlanLabel : undefined) ??
       accountPresentation?.labelBadge ??
       (provider.config.access?.type === "api-key" ||
       provider.config.access?.type === "zhipu-coding-plan-api-key"
@@ -60,10 +65,10 @@ export function buildRegistryModelSelectGroups(
         ...(provider.config.logo ? { logo: provider.config.logo } : {}),
         ...(labelBadge ? { labelBadge } : {}),
         ...(accountPresentation ? { directItems: true } : {}),
-        items: provider.models.map(({ modelId, config }) => ({
+        items: provider.models.map(({ modelId, displayName, config }) => ({
           key: `registry-provider:${provider.providerId}:${modelId}`,
           value: encodeCustomModelValue(provider.providerId, modelId),
-          name: modelId,
+          name: displayName ?? modelId,
           ...(shouldShowModelVisionBadge(
             modelId,
             config.properties?.inputFormat?.supportsImage,

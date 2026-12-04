@@ -1,5 +1,20 @@
 # Desktop Auth/Config E2E Cases
 
+## ChatGPT 套餐登录
+
+| 用例 | 候选用例 | 验收重点 | 状态 |
+| --- | --- | --- | --- |
+| SIWC-01–03 | `auth-config/login/manual-review/pending/chatgpt-plan.test.ts` | 系统浏览器入口、回调校验、模型选择、公开 Responses、退出与返登 | Linux Electron 合成端到端通过，保留候选状态 |
+| SIWC-04、SIWC-05 | [ChatGPT 套餐规格](../fork/chatgpt-plan.md#影响与验收边界) | 来源门禁、短期凭据和额度处理 | 桌面回放验证凭据续期与旋转。CLI 回归验证凭据缺失、额度耗尽和流中断处理 |
+
+从仓库根目录运行合成回放。OpenAI 登录、模型列表和推理均使用合成响应。
+
+```bash
+ZCODE_E2E_MANUAL_REVIEW=1 \
+E2E_PROVIDER_REPLAY_FIXTURE_PATH="$PWD/packages/desktop/test/e2e/fixtures/upstream/auth-config/chatgpt-plan.json" \
+pnpm --filter @zcode/desktop test:e2e -- --spec ./test/e2e/auth-config/login/manual-review/pending/chatgpt-plan.test.ts
+```
+
 MR 凭据修复回归：`auth-config/credentials/manual-review/pending/system-credential-owner.test.ts` 增加 800,000
 字符经真实 Main/Host 往返，以及超出 UTF-8 明文边界后的正常读写断言。CLI 凭据回归
 覆盖非法回复终态、迁移文件锁释放、历史空白密钥和无系统库的受管文件密钥。

@@ -2,6 +2,7 @@
 export const forkFeatures = Object.freeze({
   officialAccount: false,
   codingPlan: false,
+  chatGptPlan: true,
   rewards: false,
   marketing: false,
   automaticOccupationOnboarding: false,

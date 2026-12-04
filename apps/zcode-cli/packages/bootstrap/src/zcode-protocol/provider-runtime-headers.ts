@@ -1,4 +1,6 @@
 import { requestVerificationTimeoutMessage } from "@zcode/shared";
+import { CHATGPT_PLAN_USER_INPUT } from "@zcode/contracts";
+import { isChatGptPlanProvider } from "@zcode/shared/chatgpt-plan";
 import { randomUUID } from "node:crypto";
 import {
   zcodeProtocolMethods,
@@ -41,6 +43,10 @@ export function createProviderRuntimeHeadersPort(
             workspace,
             modelSelection: { providerId: input.providerId, modelId: input.modelId },
             providerId: input.providerId,
+            ...(isChatGptPlanProvider(input.providerId) &&
+            input.traceContext[CHATGPT_PLAN_USER_INPUT]
+              ? { localChatGptPlanInput: true as const }
+              : {}),
             ...(input.accountAccess ? { accountAccess: input.accountAccess } : {}),
             ...(input.expectedAccountScope
               ? { expectedAccountScope: input.expectedAccountScope }

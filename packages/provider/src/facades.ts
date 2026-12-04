@@ -183,6 +183,7 @@ export interface ProviderSettingsCreationResult {
 
 export interface ModelSelectionModelView {
   readonly modelId: ModelId;
+  readonly displayName?: string;
   readonly config: RegistryModelConfigObject;
 }
 
@@ -583,6 +584,7 @@ export function projectModelSelectionProviderView(
       provider.models.map((model) =>
         Object.freeze({
           modelId: model.modelId,
+          ...(model.displayName ? { displayName: model.displayName } : {}),
           config: serializeRegistryModelConfig(model.config),
         }),
       ),

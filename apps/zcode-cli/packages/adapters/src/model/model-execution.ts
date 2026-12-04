@@ -1,4 +1,5 @@
 import { withoutRequestVerificationHeaders } from "@zcode/shared";
+import { CHATGPT_PLAN_API, chatGptPlanUnavailableMessage } from "@zcode/shared/chatgpt-plan";
 /* eslint-disable max-lines -- AI SDK 模型执行装配集中维护 provider factory、鉴权和网络错误适配，拆分会让状态同步更脆弱。 */
 // ============================================================
 // Vercel AI SDK model execution
@@ -14,13 +15,15 @@ import {
   type ModelOptionValues,
 } from "@zcode/model-option-map";
 import {
+  ModelErrorCode,
+  ModelProtocolError,
   type Logger,
   type ModelId,
   type ModelProviderId,
   type ModelRequestAuth,
   type ProviderEndpointRoutingPort,
 } from "@zcode/contracts";
-import type { RegistryProviderConfig } from "@zcode/provider";
+import { isApiKeyAccess, type RegistryProviderConfig } from "@zcode/provider";
 import { withOpenRouterAttributionHeaders } from "@zcode/shared";
 import { createAnthropicCompatFetch } from "./anthropic-stream-compat.js";
 import { createModelRequestSecurityState } from "./request-security-edition/index.js";
@@ -303,24 +306,29 @@ export class AiSdkModelExecution {
       providerId,
     );
     // ID 属于当前 attempt，不能放入按 Provider 缓存的 transport，避免切换账号后串用。
-    const providerTransport = this.endpointRoutingPort
-      ? createProviderEndpointRoutingFetch({
-          fetch: networkTransport,
-          routingPort: this.endpointRoutingPort,
-          apiKeyId,
-        })
-      : networkTransport;
+    const isChatGptPlan = providerConfig.access.type === "chatgpt-plan";
+    const providerTransport =
+      this.endpointRoutingPort && !isChatGptPlan
+        ? createProviderEndpointRoutingFetch({
+            fetch: networkTransport,
+            routingPort: this.endpointRoutingPort,
+            apiKeyId,
+          })
+        : networkTransport;
     const requestTransport = this.requestSecurity.protectTransport({
       providerId,
       providerConfig,
       transport: providerTransport,
     });
-    const fetch = createProviderBusinessErrorFetch({
+    const businessErrorFetch = createProviderBusinessErrorFetch({
       fetch: requestTransport,
       providerId,
       providerKind: providerConfig.kind,
       streamTiming,
     });
+    const fetch = isChatGptPlan
+      ? createChatGptPlanResponsesFetch(businessErrorFetch)
+      : businessErrorFetch;
     const optionFetch =
       optionMaps && optionValues
         ? createModelOptionMapFetch({
@@ -405,7 +413,7 @@ function toAiSdkProviderConfig(
   config: RegistryProviderConfig,
 ): AiSdkProviderConfig {
   const common = {
-    ...(config.access.type !== "zhipu-account" && config.access.apiKey
+    ...(isApiKeyAccess(config.access) && config.access.apiKey
       ? { apiKey: config.access.apiKey }
       : {}),
     baseURL: config.api.baseUrl,
@@ -461,9 +469,15 @@ function applyModelRequestAuth(
   const staticHeaders = withoutRequestVerificationHeaders(providerConfig.headers);
   // 账号动态身份头必须先清理静态认证头，避免 SDK 优先使用旧凭据。
   const headers =
-    providerConfig.access.type === "zhipu-account"
+    providerConfig.access.type === "zhipu-account" || providerConfig.access.type === "chatgpt-plan"
       ? withoutModelAuthHeaders(staticHeaders)
       : staticHeaders;
+  if (providerConfig.access.type === "chatgpt-plan" && !requestAuth.apiKey) {
+    throw new ModelProtocolError(
+      ModelErrorCode.ModelRequestAuthMissing,
+      chatGptPlanUnavailableMessage(),
+    );
+  }
   return {
     ...providerConfig,
     ...(requestAuth.apiKey ? { apiKey: requestAuth.apiKey } : {}),
@@ -1051,7 +1065,9 @@ function detectProviderBusinessSseFrameFailure(frame: string):
     return undefined;
   }
 
-  const businessFailure = readProviderBusinessFailureFromBody(body);
+  const businessFailure = readProviderBusinessFailureFromBody(
+    body.type === "response.failed" ? body.response : body,
+  );
   if (businessFailure) {
     return {
       ...businessFailure,
@@ -1100,6 +1116,117 @@ function readSseFrame(frame: string): { data?: string; event?: string } {
   return {
     data: dataLines.length === 0 ? undefined : dataLines.join("\n"),
     event,
+  };
+}
+
+const CHATGPT_PLAN_RESPONSES_URL = CHATGPT_PLAN_API + "/responses";
+const UNSUPPORTED_PLAN_FIELDS = [
+  "background",
+  "conversation",
+  "max_output_tokens",
+  "max_tool_calls",
+  "metadata",
+  "moderation",
+  "multi_agent",
+  "previous_response_id",
+  "prompt",
+  "prompt_cache_retention",
+  "safety_identifier",
+  "service_tier",
+  "temperature",
+  "top_logprobs",
+  "top_p",
+  "truncation",
+  "user",
+] as const;
+
+export function createChatGptPlanResponsesFetch(fetch: ProviderFetch): ProviderFetch {
+  return async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const body = typeof init?.body === "string" ? safeParseRecord(init.body) : undefined;
+    if (
+      url !== CHATGPT_PLAN_RESPONSES_URL ||
+      init?.method?.toUpperCase() !== "POST" ||
+      !body ||
+      !Array.isArray(body.input)
+    ) {
+      throw new ModelProtocolError(
+        ModelErrorCode.InvalidModelRequest,
+        "Invalid ChatGPT plan Responses request.",
+      );
+    }
+    const streaming = body.stream === true;
+    for (const key of UNSUPPORTED_PLAN_FIELDS) delete body[key];
+    const tools = Array.isArray(body.tools)
+      ? body.tools.filter((item) => {
+          const type = asRecord(item)?.type;
+          return type === "function" || type === "custom";
+        })
+      : [];
+    delete body.tools;
+    // Plan 预览协议把本地函数定义放在 developer 的 additional_tools 项。
+    body.input = [
+      ...(tools.length ? [{ type: "additional_tools", role: "developer", tools }] : []),
+      ...body.input.map((item: unknown) => {
+        const message = asRecord(item);
+        return message?.role === "system" ? { ...message, role: "developer" } : item;
+      }),
+    ];
+    const response = await fetch(input, {
+      ...init,
+      redirect: "error",
+      body: JSON.stringify({ ...body, store: false, stream: true }),
+    });
+    if (!response.ok) return response;
+    if (!response.body || !responseMayContainSseBusinessError(response))
+      throw new ModelProtocolError(
+        ModelErrorCode.InvalidModelResponse,
+        "Expected a ChatGPT plan event stream.",
+      );
+
+    const decoder = new TextDecoder();
+    let pending = "";
+    let completed: Record<string, unknown> | undefined;
+    const observeEvents = (text: string, final = false) => {
+      const frames = (pending + text).split(SSE_FRAME_SEPARATOR_PATTERN);
+      pending = final ? "" : (frames.pop() ?? "");
+      for (const frame of frames) {
+        const data = readSseFrame(frame).data;
+        const event = data ? safeParseRecord(data) : undefined;
+        if (event?.type === "response.completed") completed = asRecord(event.response);
+        if (event?.type === "response.incomplete" || event?.type === "response.failed") {
+          throw new ModelProtocolError(
+            ModelErrorCode.InvalidModelResponse,
+            "ChatGPT plan did not complete the response.",
+          );
+        }
+      }
+    };
+    const verified = response.body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          observeEvents(decoder.decode(chunk, { stream: true }));
+          if (streaming) controller.enqueue(chunk);
+        },
+        flush() {
+          observeEvents(decoder.decode(), true);
+          if (!completed) {
+            throw new ModelProtocolError(
+              ModelErrorCode.InvalidModelResponse,
+              "ChatGPT plan stream ended without response.completed.",
+            );
+          }
+        },
+      }),
+    );
+    const headers = new Headers(response.headers);
+    headers.delete("content-length");
+    headers.delete("content-encoding");
+    if (streaming) return new Response(verified, { status: response.status, headers });
+    // SDK 的非流式调用（如标题）仍经过同一条流式 HTTP 路径，只把完成事件投影成 SDK 所需的 JSON。
+    await verified.pipeTo(new WritableStream());
+    headers.set("content-type", "application/json");
+    return new Response(JSON.stringify(completed), { status: response.status, headers });
   };
 }
 

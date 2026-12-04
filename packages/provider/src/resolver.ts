@@ -1,6 +1,11 @@
 /* oxlint-disable eslint(max-lines) -- Resolver 同时产出 Settings 分层结果与唯一 Registry 完整类型证明。 */
 import type { z } from "zod";
 import type { completeModelConfigDataSchema } from "@zcode/shared/model-config";
+import {
+  CHATGPT_PLAN_API,
+  isChatGptPlanProvider,
+  type ChatGptPlanCatalog,
+} from "@zcode/shared/chatgpt-plan";
 import type {
   completeApiKeyAccessDataSchema,
   completeZhipuAccountAccessDataSchema,
@@ -9,11 +14,13 @@ import type {
 import type { ConfigValidationIssue } from "./config-overlay.js";
 import {
   type ApiKeyAccessConfig,
+  ChatGptPlanAccessConfig,
   ModelConfig,
   ModelConfigRules,
   type ZhipuAccountAccessConfig,
   type ModelId,
   ProviderConfig,
+  ProviderApiConfig,
   type ProviderConfigRule,
   ProviderConfigMap,
   type ProviderTemplateMap,
@@ -27,7 +34,8 @@ export type RegistryZhipuAccountAccessConfig = ZhipuAccountAccessConfig &
 
 export type RegistryProviderAccessConfig =
   | (ApiKeyAccessConfig & z.infer<typeof completeApiKeyAccessDataSchema>)
-  | RegistryZhipuAccountAccessConfig;
+  | RegistryZhipuAccountAccessConfig
+  | ChatGptPlanAccessConfig;
 
 export type RegistryProviderConfig = ProviderConfig &
   z.infer<typeof completeProviderConfigDataSchema> & {
@@ -42,21 +50,7 @@ export function serializeRegistryProviderConfig(
   return {
     group: config.group,
     ...(config.logo === undefined ? {} : { logo: config.logo }),
-    access:
-      config.access.type !== "zhipu-account"
-        ? {
-            type: config.access.type,
-            apiKey: config.access.apiKey,
-            ...(config.access.apiKeyManagementUrl === undefined
-              ? {}
-              : { apiKeyManagementUrl: config.access.apiKeyManagementUrl }),
-          }
-        : {
-            type: config.access.type,
-            accountType: config.access.accountType,
-            mode: config.access.mode,
-            entitled: config.access.entitled,
-          },
+    access: config.access.toJSON() as RegistryProviderConfigObject["access"],
     api: {
       type: config.api.type,
       baseUrl: config.api.baseUrl,
@@ -133,6 +127,7 @@ export interface ProviderConfigResolverInput {
   readonly personalModels: ModelConfigRules;
   readonly accountProviders: ProviderConfigMap;
   readonly accountStates?: AccountProviderStates;
+  readonly chatGptPlan?: ChatGptPlanCatalog;
   readonly personalProviderOrder?: readonly ProviderId[];
 }
 
@@ -162,6 +157,7 @@ export interface ResolvedProvider extends Pick<ProviderConfigRule, "templateId" 
 
 export interface ProviderModel {
   readonly modelId: ModelId;
+  readonly displayName?: string;
   readonly config: RegistryModelConfig;
 }
 
@@ -238,6 +234,8 @@ export class ProviderConfigResolver {
     for (const providerId of resolveProviderOrder(input, effectiveProviders)) {
       const rule = effectiveProviders.getRule(providerId)!;
       const { config, providerName } = rule;
+      // 套餐只接受本机账号目录的投影，配置文件无法创建或覆盖这种鉴权路由。
+      if (isChatGptPlanProvider(providerId) || config.access?.type === "chatgpt-plan") continue;
       // 账号不再支持总禁用；旧覆盖值不能让无开关的账号永久失效，其他资格仍正常校验。
       const enabled = config.access?.type === "zhipu-account" || (rule.enabled ?? true);
       const providerPath = ["providers", providerId];
@@ -354,6 +352,9 @@ export class ProviderConfigResolver {
       );
     }
 
+    const chatGptPlan =
+      input.chatGptPlan && projectChatGptPlan(input.chatGptPlan, input.zcodeBuiltinModelRules);
+    if (chatGptPlan) registryProviders.push(chatGptPlan);
     return Object.freeze({
       effectiveBuiltinProviders,
       effectiveProviders,
@@ -362,6 +363,73 @@ export class ProviderConfigResolver {
       issues: Object.freeze(issues),
     });
   }
+}
+
+function projectChatGptPlan(
+  catalog: ChatGptPlanCatalog,
+  rules: ModelConfigRules,
+): Provider | undefined {
+  if (catalog.models.length === 0) return undefined;
+  const apiType = "openai-responses";
+  const config = createRegistryProviderConfig(
+    new ProviderConfig({
+      group: "standard-personal",
+      logo: { type: "builtin", key: "openai" },
+      access: new ChatGptPlanAccessConfig(),
+      api: new ProviderApiConfig({ type: apiType, baseUrl: CHATGPT_PLAN_API }),
+      builtinModelIds: catalog.models.map(({ id }) => id),
+    }),
+  );
+  if (!config.ok) return undefined;
+  const models = catalog.models.flatMap(
+    ({ id, name, contextWindow, supportsImage, reasoningEfforts }) => {
+      const recommendation = rules.resolve({
+        providerId: catalog.providerId,
+        templateId: "openai",
+        modelId: id,
+        apiType,
+        baseUrl: CHATGPT_PLAN_API,
+      });
+      const model = createRegistryModelConfig(
+        ModelConfig.fromData({
+          enabled: true,
+          properties: {
+            contextWindow: contextWindow ?? recommendation.properties?.contextWindow ?? 128_000,
+            requiresMfjsToolSchema: false,
+            inputFormat: {
+              supportsText: true,
+              supportsImage:
+                supportsImage ?? recommendation.properties?.inputFormat?.supportsImage ?? false,
+              supportsPdf: recommendation.properties?.inputFormat?.supportsPdf ?? false,
+              supportsAudio: false,
+              supportsVideo: false,
+            },
+            outputFormat: { supportsText: true },
+            supportsToolCall: recommendation.properties?.supportsToolCall ?? true,
+            supportsJsonSchemaOutput: recommendation.properties?.supportsJsonSchemaOutput ?? false,
+            supportsMidConversationSystem: true,
+            supportsNativeWebSearch: false,
+          },
+          optionSpecs: {
+            reasoningLevel: {
+              values: ["default", ...(reasoningEfforts ?? [])],
+              map: reasoningEfforts?.some((effort) => effort !== "none")
+                ? 'reasoningLevel == "default" ? {"include": ["reasoning.encrypted_content"]} : reasoningLevel == "none" ? {"reasoning": {"effort": "none"}} : {"reasoning": {"effort": reasoningLevel}, "include": ["reasoning.encrypted_content"]}'
+                : "{}",
+            },
+            maxOutputTokens: {
+              max: recommendation.optionSpecs?.maxOutputTokens?.max ?? 16_384,
+              map: "{}",
+            },
+          },
+        }),
+      );
+      return model.ok ? [{ modelId: id, displayName: name, config: model.config }] : [];
+    },
+  );
+  return models.length
+    ? { providerId: catalog.providerId, providerName: "ChatGPT", config: config.config, models }
+    : undefined;
 }
 
 function uniqueInOrder(modelIds: readonly ModelId[]): readonly ModelId[] {

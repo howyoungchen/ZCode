@@ -83,6 +83,8 @@ import type {
 } from "@/hooks/useModelSelectionView.js";
 import { useProviderSettingsView } from "@/hooks/useProviderSettingsView.js";
 import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
+import { usePlatform } from "@/hooks/usePlatform.js";
+import { CHATGPT_PLAN_USAGE_URL, isChatGptPlanProvider } from "@zcode/shared/chatgpt-plan";
 import { useComposerConnectionSwitch } from "@/hooks/useComposerConnectionSwitch.js";
 import {
   buildComposerPlanGroups,
@@ -498,6 +500,10 @@ function V4ComposerModelControlsImpl({
   const providerSourcesLoading = providerSettingsRead.state.status !== "ready";
   // 配置面存活服务读（过渡归宿 = 配置面 v4 化）：连接方式选中键喂 BigModel Team Plan 门控豁免。
   const baseServices = useBaseWorkspaceServices();
+  const platform = usePlatform();
+  const chatGptPlanAvailable = Boolean(
+    platform.chatGptPlan && !isWebRemoteControl && !workspaceIdentity?.trim() && !remoteSessionId,
+  );
   const { settings: sharedSettings } = useSettings({ services: baseServices });
   const {
     entitlements,
@@ -541,7 +547,11 @@ function V4ComposerModelControlsImpl({
     [onConfigPickerOpenChange],
   );
 
-  const modelOption = modelSelectionView?.providers.some((provider) => provider.models.length > 0)
+  const modelOption = modelSelectionView?.providers.some(
+    (provider) =>
+      provider.models.length > 0 &&
+      (chatGptPlanAvailable || !isChatGptPlanProvider(provider.providerId)),
+  )
     ? ({
         id: "model",
         name: "Model",
@@ -877,6 +887,9 @@ function V4ComposerModelControlsImpl({
 
   const modelGroupLabels = useMemo(
     () => ({
+      ...(chatGptPlanAvailable
+        ? { chatGptPlanLabel: intl.formatMessage({ id: "chatgptPlan.badge" }) }
+        : {}),
       apiKeyLabel: intl.formatMessage({ id: "settings.modelProvider.apiKey" }),
       apiKeyBadgeLabel: intl.formatMessage({
         id: "settings.modelProvider.connectionMode.apiKeyBadge",
@@ -900,7 +913,7 @@ function V4ComposerModelControlsImpl({
         id: "settings.modelProvider.connectionMode.teamPlan",
       }),
     }),
-    [intl],
+    [chatGptPlanAvailable, intl],
   );
   const modelSelectGroups = useMemo<ModelSelectGroup[]>(() => {
     if (!modelSelectionView) return [];
@@ -1069,6 +1082,7 @@ function V4ComposerModelControlsImpl({
     workspacePath,
     workspaceIdentity,
     agentProvider: displayProvider,
+    modelGroupLabels,
     normalizedValue: normalizedModelValue,
     currentReasoningLevel: effectiveConfig?.thought,
     onSelectModel: handleModelValueChange,
@@ -1417,6 +1431,16 @@ function V4ComposerModelControlsImpl({
           focusSelectorOnClose={V4_COMPOSER_INPUT_SELECTOR}
           providerSubmenuClassName={providerSubmenuClassName}
         />
+      ) : null}
+      {chatGptPlanAvailable && isChatGptPlanProvider(selectedProviderId) ? (
+        <button
+          type="button"
+          className="min-w-0 truncate rounded-md px-1.5 text-ui-sm text-foreground-subtle underline hover:text-foreground"
+          onClick={() => platform.openExternal(CHATGPT_PLAN_USAGE_URL)}
+          title={intl.formatMessage({ id: "chatgptPlan.manageUsage" })}
+        >
+          {intl.formatMessage({ id: "chatgptPlan.using" })}
+        </button>
       ) : null}
       {forkFeatures.highspeed && highspeedPresented && highspeedExpiresAt !== undefined ? (
         <HighspeedCountdown expiresAt={highspeedExpiresAt} />

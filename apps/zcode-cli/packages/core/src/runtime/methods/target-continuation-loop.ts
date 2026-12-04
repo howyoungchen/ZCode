@@ -1,3 +1,4 @@
+import { CHATGPT_PLAN_USER_INPUT } from "@zcode/contracts";
 import {
   telemetryInputOrigin,
   TELEMETRY_INPUT_ORIGIN_ATTRIBUTE,
@@ -53,7 +54,7 @@ export async function runActiveTargetContinuationLoop(
   const originalTrace = options.traceContext ?? this.rootTraceContext;
   const inputOrigin = telemetryInputOrigin(options.intent, originalTrace.attributes);
   // continuationIntent 只在第一轮保留，来源则必须沿整个自动续跑的因果链传递。
-  const traceContext = inputOrigin
+  const inputTrace = inputOrigin
     ? {
         ...originalTrace,
         attributes: {
@@ -62,6 +63,9 @@ export async function runActiveTargetContinuationLoop(
         },
       }
     : originalTrace;
+  const traceContext = options.intent?.[CHATGPT_PLAN_USER_INPUT]
+    ? { ...inputTrace, [CHATGPT_PLAN_USER_INPUT]: true as const }
+    : inputTrace;
   let verifyBeforeContinue = options.verifyBeforeFirstContinue === true;
   let lastResult: TurnResult | null = null;
   let yieldToPendingCommands = options.yieldBeforeFirstContinue !== false;

@@ -1,4 +1,5 @@
 import { recordArmsCustomEventForE2E } from "@zcode/ui";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import {
   DesktopCommandIds,
   buildLocalMediaPreviewUrl,
@@ -15,6 +16,7 @@ export function createDesktopPlatform(options: {
   isLocalDevelopmentRuntime: boolean;
 }): IPlatformService {
   return {
+    chatGptPlan: forkFeatures.chatGptPlan ? window.zcode.chatGptPlan : undefined,
     onAppControlNavigation: (handler) =>
       registerAppControlNavigationHandler(
         {

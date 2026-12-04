@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "fixtures": [
+    {
+      "id": "e2e-chatgpt-plan-main",
+      "description": "本机 ChatGPT 套餐的 Responses 回放。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "模拟返登账号模型的流式推理，无需发出真实 OpenAI 请求。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/responses",
+        "bodyIncludes": [
+          "E2E_CHATGPT_PLAN_HELLO",
+          "\"model\":\"e2e-visible-model\"",
+          "\"store\":false",
+          "\"stream\":true"
+        ],
+        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": {
+          "content-type": "text/event-stream; charset=utf-8"
+        },
+        "body": "data: {\"type\":\"response.created\",\"response\":{\"id\":\"e2e-chatgpt-plan-main\",\"created_at\":1,\"model\":\"e2e-visible-model\",\"service_tier\":null}}\n\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"e2e-chatgpt-plan-main-message\",\"phase\":\"final_answer\"}}\n\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"e2e-chatgpt-plan-main-message\",\"content_index\":0,\"output_index\":0,\"delta\":\"E2E_CHATGPT_PLAN_OK\"}\n\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"e2e-chatgpt-plan-main-message\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"E2E_CHATGPT_PLAN_OK\",\"annotations\":[]}]}}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"e2e-chatgpt-plan-main\",\"object\":\"response\",\"created_at\":1,\"model\":\"e2e-visible-model\",\"status\":\"completed\",\"incomplete_details\":null,\"output\":[{\"type\":\"message\",\"id\":\"e2e-chatgpt-plan-main-message\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"E2E_CHATGPT_PLAN_OK\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":12,\"input_tokens_details\":{\"cached_tokens\":0},\"output_tokens\":4,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":16},\"service_tier\":null}}\n\n"
+      }
+    },
+    {
+      "id": "e2e-chatgpt-plan-title",
+      "description": "本机 ChatGPT 套餐的 Responses 回放。",
+      "metadata": {
+        "kind": "title",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "模拟返登账号模型的流式推理，无需发出真实 OpenAI 请求。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/responses",
+        "bodyIncludes": ["Generate a concise title", "\"model\":\"e2e-visible-model\""]
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": {
+          "content-type": "text/event-stream; charset=utf-8"
+        },
+        "body": "data: {\"type\":\"response.created\",\"response\":{\"id\":\"e2e-chatgpt-plan-title\",\"created_at\":1,\"model\":\"e2e-visible-model\",\"service_tier\":null}}\n\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"e2e-chatgpt-plan-title-message\",\"phase\":\"final_answer\"}}\n\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"e2e-chatgpt-plan-title-message\",\"content_index\":0,\"output_index\":0,\"delta\":\"{\\\"title\\\":\\\"ChatGPT plan E2E\\\"}\"}\n\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"e2e-chatgpt-plan-title-message\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"{\\\"title\\\":\\\"ChatGPT plan E2E\\\"}\",\"annotations\":[]}]}}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"e2e-chatgpt-plan-title\",\"object\":\"response\",\"created_at\":1,\"model\":\"e2e-visible-model\",\"status\":\"completed\",\"incomplete_details\":null,\"output\":[{\"type\":\"message\",\"id\":\"e2e-chatgpt-plan-title-message\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"{\\\"title\\\":\\\"ChatGPT plan E2E\\\"}\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":12,\"input_tokens_details\":{\"cached_tokens\":0},\"output_tokens\":4,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":16},\"service_tier\":null}}\n\n"
+      }
+    }
+  ]
+}

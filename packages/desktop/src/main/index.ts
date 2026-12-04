@@ -1,4 +1,5 @@
 import { forkFeatures } from "@zcode/shared/fork-edition";
+import { ChatGptPlanAccount, registerChatGptPlanIpc } from "#src/chatgpt-plan/index.js";
 import { resolvePreinstalledToolsRelease } from "@zcode/shared/preinstalled-tools";
 import {
   spawnPreinstalledToolsProcess,
@@ -1977,6 +1978,13 @@ function openUpdateStatusWindow() {
   });
 }
 
+const chatGptPlan = forkFeatures.chatGptPlan
+  ? new ChatGptPlanAccount({
+      getFilePath: () => join(app.getPath("userData"), "chatgpt-plan", "credentials.json"),
+      openBrowser: (url) => shell.openExternal(url),
+    })
+  : undefined;
+
 function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
   const runtimeProcessEnvPreparation = takeRuntimeProcessEnvPreparation();
   const win = createWindow({
@@ -2028,6 +2036,7 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
         },
         {
           hostProcessLocalEnv,
+          chatGptPlan,
           desktopContextPromptEnabled: resolveDesktopContextPromptEnabledForHost,
           logger,
           broadcastHub,
@@ -2462,6 +2471,14 @@ app.whenReady().then(async () => {
   const confirmExecutableFileOpen = createExecutableFileOpenConfirmer(
     () => currentApplicationLocale,
   );
+  if (chatGptPlan) {
+    registerChatGptPlanIpc({
+      account: chatGptPlan,
+      actionChannel: PlatformChannels.ChatGptPlanAction,
+      changeChannel: PlatformChannels.ChatGptPlanChanged,
+      getWindows: getMainApplicationWindows,
+    });
+  }
   registerPlatformIpcHandlers({
     fetchHelpConfig: readHelpConfig,
     logger,

@@ -1,0 +1,67 @@
+# ChatGPT 套餐登录
+
+ZCode 通用版的桌面用户可在 **设置 → 模型供应商 → ChatGPT 套餐** 连接自己的 ChatGPT 账号，并在本机对话中选择该账号提供的模型。首次启动由欢迎页的模型设置入口进入。连接 ChatGPT 与 ZCode 账号及 OpenAI API Key 配置各有独立入口。
+
+## 授权与隐私
+
+- 采用 OpenAI 为免费本地开源应用提供的 Sign in with ChatGPT 动态注册。使用 ZCode 的应用名和本机生成的稳定 host ID。系统浏览器完成用户授权，回调绑定 `127.0.0.1`，每次使用独立 `state`、`nonce` 和 S256 PKCE。
+- 本机保存 OpenAI 签发的 client ID，验证 ID token 签名、签发方、受众、有效期、nonce 和返登账号。以 token 响应返回的 `chatgpt.tokens.use.direct` 为模型调用准入。身份验证和使用套餐是两项权限。
+- 授权按钮前展示本功能的隐私通知，说明账号信息与凭据的本机用途，以及选用套餐模型后发送至 OpenAI 的对话、附件与工具结果。只在桌面进程使用本机受保护存储保存注册和 token。退出在本机立即停止发放凭据，尝试撤销续期授权并清除本机 token。撤销结果未知时，提供 ChatGPT 连接管理入口。
+- 登录按钮使用 OpenAI 发布的 ChatGPT 标志。首次获得套餐权限时，在模型供应商设置弹出一次说明，告知用户符合条件的请求将使用其套餐和用量管理位置。确认记录由 Desktop Main 本机保存，退出和返登时保留。
+- 首版每次连接一个账号和工作区。已注册连接可重新授权，退出后可主动更换账号。保留已退出连接的注册以便返登。换账号须重新授权，旧模型引用与新账号分开。
+- 桌面本机对话中，用户主动提交的本轮输入与其直接发起的子任务、上下文压缩和标题请求可以使用套餐。授权只来自本机受信 Renderer 的命令及其当前执行链。未确认归属的冷恢复输入需在桌面手动发送。远端工作区、Web、手机远控、定时任务、Bot 和扩展代发没有套餐调用权限。普通 API 继续使用各自配置和计费路径。
+
+[OpenAI 本地接入文档](https://developers.openai.com/siwc/token-sharing-open-source) · [Sign in with ChatGPT 条款](https://openai.com/policies/sign-in-with-chatgpt-terms/)
+
+## 模型发现与调用
+
+- 用获授权的 token 在 `GET https://api.openai.com/v1/models` 获取当前账号目录。保留 `visibility: list` 的条目及服务端排序，以 `display_name` 展示，`slug` 用于调用。连接完成后发布模型，设置页可主动刷新。显示目录与通过某次推理请求的权限是两个事实。
+- 账号投影进入现有 Provider Registry 和本地 Agent，模型身份绑定本机连接。模型展示、切换时读取的目录均采用同一本机可见范围，选中和推理以 `slug` 关联。以既有模型规则估计会话预算，未知模型使用保守预算并遵循服务端推理默认值。模型列表随退出或确定失效撤下。账号令牌不写入 Provider Config、设置导出、Task 记录和 Remote Provisioning。
+- 订阅请求直达 `POST https://api.openai.com/v1/responses`，禁止端点重写和重定向。每个物理请求使用当下有效的短期 access token，HTTP 始终 `store: false`、`stream: true`，携带完整所需历史。按预览协议使用 developer 消息和 `additional_tools`，移除不支持的字段及托管工具，保留 ZCode 本地执行的函数工具。消费到终止事件后确认响应状态。
+- 套餐调用前在模型选择器旁显示套餐和管理用量入口。额度限制提示用户前往 ChatGPT 管理用量，遇到撤销或续期终止错误提示重新连接。OpenAI 依据用户在 ChatGPT 中的设置和套餐规则决定配额与积分使用。登录、退出或服务错误均不得将请求转到 API Key 路径。
+
+[模型调用与列表](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) · [Responses 预览限制](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) · [界面指引](https://developers.openai.com/siwc/ui-ux-guidelines) · [官方登录按钮标志](https://developers.openai.com/assets/siwc/chatgpt-logo-white.svg)
+
+## 状态所有者和接口
+
+| 用户入口 | 状态与校验 | 命令 | 所有者 |
+| --- | --- | --- | --- |
+| 模型供应商 | 登录阶段、授权结果、账号展示、模型目录和可恢复错误 | 登录、取消、刷新、退出 | Desktop Main 管理浏览器回调、本机保护记录和单次刷新。在途操作与退出串行协调 |
+| 本机对话模型选择器 | 复用 Provider Registry 的模型候选和当前选择 | 现有模型选择与对话提交 | Host 只投影目录。CLI 只对当前受信输入发起请求级鉴权，并复用现有模型 Adapter |
+| 手机及远端 | 通过现有附件与执行目标校验，订阅凭据仅有本机私有传输路径 | 现有附加、读取与提交 | SSH/WSL/Docker 与 Web Server 继续从各自环境读取模型事实 |
+
+```mermaid
+sequenceDiagram
+    participant U as 桌面设置或对话
+    participant M as Desktop Main
+    participant O as OpenAI
+    participant H as 本机 Window Host
+    participant C as 本机 CLI
+    U->>M: 查看隐私通知后连接
+    M->>O: 系统浏览器授权、loopback 回调、验证并交换
+    M->>O: 读取当前账号模型目录
+    M->>H: 发布模型目录与连接身份
+    H->>C: 同步 Registry 账号投影
+    U->>H: 本机主动提交
+    H->>C: 标记本次受信命令
+    C->>H: 仅为当前模型请求读取鉴权
+    H->>M: 验证连接、模型及当前本机调用
+    M-->>C: 经 Host 内部回传短期 access token
+    C->>O: 流式 Responses
+    U->>M: 退出并撤销
+    M->>H: 清除连接目录并停止发放 token
+```
+
+## 影响与验收边界
+
+- **必须检查** `ModelProviderSection` 的本机设置入口、`ProviderRegistryService` 的账号投影、`createWorkspaceZCodeApp` 的反向鉴权以及 `AiSdkModelAdapter` 的 Responses 执行。设置页展示和对话执行只投影单一连接。现有 Provider Registry 仍负责模型选择及运行时验证。
+- **条件检查** Web 与桌面远控使用各自附件；Bot、定时任务和扩展可以使用普通 API。Task 继续保存模型引用，缺失的套餐连接由鉴权和选择校验处理。首次设置、模型目录、授权失败和常规 OpenAI API Key 各有独立验收。
+- **代码证据** 语义图以 `ModelProviderSection`、`ProviderRegistryService` 和 `createProviderRuntimeHeadersPort` 为起点。本工作区没有 codegraph CLI 或索引，调用方依据当前源码逐级核对。
+
+| 用例 | 设置与操作 | 预期 | 证据 |
+| --- | --- | --- | --- |
+| SIWC-01 | 桌面从模型供应商连接合成账号，回调带错误 state，随后带正确 state | 错误回调被拒绝。正确回调完成 PKCE 与签名检查，仅公开目录进入模型选择 | 桌面 E2E，合成授权与目录 |
+| SIWC-02 | 授权中取消、拒绝授权、连接完成后确认用量说明、退出并重新连接 | 中止后仍可重试。无套餐 scope 时无模型。首次授权只提示一次。退出撤销续期授权，模型撤下，返登复用注册 | 桌面 E2E，合成授权 |
+| SIWC-03 | 在对话选择账号目录模型并发送，校验函数工具续轮的请求体 | 请求仅发公开 Responses，使用本次授权，遵守流式协议；已有 API Provider 的请求格式不变 | Desktop E2E 通过已有 HTTPS 回放代理模拟上游，CLI 回归验证工具历史 |
+| SIWC-04 | 从手机、远端、Bot、扩展和定时任务尝试调用同一模型，或读取已退出连接 | 缺少本机输入授权时停止，未发出套餐推理。旧连接身份不能借用新登录 | CLI/Host 边界与桌面验收 |
+| SIWC-05 | 模拟短期 token 过期、额度耗尽、撤销和中断流 | 续期按连接串行，替换旋转后的 refresh token。额度耗尽停止重试并显示管理入口。流中断不会被当作成功 | 合成协议验收，真实账号单独验收 |

@@ -1,5 +1,7 @@
 import { resolveRequestSecurityErrorMessageId } from "@/request-security-edition/errors.js";
 import { getRemoteConnectionFailureCode } from "@/lib/remoteWorkspaceServiceError.js";
+import { useOptionalPlatform } from "@/hooks/usePlatform.js";
+import { CHATGPT_PLAN_USAGE_URL, isChatGptPlanUsageLimitCode } from "@zcode/shared/chatgpt-plan";
 import { formatRemoteConnectionError } from "@/lib/remoteConnectionPresentation.js";
 import { CodingPlanEntryButton } from "@/settings/CodingPlanEntryButton.js";
 /**
@@ -112,6 +114,8 @@ export function resolveChatErrorBannerDisplayMessage(
   intl: IntlInstance,
   modelConfigTarget: ChatErrorBannerModelConfigTarget = "local",
 ): string {
+  if (isChatGptPlanUsageLimit(error))
+    return intl.formatMessage({ id: "chatgptPlan.usageLimitReached" });
   const remoteCode = getRemoteConnectionFailureCode(error);
   if (remoteCode)
     return formatRemoteConnectionError({
@@ -175,6 +179,10 @@ export function resolveChatErrorBannerDisplayMessage(
     : error.message;
 }
 
+function isChatGptPlanUsageLimit(error: ZCodeUiError): boolean {
+  return isChatGptPlanUsageLimitCode(error.attribution?.providerErrorCode ?? error.code);
+}
+
 export function shouldSuppressChatErrorBanner(
   error: Pick<ZCodeUiError, "code" | "message">,
 ): boolean {
@@ -210,6 +218,8 @@ export function ChatErrorBanner({
   modelConfigTarget?: ChatErrorBannerModelConfigTarget;
 }) {
   const { intl } = useZCodeIntl();
+  const platform = useOptionalPlatform();
+  const chatGptPlanUsageLimit = isChatGptPlanUsageLimit(error);
   const openFeedbackSubmit = useFeedbackStore((state) => state.openSubmit);
   const [detailsDialogOpen, setDetailsDialogOpen] = useState(false);
   const actionButtonClassName = "shrink-0";
@@ -320,6 +330,15 @@ export function ChatErrorBanner({
           </div>
         </div>
 
+        {chatGptPlanUsageLimit && platform ? (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => platform.openExternal(CHATGPT_PLAN_USAGE_URL)}
+          >
+            {intl.formatMessage({ id: "chatgptPlan.manageUsage" })}
+          </Button>
+        ) : null}
         {modelConfigMissing ? (
           <>
             {forkFeatures.codingPlan && onOpenUpgrade ? (
@@ -423,7 +442,7 @@ export function ChatErrorBanner({
             {intl.formatMessage({ id: "remote.conversation.reconnect" })}
           </Button>
         ) : null}
-        {!remoteConnectionFailure && !modelConfigMissing && onRetry ? (
+        {!remoteConnectionFailure && !modelConfigMissing && !chatGptPlanUsageLimit && onRetry ? (
           <Button variant="secondary" size="sm" onClick={onRetry} disabled={retryDisabled}>
             {retryLabel ?? intl.formatMessage({ id: "chat.error.retry" })}
           </Button>

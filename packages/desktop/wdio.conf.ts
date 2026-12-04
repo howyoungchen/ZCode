@@ -2595,7 +2595,13 @@ const MCP_FIXTURE_MISS_BODY = `event: error\ndata: ${JSON.stringify({
 async function startCodingPlanDataPlaneProxy(specs: readonly string[]) {
   mcpFixtureCounts.clear();
   // 数据面按当前 worker 启动；混合批次中的 ToolSearch 不影响其他账号用例。
-  if (!shouldPrepareCodingPlanTeamMock(specs)) return;
+  const chatGptPlan = workerSpecsContain([...specs], "/chatgpt-plan.test.ts");
+  if (!shouldPrepareCodingPlanTeamMock(specs) && !chatGptPlan) return;
+  if (chatGptPlan && upstreamE2EHttpMode !== "replay") {
+    throw new Error(
+      "Run chatgpt-plan.test.ts with its auth-config/chatgpt-plan.json replay fixture.",
+    );
+  }
   // ToolSearch 的多轮应答使用主 capture proxy，避免两个代理覆盖同一网络设置。
   if (specs.some((spec) => spec.includes("conversation-session-toolsearch"))) return;
   if (codingPlanDataPlaneProxy) {
@@ -2656,19 +2662,30 @@ async function startCodingPlanDataPlaneProxy(specs: readonly string[]) {
     artifactPath: CODING_PLAN_DATA_PLANE_ARTIFACT_PATH,
     caDir: E2E_CODING_PLAN_DATA_PLANE_CA_DIR,
     // SR87 直接取首条正文会绕过 matcher，把标题也返回为主请求 SSE；与受控流共用真实回放入口。
-    requestRedirects: specs.some(
-      (spec) =>
-        spec.includes("conversation-session-highspeed-queue-edit.test.ts") ||
-        spec.includes("conversation-session-model-provider-effective-selection.test.ts"),
-    )
-      ? [
-          {
-            host: "open.bigmodel.cn",
-            path: "/api/anthropic/v1/messages",
-            targetUrl: `${upstreamE2EBaseUrl}/messages`,
-          },
-        ]
-      : [],
+    requestRedirects: [
+      ...(chatGptPlan
+        ? [
+            {
+              host: "api.openai.com",
+              path: "/v1/responses",
+              targetUrl: `${upstreamE2EBaseUrl}/responses`,
+            },
+          ]
+        : []),
+      ...(specs.some(
+        (spec) =>
+          spec.includes("conversation-session-highspeed-queue-edit.test.ts") ||
+          spec.includes("conversation-session-model-provider-effective-selection.test.ts"),
+      )
+        ? [
+            {
+              host: "open.bigmodel.cn",
+              path: "/api/anthropic/v1/messages",
+              targetUrl: `${upstreamE2EBaseUrl}/messages`,
+            },
+          ]
+        : []),
+    ],
     responseMocks: [
       // 签名默认开启后，Account 用例的测试凭据也会发起握手；本地响应避免访问线上。
       {

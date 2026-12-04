@@ -18,6 +18,7 @@ import type {
   SaveCliMcpToUserDirectoryRequest,
 } from "./mcp.js";
 import type { OAuthStateRegistration } from "./oauth.js";
+import type { ChatGptPlanPlatformPort } from "@zcode/shared/chatgpt-plan";
 import type {
   WebRemoteControlAuthStateChange,
   WebRemoteControlContext,
@@ -817,6 +818,7 @@ export type CuaOsSupport =
  * 业务服务（文件、终端、凭据等）走 IServiceAccessor 的 RPC 通道。
  */
 export interface IPlatformService {
+  chatGptPlan?: ChatGptPlanPlatformPort;
   getPreinstalledToolsState?(): Promise<PreinstalledToolsState>;
   executePreinstalledToolsCommand?(command: PreinstalledToolsCommand): Promise<void>;
   onPreinstalledToolsState?(callback: (state: PreinstalledToolsState) => void): () => void;

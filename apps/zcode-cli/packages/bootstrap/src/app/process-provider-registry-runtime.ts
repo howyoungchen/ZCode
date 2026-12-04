@@ -11,6 +11,7 @@ import {
   ZCODE_VERSION,
 } from "@zcode/shared";
 import { dirname, join } from "node:path";
+import type { ChatGptPlanCatalog } from "@zcode/shared/chatgpt-plan";
 import {
   NodeModelSelectionConfigRepository,
   NodeProviderRegistryRuntime,
@@ -206,6 +207,7 @@ export function parseProcessAccountProviderConfigSnapshot(input: {
   readonly basedOnZCodeBuiltinRevision: string;
   readonly providers: unknown;
   readonly states?: AccountProviderStates;
+  readonly chatGptPlan?: ChatGptPlanCatalog;
 }): AccountProviderConfigSnapshot {
   const revision = input.revision.trim();
   if (!revision) throw new Error("Account Config revision 不能为空");
@@ -231,5 +233,6 @@ export function parseProcessAccountProviderConfigSnapshot(input: {
     providers,
     // 与 Overlay 属于同一快照；不能只更新 revision 却丢掉当前连接事实。
     ...(input.states ? { states: input.states } : {}),
+    ...(input.chatGptPlan ? { chatGptPlan: input.chatGptPlan } : {}),
   });
 }

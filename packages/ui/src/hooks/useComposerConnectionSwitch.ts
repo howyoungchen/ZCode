@@ -12,7 +12,10 @@ import {
   composerConnectionKey,
   type ComposerConnection,
 } from "@/lib/composerPlanGroups.js";
-import { buildRegistryModelSelectGroups } from "@/lib/modelSelectionGroups.js";
+import {
+  buildRegistryModelSelectGroups,
+  type ModelProviderGroupLabelOptions,
+} from "@/lib/modelSelectionGroups.js";
 import { decodeCustomModelValue } from "@/lib/zcodeCustomModelValue.js";
 import { logger } from "@/logger.js";
 import type { ModelSelectionView, ProviderSettingsView } from "@zcode/services";
@@ -27,6 +30,7 @@ export function useComposerConnectionSwitch({
   workspacePath,
   workspaceIdentity,
   agentProvider,
+  modelGroupLabels,
   normalizedValue,
   currentReasoningLevel,
   onSelectModel,
@@ -41,6 +45,7 @@ export function useComposerConnectionSwitch({
   workspacePath: string;
   workspaceIdentity?: string;
   agentProvider: ZCodeProvider;
+  modelGroupLabels?: ModelProviderGroupLabelOptions;
   normalizedValue: string;
   currentReasoningLevel?: string;
   onSelectModel: (value: string, reasoningLevel?: string) => void | Promise<void>;
@@ -148,12 +153,12 @@ export function useComposerConnectionSwitch({
         const connectionKeyOf = (view: ProviderSettingsView) =>
           view.providers.find((p) => p.providerId === connection.providerId)?.accountState
             ?.connectionKey;
-        const hasModels = (view: ModelSelectionView) =>
-          Boolean(
-            buildRegistryModelSelectGroups(agentProvider, view).find(
-              (g) => g.key === `registry-provider:${connection.providerId}`,
-            )?.items.length,
+        // 二次读取沿用菜单的可见范围，否则桌面套餐会在点击后被默认过滤。
+        const readGroup = (view: ModelSelectionView) =>
+          buildRegistryModelSelectGroups(agentProvider, view, modelGroupLabels).find(
+            (group) => group.key === `registry-provider:${connection.providerId}`,
           );
+        const hasModels = (view: ModelSelectionView) => Boolean(readGroup(view)?.items.length);
         const readModels = async (restoring = false) => {
           if (!restoring && !stillCurrent()) throw new Error("Composer connection owner changed");
           // 配置写入由根 Host 管理；执行候选始终从目标 Host 读取，不向远端伪造本地目录。
@@ -231,31 +236,26 @@ export function useComposerConnectionSwitch({
               })
             : await target.modelSelectionService.getView());
         if (!stillCurrent()) return;
-        const group = buildRegistryModelSelectGroups(agentProvider, view).find(
-          (g) => g.key === `registry-provider:${connection.providerId}`,
-        );
-        const model = chooseConnectionModel(
-          group?.items ?? [],
-          decodeCustomModelValue(normalizedValue)?.modelName,
-        );
+        const source = decodeCustomModelValue(normalizedValue);
+        const model = chooseConnectionModel(readGroup(view)?.items ?? [], source?.modelName);
         if (!model) throw new Error("Selected connection has no available models");
+        const modelId = decodeCustomModelValue(model.value)?.modelName ?? model.name;
         logger.debug("[composer-connection] 连接同步完成", {
           providerId: connection.providerId,
           connectionKey: connection.key,
           workspaceKey,
         });
-        const source = decodeCustomModelValue(normalizedValue);
         const family = resolveModelProviderFamilySpecByProviderId(source?.providerId ?? "");
         const sameAccountModel =
           connection.selection &&
           family?.id === connection.family &&
           (source?.providerId === family.individualCodingPlanProviderId ||
             source?.providerId === family.teamCodingPlanProviderId) &&
-          source?.modelName === model.name;
+          source?.modelName === modelId;
         // 同名账号模型也必须提交 Session，同时保留原档位，避免连接切换重置用户选择。
         const selection = completeNewModelSelection(view, {
           providerId: connection.providerId,
-          modelId: model.name,
+          modelId,
         });
         await onSelectModel(
           model.value,
@@ -301,6 +301,7 @@ export function useComposerConnectionSwitch({
       agentProvider,
       base,
       intl,
+      modelGroupLabels,
       normalizedValue,
       currentReasoningLevel,
       onSelectModel,

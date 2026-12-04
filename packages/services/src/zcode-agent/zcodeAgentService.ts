@@ -7,6 +7,11 @@ import {
 } from "@zcode/shared/zcode-protocol-v4";
 import { sessionLifecycleSnapshotSchema, type SessionLifecycleSnapshot } from "@zcode/shared";
 import { forkFeatures } from "@zcode/shared/fork-edition";
+import {
+  isChatGptPlanProvider,
+  chatGptPlanUnavailableMessage,
+  type ChatGptPlanHostPort,
+} from "@zcode/shared/chatgpt-plan";
 import { credentialCipherRequestSchema } from "@zcode/shared";
 import {
   executeCredentialCipherRequest,
@@ -1160,6 +1165,7 @@ interface CreateZCodeAgentServiceBaseOptions extends Omit<
   /** Desktop Host 注入：Agent 插件推荐事实在此单点转成插件业务埋点。 */
   reportPluginTelemetryEvent?: (event: RendererTelemetryEventPayload) => void;
   accountProviderConfigSource?: ProviderSource<AccountProviderConfigSnapshot>;
+  chatGptPlan?: ChatGptPlanHostPort;
   /** Desktop Host 请求 Main 登记 Agent 已授权的精确本地视频路径。 */
   authorizeLocalMediaPreviewPath?: (path: string) => Promise<string>;
   modelSelectionReadinessSource?: ModelSelectionReadinessSource;
@@ -1874,6 +1880,32 @@ export function createZCodeAgentService(
       | (typeof zcodeProviderRuntimeHeadersErrorCode)[keyof typeof zcodeProviderRuntimeHeadersErrorCode]
       | undefined;
     try {
+      if (isChatGptPlanProvider(pending.request.providerId)) {
+        const { modelSelection, providerId, localChatGptPlanInput } = pending.request;
+        try {
+          const token =
+            localChatGptPlanInput &&
+            options?.chatGptPlan &&
+            providerId === modelSelection.providerId &&
+            !workspace.workspaceIdentity?.trim() &&
+            !workspace.remoteSessionId
+              ? await options.chatGptPlan
+                  .authorize(providerId, modelSelection.modelId)
+                  .catch(() => undefined)
+              : undefined;
+          if (pendingProviderRuntimeHeaders.get(key) !== pending) return;
+          await pending.client.respond(
+            pending.protocolRequestId,
+            token
+              ? { headersApplied: true, requestAuth: { apiKey: token } }
+              : { headersApplied: false, errorMessage: chatGptPlanUnavailableMessage() },
+          );
+        } finally {
+          if (pendingProviderRuntimeHeaders.get(key) === pending)
+            pendingProviderRuntimeHeaders.delete(key);
+        }
+        return;
+      }
       const access = pending.request.accountAccess;
       if (requiresRequestVerification(access)) {
         let config: RequestVerificationConfig | null;
@@ -2047,6 +2079,7 @@ export function createZCodeAgentService(
                 ]),
               ),
               states: snapshot.states ?? {},
+              ...(snapshot.chatGptPlan ? { chatGptPlan: snapshot.chatGptPlan } : {}),
             },
             zcodeProviderUpdateAccountConfigResultSchema,
           );
@@ -7237,6 +7270,16 @@ export function createZCodeAgentService(
       };
       // 来自 UI 的同名字段永远不是授权；relay 透传的是下游握手。旧 CLI 严格校验，缺席比发送 false 安全。
       delete envelope.pluginDiscoveryUi;
+      delete envelope.localChatGptPlanInput;
+      if (
+        options?.chatGptPlan &&
+        !params.workspaceIdentity?.trim() &&
+        !params.remoteSessionId &&
+        readTrustedZCodeAgentV4Connection(params)?.localDesktopOwner &&
+        !carriesNonOwnerChatGptPlanInput(envelope)
+      ) {
+        envelope.localChatGptPlanInput = true;
+      }
       if (
         envelope.type === "createSession" &&
         envelope.payload &&
@@ -8123,6 +8166,25 @@ export function getInProcessPluginUserOptionsReader(
   service: IZCodeAgentService,
 ): PluginUserOptionsReader | undefined {
   return inProcessPluginUserOptionsReaders.get(service);
+}
+
+function carriesNonOwnerChatGptPlanInput(envelope: { payload?: unknown }): boolean {
+  const payload = envelope.payload as {
+    automationId?: unknown;
+    offPeakTaskId?: unknown;
+    botDeliveryTarget?: unknown;
+    botGroupSource?: unknown;
+    source?: { kind?: string };
+    firstInput?: { source?: { kind?: string } };
+  } | null;
+  const source = payload?.source ?? payload?.firstInput?.source;
+  return Boolean(
+    payload?.automationId ||
+    payload?.offPeakTaskId ||
+    payload?.botDeliveryTarget ||
+    payload?.botGroupSource ||
+    (source && source.kind !== "session"),
+  );
 }
 
 function sessionTargetOf(

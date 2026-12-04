@@ -771,6 +771,22 @@ nodes:
       - "ProviderTemplate is a domain shell containing localized name metadata and a Provider Config Overlay; Model Config Rules remain centralized so their precedence stays explicit."
       - "Provider branding is declared once by Provider Config.logo; the UI logo resource table maps open built-in keys to packaged theme assets and unknown keys fall back without affecting executability."
 
+  - id: "capability.chatgpt-plan"
+    kind: "capability"
+    label: "ChatGPT plan sign-in for local desktop conversations"
+    aliases: ["Sign in with ChatGPT", "ChatGPT subscription", "ChatGPT 套餐", "订阅登录"]
+    docs: ["docs/fork/chatgpt-plan.md", "docs/testing/desktop-auth-config-e2e-cases.md"]
+    codeSeeds:
+      - symbol: "ModelProviderSection"
+        file: "packages/ui/src/settings/ModelProviderSection.tsx"
+      - symbol: "ProviderRegistryService"
+        file: "packages/provider/src/registry-service.ts"
+      - symbol: "createProviderRuntimeHeadersPort"
+        file: "apps/zcode-cli/packages/bootstrap/src/zcode-protocol/provider-runtime-headers.ts"
+    invariants:
+      - "Desktop Main owns the authorized connection and emits a token-free model catalog. The plan authorizes local desktop input, with separate credentials and billing from API key providers."
+      - "The OpenAI account catalog supplies visible models and the official Responses endpoint enforces model and plan access. No credentials are provisioned to a remote runtime."
+
   - id: "capability.plan-entitlements"
     kind: "capability"
     label: "Plan identity, entitlements, quota, and billing"
@@ -5663,6 +5679,14 @@ nodes:
       - "Legacy records preserve their system text. User messages and instruction files follow the CLI's standard assembly."
 
 edges:
+  - from: "capability.chatgpt-plan"
+    to: "surface.provider-settings"
+    type: "renders-in"
+    rank: "must-inspect"
+  - from: "capability.chatgpt-plan"
+    to: "capability.provider-registry"
+    type: "projects-to"
+    rank: "must-inspect"
   - from: "capability.generic-fork-edition"
     to: "capability.provider-registry"
     type: "reads-availability"

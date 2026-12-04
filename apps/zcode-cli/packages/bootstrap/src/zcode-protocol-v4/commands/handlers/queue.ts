@@ -197,7 +197,8 @@ async function applyQueueItemsConfig(
     });
     if (result !== "edited") continue;
     applied += 1;
-    if (modelChanged) host.deleteQueuedTurnExecution?.(record.app.sessionId, queueItem.sourceCommandId);
+    if (modelChanged)
+      host.deleteQueuedTurnExecution?.(record.app.sessionId, queueItem.sourceCommandId);
   }
   if (applied === 0) throw new V4CommandNoopError("queue.itemMissing");
   return undefined;
@@ -363,7 +364,11 @@ async function sendQueuedNow(
     }
     if (queueItem.kind === "compact") {
       // 旧提升只传 commandId，丢失入队时的 B；与普通输入一样恢复完整意图，禁止重读 Composer。
-      const intent = inputIntentMetadataFromQueueItem(queueItem, queueItem.text);
+      const intent = inputIntentMetadataFromQueueItem(
+        queueItem,
+        queueItem.text,
+        envelope.localChatGptPlanInput,
+      );
       intent.modelSelection ??= resolveSessionFallbackModelSelection(record);
       await startManualCompact(host, record, {
         inputId: queueItem.sourceCommandId,
@@ -372,7 +377,11 @@ async function sendQueuedNow(
       });
       leaseReleaseOwnedByBackground = true;
     } else if (queueItem.kind === "sendGoalCommand") {
-      const intent = inputIntentMetadataFromQueueItem(queueItem, objective ?? queueItem.text);
+      const intent = inputIntentMetadataFromQueueItem(
+        queueItem,
+        objective ?? queueItem.text,
+        envelope.localChatGptPlanInput,
+      );
       const goalContinuationWillStart = !(
         intent.planEnabled ??
         record.app.runtime?.getPlanEnabled?.() ??
@@ -387,7 +396,11 @@ async function sendQueuedNow(
       });
       leaseReleaseOwnedByBackground = goalContinuationWillStart;
     } else {
-      const intent = inputIntentMetadataFromQueueItem(queueItem, queueItem.text);
+      const intent = inputIntentMetadataFromQueueItem(
+        queueItem,
+        queueItem.text,
+        envelope.localChatGptPlanInput,
+      );
       // 手动提升允许 Renderer 为同一张卡补一份新执行材料；卡不同一律忽略，避免跨卡换凭据。
       const refreshedHighspeedMatchesQueue =
         payload.highspeedMeta !== undefined &&

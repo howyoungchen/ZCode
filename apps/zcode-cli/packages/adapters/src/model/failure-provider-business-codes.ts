@@ -8,6 +8,7 @@ import {
 } from "@zcode/contracts";
 import { isNetworkFailure, isTimeoutFailure } from "./failure-inspection.js";
 import type { ProviderBusinessError } from "./model-execution.js";
+import { CHATGPT_PLAN_USAGE_LIMIT_CODES, CHATGPT_PLAN_USAGE_URL } from "@zcode/shared/chatgpt-plan";
 
 interface ProviderBusinessCodeMapping {
   code: ModelErrorCodeType;
@@ -320,6 +321,21 @@ for (const code of ["1008", "1314", "1315"]) {
 for (const code of ["rate_limit_reached_error", "rate_limit_error"]) {
   PROVIDER_BUSINESS_CODE_MAPPINGS.set(code, RETRYABLE_RATE_LIMIT_MAPPING);
 }
+
+for (const code of CHATGPT_PLAN_USAGE_LIMIT_CODES) {
+  PROVIDER_BUSINESS_CODE_MAPPINGS.set(code, {
+    ...TERMINAL_RATE_LIMIT_MAPPING,
+    message: "ChatGPT plan usage limit reached. Manage usage in ChatGPT: " + CHATGPT_PLAN_USAGE_URL,
+  });
+}
+PROVIDER_BUSINESS_CODE_MAPPINGS.set("subscription_sharing_user_not_eligible", {
+  ...TERMINAL_BUSINESS_MAPPING,
+  message: "ChatGPT plan usage is unavailable for this account or workspace.",
+});
+PROVIDER_BUSINESS_CODE_MAPPINGS.set("subscription_sharing_usage_unavailable", {
+  ...RETRYABLE_OVERLOAD_MAPPING,
+  message: "ChatGPT plan usage is temporarily unavailable.",
+});
 
 for (const code of ["engine_overloaded_error", "overloaded_error"]) {
   PROVIDER_BUSINESS_CODE_MAPPINGS.set(code, RETRYABLE_OVERLOAD_MAPPING);

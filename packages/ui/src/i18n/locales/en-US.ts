@@ -5596,6 +5596,40 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.presetEmpty": "Not synced yet. Complete OAuth login first.",
   "settings.modelProvider.customTitle": "Custom providers",
   "settings.modelProvider.refresh": "Refresh",
+  "chatgptPlan.title": "ChatGPT plan",
+  "chatgptPlan.description": "Use your ChatGPT plan for conversations on this device.",
+  "chatgptPlan.privacy":
+    "ZCode stores your account information and sign-in credentials on this device. When you use a ChatGPT plan model, ZCode sends your conversation, relevant attachments, and tool results to OpenAI to answer your request. This includes tasks and context processing started by that conversation.",
+  "chatgptPlan.connect": "Continue with ChatGPT",
+  "chatgptPlan.anotherAccount": "Use another ChatGPT account",
+  "chatgptPlan.disconnect": "Disconnect",
+  "chatgptPlan.connected": "Connected to ChatGPT",
+  "chatgptPlan.refresh": "Refresh models",
+  "chatgptPlan.availableModels": "Available models ({count})",
+  "chatgptPlan.waiting": "Complete sign-in in your browser, then return to ZCode.",
+  "chatgptPlan.terms": "Sign in with ChatGPT terms",
+  "chatgptPlan.manageUsage": "Manage usage",
+  "chatgptPlan.welcomeTitle": "You're using your ChatGPT plan",
+  "chatgptPlan.welcomeDescription":
+    "Eligible requests in ZCode use your ChatGPT plan. You can review usage and change limits in ChatGPT settings.",
+  "chatgptPlan.welcomeAcknowledge": "Got it",
+  "chatgptPlan.usageLimitReached": "ChatGPT plan usage limit reached.",
+  "chatgptPlan.manageConnection": "How to manage the connection",
+  "chatgptPlan.using": "Using ChatGPT plan",
+  "chatgptPlan.badge": "Plan",
+  "chatgptPlan.issue.denied": "ChatGPT sign-in was declined. You can try again.",
+  "chatgptPlan.issue.consentRequired":
+    "Allow ChatGPT plan usage in the browser to enable model access.",
+  "chatgptPlan.issue.sessionExpired":
+    "The ChatGPT connection expired or was revoked. Connect again to continue.",
+  "chatgptPlan.issue.noModels": "This account returned no models for ChatGPT plan usage.",
+  "chatgptPlan.issue.unavailable": "Unable to complete the ChatGPT request. Please try again.",
+  "chatgptPlan.issue.storageUnavailable":
+    "ZCode could not access protected local credential storage.",
+  "chatgptPlan.issue.accountMismatch":
+    "This sign-in does not match the registered ChatGPT account. Choose the original account or use another account.",
+  "chatgptPlan.issue.revocationUnconfirmed":
+    "ZCode cleared the local credentials. Check ChatGPT connections to confirm the remote authorization was revoked.",
   "settings.modelProvider.reorderProvider": "Drag to reorder provider",
   "settings.modelProvider.reorderModel": "Drag to reorder model",
   "settings.modelProvider.empty": "No custom model providers yet",

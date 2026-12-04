@@ -278,7 +278,11 @@ const remoteMediaRangePreviewEnabled =
 
 type RemoteAssetDirs = import("./windowRemoteConnectionRegistry.js").WindowRemoteAssetDirs;
 
+import { CHATGPT_PLAN_ATTACH_HOST, type ChatGptPlanHostPort } from "@zcode/shared/chatgpt-plan";
+import { connectChatGptPlanHost } from "./chatgpt-plan/index.js";
+
 const { parentPort } = process;
+let chatGptPlan: ChatGptPlanHostPort | undefined;
 const credentialCipherBridge = createCredentialCipherBridge((request) => {
   if (!parentPort) throw new Error("parentPort unavailable");
   parentPort.postMessage({ type: HostResponseTypes.CredentialCipherRequest, ...request });
@@ -2798,7 +2802,13 @@ function exposeServicesOnMessagePort(
   const loggedServer = new LoggingChannelServer(rawServer, logRpc);
   const server = new NetworkTelemetryChannelServer(loggedServer);
   const agentService = services.getOptional(IZCodeAgentService);
-  const connectionContext = { connectionId: `host-rpc-${randomUUID()}`, clientMode };
+  const connectionContext = {
+    connectionId: `host-rpc-${randomUUID()}`,
+    clientMode,
+    ...(chatGptPlan && clientMode === "desktop-continuous" && attachmentScope.kind === "local"
+      ? { localDesktopOwner: true as const }
+      : {}),
+  };
   const connectionScope = agentService
     ? createZCodeAgentConnectionScope(agentService, connectionContext)
     : undefined;
@@ -3210,6 +3220,10 @@ process.on(
 );
 
 parentPort.on("message", async (e: Electron.MessageEvent) => {
+  if (e.data?.type === CHATGPT_PLAN_ATTACH_HOST && e.ports[0]) {
+    chatGptPlan ??= connectChatGptPlanHost(e.ports[0]);
+    return;
+  }
   // 私有凭据回复先交给 bridge 校验并结束等待；通用校验丢弃非法回复会遗留文件锁。
   if (e.data?.type === HostMessageTypes.CredentialCipherResult) {
     const { type: _type, ...reply } = e.data;
@@ -4296,6 +4310,7 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
               },
               parentPort,
               credentialCipherProvider: credentialCipherBridge.cipher,
+              chatGptPlan,
               settingService,
               prepareLegacyAccountConnections,
               hostApiNetworkTransport,

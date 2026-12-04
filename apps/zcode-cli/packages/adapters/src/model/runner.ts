@@ -20,6 +20,7 @@ import type {
   ModelTextResult,
 } from "@zcode/contracts";
 import type { RegistryModelConfig, RegistryProviderConfig } from "@zcode/provider";
+import { chatGptPlanUnavailableMessage } from "@zcode/shared/chatgpt-plan";
 import {
   AiSdkModelExecution,
   type AiSdkResolvedModel,
@@ -214,12 +215,15 @@ export class AiSdkModelAdapter {
                 : requestAuth;
             return { headersApplied: true, requestAuth: refreshedAuth };
           }
-        : options.providerConfig.access.type === "zhipu-account"
+        : options.providerConfig.access.type === "zhipu-account" ||
+            options.providerConfig.access.type === "chatgpt-plan"
           ? (contextRefreshRuntimeHeadersBeforeAttempt ??
             (async () => {
               throw new ModelProtocolError(
                 ModelErrorCode.ModelRequestAuthMissing,
-                `Account model request auth is unavailable: ${resolved.providerId}/${resolved.modelId}`,
+                options.providerConfig.access.type === "chatgpt-plan"
+                  ? chatGptPlanUnavailableMessage()
+                  : `Account model request auth is unavailable: ${resolved.providerId}/${resolved.modelId}`,
               );
             }))
           : undefined;

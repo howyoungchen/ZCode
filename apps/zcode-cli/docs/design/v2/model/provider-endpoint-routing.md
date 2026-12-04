@@ -5,7 +5,7 @@
 - 本文是 ZCode CLI 模型 provider 端点转发的事实规范；动态路由与静态网关共用同一契约和调用链。
 - 能力只存在于 `apps/zcode-cli` 的默认 AI SDK provider transport，不修改用户 provider 配置、
   ZCode Protocol、Desktop/Web renderer 网络、WebFetch、MCP、OAuth、插件下载或 tool 子进程。
-- 受信 `custom` provider 自己持有 transport，不在透明转发范围内。
+- 受信 `custom` provider 自己持有 transport。ChatGPT 套餐请求直连 OpenAI，跳过透明转发。
 
 ## 目标
 
@@ -39,6 +39,12 @@ bootstrap process registry（endpoint origin + network policy）
 默认端口、主机大小写、末尾 `/` 与 query 的处理遵循下文匹配规则；其它协议、端口、路径、子域和
 第三方 Provider 不改写。origin 复用 `resolveRuntimeZCodeEndpointOrigin`，不增加用户配置或环境变量。
 静态实现无路由快照或刷新 timer。进程 registry 的复用与网络隔离仍由 bootstrap 负责。
+
+### ChatGPT 套餐直连
+
+本机 Desktop Host 把账号目录和当前输入的本机授权事实交给 CLI。CLI 将授权保留在本轮和从本轮派生的执行上下文，冷恢复输入须由本机用户主动提交。每次物理请求通过现有 runtime headers 反向接口读取短期凭据。没有当前本机授权、目录连接失效或凭据不可用时，在模型请求前终止。
+
+模型 adapter 对 `chatgpt-plan` 固定使用公开的 `POST https://api.openai.com/v1/responses`，禁止端点路由与 HTTP 重定向。请求由当前 bearer 鉴权，额度或认证错误直接返回调用方，不切换计费路径。模型请求和工具续轮使用无状态 Responses 协议。CLI 回归验证端点、鉴权、额度错误和工具历史。桌面 E2E 验证本机的授权与流式响应。 [桌面 ChatGPT 套餐规格](../../../../../../docs/fork/chatgpt-plan.md)
 
 本次不改变公共请求处理的顺序：SDK/最终 body 转换、官方版本的请求安全校验、路由、网络代理。
 请求期 apiKeyId 仍只来自账号 owner，普通请求不因版本装配产生额外等待。

@@ -11,7 +11,11 @@ import type { Logger, LogContext } from "../logging/logger.js";
 // Trace Context
 // -----------------------------------------------
 
+/** 可信本机命令的执行权限。Symbol 不进入 trace 日志、协议或持久化。 */
+export const CHATGPT_PLAN_USER_INPUT = Symbol("chatGptPlanUserInput");
+
 export interface TraceContext {
+  [CHATGPT_PLAN_USER_INPUT]?: true;
   traceId: TraceId;
   queryId?: QueryId;
   spanId?: string;
@@ -226,6 +230,7 @@ export function createChildTraceContext(
 ): TraceContext {
   return {
     traceId: parent.traceId,
+    ...(parent[CHATGPT_PLAN_USER_INPUT] ? { [CHATGPT_PLAN_USER_INPUT]: true as const } : {}),
     queryId: options.queryId ?? parent.queryId,
     spanId: generateSpanId(),
     parentSpanId: parent.spanId,
