@@ -48,6 +48,11 @@ import {
 } from "./cua-bridge.js";
 import { createNodeReplCuaBroker, type NodeReplCuaBroker } from "./cua-broker.js";
 import {
+  ZCODE_CUA_NODE_REPL_HOST_ENV_KEY,
+  ZCODE_CUA_WINDOWS_DRIVER_BROKER_SOCKET,
+} from "@zcode/shared/runtime-env";
+import { createWindowsComputerUseRuntime } from "./windows-computer-use/index.js";
+import {
   isDirectMcpEntrypoint,
   installNodeReplProcessGuards,
   installNodeReplShutdownTriggers,
@@ -286,6 +291,8 @@ export function createNodeReplMcpRuntime(
         } finally {
           call.close();
           activeCalls.delete(callController);
+          // 先撤销账本里的调用 token，再等已受理的动作收尾，下一单元才能取得桌面租约。
+          await cuaRuntime?.closeCall?.(call.token);
         }
       });
     }
@@ -452,6 +459,12 @@ export function captureComputerUseRuntimeFromEnvironment(
 ): ComputerUseRuntime | undefined {
   const socketPath = env[BROKER_SOCKET_ENV]?.trim();
   if (!socketPath) return undefined;
+  if (socketPath === ZCODE_CUA_WINDOWS_DRIVER_BROKER_SOCKET) {
+    return process.platform === "win32" && process.arch === "x64" &&
+      env[ZCODE_CUA_NODE_REPL_HOST_ENV_KEY] === "1"
+      ? createWindowsComputerUseRuntime()
+      : undefined;
+  }
   if (socketPath === IN_PROCESS_BROKER_SOCKET) {
     return createInProcessComputerUseRuntime(env);
   }

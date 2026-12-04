@@ -11,6 +11,7 @@ import { noticesFileName, stageElectronNotices } from "../../scripts/third-party
 import { resolveNativeSearchReleasePlan } from "../../scripts/native-search-tools-config.mjs";
 import { getBuildMetadata } from "./scripts/build-metadata.mjs";
 import { collectRuntimeModuleClosureEntries } from "./scripts/runtime-dependency-closure.mjs";
+import { assertBundledWindowsComputerUse } from "./scripts/stage-agent-bundle.mjs";
 import {
   resolvePackagedNodePtyPrebuildPath,
   restoreTargetNodePtyPrebuild,
@@ -761,6 +762,10 @@ export default {
     );
     runTimedSync("afterPack:assertPackagedCuaSharp", () => assertPackagedCuaSharp(context));
     runTimedSync("afterPack:assertPackagedCuaKoffi", () => assertPackagedCuaKoffi(context));
+    await runTimedAsync("afterPack:assertBundledWindowsComputerUse", () => assertBundledWindowsComputerUse({
+      glmDir: resolve(resolvePackagedResourcesDir(context), "glm"),
+      platformKey: actualWindowsTarget?.key ?? targetPlatform.key,
+    }));
     runTimedSync("afterPack:assertPackagedCuaHelper", () => assertPackagedCuaHelper(context));
     runTimedSync("afterPack:assertPackagedMacElectronLocales", () =>
       assertPackagedMacElectronLocales(context),

@@ -255,6 +255,10 @@ use the full task_id returned when the task started to stop it.`（1）。不列
 失败）不再发出 ToolCallStarted、权限请求、PreToolUse 与 PostToolUseFailure，只有 ToolCallError；其余调用的事件不变。
 只影响新产生的结果，已发送的历史不改写，冷恢复读取持久化的 `modelContent`，与实时请求相同。
 
+## 通用版 Windows 电脑控制（2026-12-04）
+
+沿用 `mcp__node_repl__js` 的 schema、工具权限、生命周期事件和 V4 UI 投影。Windows x64 的桌面 Local Host 经现有 broker 凭据选择通用版后端。已启用的官方 `computer-use` 插件仍负责注入 SDK/skill 和注册受信任的宿主。broker 为本地桌面主 Agent 注入只在本次调用有效的窗口观察和执行租约。该后端仅随 Windows x64 桌面包交付，兼容普通的 `CallToolResult`，不签发坐标凭据。详见 [通用版规格](../../../../../../docs/fork/08-windows-computer-use.md)及对应的 Windows 验收用例。
+
 ## 独立 CLI 的 Computer Use（2026-11-13）
 
 `mcp__node_repl__js` 的 schema、描述、权限、事件与 App 协议不变；只改执行环境。终端直接运行的顶层

@@ -12,6 +12,8 @@
 | [手机远控](04-mobile-remote-control.md)     | 桌面扫码入口和自托管直连边界         |
 | [启动与命令策略](05-remove-restrictions.md) | 本地灰度配置、普通 Bash 命令执行     |
 
+电脑控制的开源驱动和验收范围见 [Windows 电脑控制](08-windows-computer-use.md)。
+
 ## 发行策略
 
 `@zcode/shared/fork-edition` 的 `forkFeatures` 是只读源码配置。每个发行版在该模块选择能力，调用点读取相同配置。用户继续通过既有设置服务写入自己的偏好。发行策略无需远端配置、账号或新的持久化文件。
@@ -30,6 +32,7 @@
 | `relayRemoteControl`            | 关闭       | 桌面扫码手机远控                     |
 | `forceUpdate`                   | 关闭       | 启动阶段远端强更                     |
 | `remoteFeatureRollouts`         | 关闭       | 远端客户端特性灰度                   |
+| `windowsComputerUse`            | 可用       | Windows x64 随附开源驱动，用户在设置中启用 |
 | `dynamicWorkflowDefaultMode`    | `onDemand` | 工作流本地缺省值                     |
 
 ```mermaid

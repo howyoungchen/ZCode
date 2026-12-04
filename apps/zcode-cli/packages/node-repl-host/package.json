@@ -1,7 +1,7 @@
 {
   "name": "@zcode/node-repl-host",
   "private": true,
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Shared node_repl MCP host. Owns the JS execution surface and the domain bridges (Browser Use, Computer Use) that ride on it; the official plugins contribute only their own skills, docs and runtime assets.",
   "type": "module",
   "exports": {
@@ -21,10 +21,12 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.0.0",
+    "@trycua/cua-driver": "0.73.0",
     "@zcode/contracts": "workspace:*",
     "@zcode/core": "workspace:*",
     "@zcode/shared": "workspace:*",
     "@zcode/zcode-cua": "workspace:*",
+    "koffi": "2.15.6",
     "zod": "^4.4.3"
   },
   "devDependencies": {

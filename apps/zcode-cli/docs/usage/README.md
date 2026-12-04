@@ -28,6 +28,6 @@
 
 ## 开源构建的范围
 
-源码构建需要本仓库的 workspace 依赖和运行资源。不要只复制 `zcode.cjs` 就假设插件、模型配置和原生工具资源齐全。Computer Use 在开源导出中使用占位实现，不能据此宣称开源构建具备完整的原生桌面控制能力。Browser Use 是独立能力，仍需可用的 Chrome/Chromium 和对应插件。
+源码构建需要本仓库的 workspace 依赖和运行资源。单独的 `zcode.cjs` 不包含所有插件、模型配置和原生工具资源。通用版 Windows x64 桌面包提供基于 Cua Driver 的本地 Computer Use。独立 CLI 的 `@zcode/zcode-cua` 仍是上游 Helper 的占位实现。Browser Use 需可用的 Chrome/Chromium 和对应插件。[通用版 Windows 电脑控制](../../../../docs/fork/08-windows-computer-use.md)
 
 示例中的服务地址、API Key、模型 ID 和绝对路径必须换成自己的值。示例不会提供可用凭据。通用模型接口配置与账号登录是不同入口，应按实际使用的 provider 选择。

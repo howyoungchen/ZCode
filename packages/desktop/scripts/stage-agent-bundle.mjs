@@ -10,7 +10,10 @@
 // 误判成「代码没起作用」。两边共用这一份，dev 与打包不可能再各自漂移。
 import { stageCredentialKeyring } from "../../../scripts/stage-credential-keyring.mjs";
 import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { access, cp } from "node:fs/promises";
 import { resolve } from "node:path";
+import { collectRuntimeModuleClosureEntries } from "./runtime-dependency-closure.mjs";
+import { stageKoffiIntoBundledAgents } from "./koffi-package-assets.mjs";
 
 export const AGENT_BUNDLE_SOURCE_RELATIVE = "apps/zcode-cli/packages/cli/dist/zcode.cjs";
 
@@ -35,6 +38,76 @@ const STAGED_NODE_REPL_HOST_ENTRIES = [
   "README.md",
   "scripts",
 ];
+
+const WINDOWS_COMPUTER_USE_PLATFORM = "win32-x64";
+const NODE_REPL_HOST_PLUGIN_PATH = "packages/node-repl-host";
+const WINDOWS_COMPUTER_USE_MODULES = {
+  "@trycua/cua-driver": ["dist/index.js"],
+  "@trycua/cua-driver-win32-x64-msvc": ["cua_driver_sdk.dll", "cua_driver_node_runtime.node"],
+  "@ubjs/core": ["package.json"],
+  "@ubjs/node": ["package.json"],
+  "@ubjs/node-win32-x64-msvc": ["uniffi-runtime-napi.win32-x64-msvc.node"],
+};
+
+export async function assertBundledWindowsComputerUse({ glmDir, platformKey }) {
+  if (platformKey !== WINDOWS_COMPUTER_USE_PLATFORM) return;
+  const nodeModules = resolve(glmDir, NODE_REPL_HOST_PLUGIN_PATH, "node_modules");
+  const files = [
+    ...Object.entries(WINDOWS_COMPUTER_USE_MODULES).flatMap(([name, paths]) =>
+      paths.map((path) => resolve(nodeModules, name, path)),
+    ),
+    resolve(nodeModules, "koffi", "index.js"),
+    resolve(nodeModules, "koffi", "build", "koffi", "win32_x64", "koffi.node"),
+  ];
+  await Promise.all(
+    files.map(async (file) => {
+      try {
+        await access(file);
+      } catch (error) {
+        throw new Error(
+          `[stage:agent-bundle] Missing Windows Computer Use runtime asset: ${file}`,
+          { cause: error },
+        );
+      }
+    }),
+  );
+}
+
+async function stageWindowsComputerUse({
+  repoRoot,
+  nodeReplHostSource,
+  nodeReplHostTarget,
+  glmDir,
+  platformKey,
+}) {
+  if (platformKey !== WINDOWS_COMPUTER_USE_PLATFORM) return;
+  const modules = collectRuntimeModuleClosureEntries(
+    ["@trycua/cua-driver"],
+    [nodeReplHostSource, repoRoot],
+  );
+  const sourceByName = new Map(
+    modules.map((module) => [module.moduleName, module.sourceModulePath]),
+  );
+  await Promise.all(
+    Object.keys(WINDOWS_COMPUTER_USE_MODULES).map(async (name) => {
+      const source = sourceByName.get(name);
+      if (!source)
+        throw new Error(
+          `[stage:agent-bundle] Missing installed Windows Computer Use package: ${name}`,
+        );
+      await cp(source, resolve(nodeReplHostTarget, "node_modules", name), {
+        recursive: true,
+        dereference: true,
+      });
+    }),
+  );
+  stageKoffiIntoBundledAgents({
+    koffiPackageRoot: resolve(repoRoot, "apps/zcode-cli/packages/adapters"),
+    glmDir: nodeReplHostTarget,
+    targetPlatform: { os: "win32", arch: "x64" },
+  });
+  await assertBundledWindowsComputerUse({ glmDir, platformKey });
+}
 
 export function resolveAgentBundlePaths({ repoRoot, platformKey }) {
   const glmDir = resolve(repoRoot, "packages", "desktop", "bundled-agents", platformKey, "glm");
@@ -73,7 +146,7 @@ export async function stageAgentBundle({ repoRoot, platformKey, log = console.lo
   // 还没构建它（build-desktop-agent-cli 的 defaultBuildFilters 会先建再 stage），跳过
   // 并留给打包链报错，不在共享实现里重复校验。
   const nodeReplHostSource = resolve(repoRoot, "apps", "zcode-cli", "packages", "node-repl-host");
-  const nodeReplHostTarget = resolve(glmDir, "packages", "node-repl-host");
+  const nodeReplHostTarget = resolve(glmDir, NODE_REPL_HOST_PLUGIN_PATH);
   if (existsSync(resolve(nodeReplHostSource, "dist", "mcp", "server.js"))) {
     mkdirSync(nodeReplHostTarget, { recursive: true });
     for (const entry of STAGED_NODE_REPL_HOST_ENTRIES) {
@@ -82,6 +155,13 @@ export async function stageAgentBundle({ repoRoot, platformKey, log = console.lo
         cpSync(sourcePath, resolve(nodeReplHostTarget, entry), { recursive: true });
       }
     }
+    await stageWindowsComputerUse({
+      repoRoot,
+      nodeReplHostSource,
+      nodeReplHostTarget,
+      glmDir,
+      platformKey,
+    });
     log(`[stage:agent-bundle] staged node-repl-host runtime for dev self-seed`);
   }
   await stageCredentialKeyring({

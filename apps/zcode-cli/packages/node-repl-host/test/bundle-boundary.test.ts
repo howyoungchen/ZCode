@@ -20,6 +20,7 @@ describe("node_repl MCP bundle boundary", () => {
       absWorkingDir: packageRoot,
       bundle: true,
       entryPoints: ["src/server.ts"],
+      external: ["@trycua/cua-driver", "koffi"],
       format: "esm",
       legalComments: "none",
       metafile: true,
@@ -55,7 +56,12 @@ describe("node_repl MCP bundle boundary", () => {
     expect(sharedInputs.length).toBeGreaterThan(0);
     // 同一个总入口即使只取常量，也会初始化其它领域的 schema；Worker 会重复承担这份开销。
     expect(
-      sharedInputs.find((path) => !path.startsWith(`${sharedRoot}browser-use/`)),
+      sharedInputs.find(
+        (path) =>
+          !path.startsWith(`${sharedRoot}browser-use/`) &&
+          path !== `${sharedRoot}remote-workspace-identity.ts` &&
+          path !== `${sharedRoot}runtimeEnv.ts`,
+      ),
     ).toBeUndefined();
   });
 });

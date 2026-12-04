@@ -103,6 +103,7 @@ async function handleSocket(
     }
     requestId = payload.id;
     const context = parseContext(requestContext(entry.requestMeta));
+    if (runtime.closeCall) context.callId = entry.token;
     // Worker 侧 bridge 已先拒绝 subagent；这里兜住绕过 bridge 的请求。
     if (context.runtimeScope === "subagent") throw new Error(CUA_UNAVAILABLE_IN_SUBAGENT_MESSAGE);
     const result = await runtime.execute({

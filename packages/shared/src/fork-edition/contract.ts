@@ -12,5 +12,6 @@ export const forkFeatures = Object.freeze({
   relayRemoteControl: false,
   forceUpdate: false,
   remoteFeatureRollouts: false,
+  windowsComputerUse: true,
   dynamicWorkflowDefaultMode: "onDemand" as const,
 });

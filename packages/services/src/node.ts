@@ -1,4 +1,5 @@
 import { forkFeatures } from "@zcode/shared/fork-edition";
+import { ZCODE_CUA_WINDOWS_DRIVER_BROKER_SOCKET } from "@zcode/shared/runtime-env";
 import { ZCODE_PREINSTALLED_TOOLS_AVAILABLE_ENV } from "@zcode/shared/preinstalled-tools";
 import {
   createRemoteProjectService,
@@ -690,6 +691,7 @@ import {
   isZCodeCuaMcpCommand,
   isZCodeCuaMcpPackageArg,
   isZCodeCuaInternalFeatureEnabled,
+  isRemoteWorkspaceIdentity,
   ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY,
   type ZCodeAutomation,
   type ZCodeAutomationRun,
@@ -1880,6 +1882,12 @@ export function createLocalServices(options: {
   // 先用前向引用连接 agent service 的 CUA turn tracker，避免在活跃 CUA 请求中途重启 Helper；
   // service 创建完成后再赋值。Helper recovery 始终不能回收 Agent。
   let hasActiveTurnRef: (() => boolean) | undefined;
+  const useWindowsComputerUseDriver =
+    forkFeatures.windowsComputerUse && process.platform === "win32" && process.arch === "x64";
+  const canUseWindowsComputerUseDriver = (workspaceIdentity?: string) =>
+    options?.serviceAuthorityMode === "desktop-local" &&
+    !isRemoteWorkspaceIdentity(workspaceIdentity?.trim() ?? "") &&
+    isZCodeCuaInternalFeatureEnabled(process.env);
   const isCuaEnabledForContext = (context?: CuaProductMcpServerResolverContext): boolean =>
     // 保留 main 原有 gate 行为（避免回归）：dev/internal 特性开启时（ZCODE_CUA_DEV_MODE=1 或
     // ZCODE_CUA_PRODUCT_HELPER=1）即视为启用，不依赖 config.json 显式 enable——main 的 bootstrap
@@ -2097,6 +2105,11 @@ export function createLocalServices(options: {
       workspaceIdentity?: string,
       queryOptions?: CuaPermissionStatusQueryOptions,
     ): Promise<CuaPermissionStatusResult> {
+      if (useWindowsComputerUseDriver) {
+        return canUseWindowsComputerUseDriver(workspaceIdentity)
+          ? { available: false, idle: true, reason: "Windows Computer Use starts on first use." }
+          : { available: false, reason: "Computer Use is unavailable in this workspace." };
+      }
       if (process.platform !== "darwin" && process.platform !== "win32") {
         return {
           available: false,
@@ -2575,7 +2588,15 @@ export function createLocalServices(options: {
             };
       const cuaPluginEnabled = isCuaEnabledForContext(context);
       let cuaProductHelperEnv: Record<string, string> = {};
-      if (cuaPluginEnabled && (process.platform === "darwin" || process.platform === "win32")) {
+      if (useWindowsComputerUseDriver) {
+        // bootstrap 只把凭据注入已启用的内置插件宿主，Browser Use 单独开启时不会启动桌面驱动。
+        if (canUseWindowsComputerUseDriver(context.workspaceIdentity)) {
+          cuaProductHelperEnv = {
+            [BROKER_SOCKET_ENV]: ZCODE_CUA_WINDOWS_DRIVER_BROKER_SOCKET,
+            [ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY]: randomBytes(16).toString("hex"),
+          };
+        }
+      } else if (cuaPluginEnabled && (process.platform === "darwin" || process.platform === "win32")) {
         const brokerSocket =
           process.platform === "win32" ? getStableCuaPipeName() : resolveBrokerSocketPath();
         cuaProductHelperEnv = {

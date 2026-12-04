@@ -2,6 +2,8 @@
 
 ## 规则
 
+通用版 Windows x64 的开源驱动是独立的执行后端，由桌面 Agent 资产暂存和内置 `node-repl-host` 装载。此处检测仅表示随附上游原生 Helper 的 producer。通用版的驱动资源与验收见 [通用版 Windows 电脑控制](../fork/08-windows-computer-use.md)。
+
 Computer Use 的真实实现来自 workspace 包 `@zcode/zcode-cua`（producer）。开源导出用 `packages/zcode-cua`
 占位包替换它，占位包在 `package.json` 声明 `zcodeCuaPlaceholder: true`，所有能力 fail-closed。
 

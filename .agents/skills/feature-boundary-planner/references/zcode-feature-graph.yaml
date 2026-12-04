@@ -1114,6 +1114,7 @@ nodes:
       - "docs/cua-permission-broker/zcode-cua-permission-broker.md"
       - "docs/cua-get-app-state-user-title.md"
       - "docs/testing/cua-e2e-case-catalog.md"
+      - "docs/fork/08-windows-computer-use.md"
       - "docs/cua/2026-08-25-cua-request-access-onboarding-spec.md"
       - "docs/superpowers/specs/2026-08-23-computer-use-plugin-display-name-spec.md"
     codeSeeds:
@@ -1122,6 +1123,16 @@ nodes:
       - symbol: "OFFICIAL_PLUGIN_DEFINITIONS"
         file: "apps/zcode-cli/packages/bootstrap/src/app/official-plugin-definitions.ts"
       - file: "apps/zcode-cli/packages/zcode-cua-plugin/skills/computer-use/SKILL.md"
+  - id: "service.generic-windows-computer-use"
+    kind: "service"
+    label: "Generic Windows Computer Use driver and desktop lease"
+    docs:
+      - "docs/fork/08-windows-computer-use.md"
+    codeSeeds:
+      - symbol: "createWindowsComputerUseRuntime"
+        file: "apps/zcode-cli/packages/node-repl-host/src/windows-computer-use/index.ts"
+      - symbol: "assertBundledWindowsComputerUse"
+        file: "packages/desktop/scripts/stage-agent-bundle.mjs"
 
   - id: "capability.conversation-runtime"
     kind: "capability"
@@ -3746,8 +3757,8 @@ nodes:
       - symbol: "createNodeReplCuaBroker"
         file: "apps/zcode-cli/packages/node-repl-host/src/cua-broker.ts"
     invariants:
-      - "Only node_repl js/js_add_node_module_dir/js_reset are model-visible; CUA is SDK-only."
-      - "Subagent requests are rejected and remote callers attach to an existing shared host."
+      - "Only node_repl js is model-visible; CUA is SDK-only."
+      - "Subagent requests are rejected. The generic Windows driver admits only desktop-continuous local calls."
 
   - id: "state.cua-shared-host-runtime"
     kind: "state-owner"
@@ -6920,6 +6931,11 @@ edges:
     rank: "must-inspect"
     condition: "The model invokes only mcp__node_repl__js; the bridge bootstraps agent.computerUse per Worker."
   - from: "service.cua-node-repl-bridge"
+    to: "service.generic-windows-computer-use"
+    type: "routes-requests-to"
+    rank: "must-inspect"
+    condition: "Generic Windows x64 selects its staged driver using the trusted desktop Local Host credentials."
+  - from: "service.cua-node-repl-bridge"
     to: "state.cua-shared-host-runtime"
     type: "routes-requests-to"
     rank: "must-inspect"
@@ -6982,7 +6998,7 @@ edges:
     to: "boundary.cua-desktop-local"
     type: "authorized-by"
     rank: "must-inspect"
-    condition: "Current product CUA is enabled by default but remains desktop-local: macOS uses the signed Helper/TCC boundary, while Windows uses the packaged Host-managed Helper runtime; explicit 0/false/off disables it and both platforms fail closed."
+    condition: "The user enables the Computer Use plugin explicitly. Desktop-local execution uses the selected native backend, with a separate open driver for the generic Windows x64 edition."
   - from: "service.cua-platform"
     to: "capability.agent-core-runtime"
     type: "must-remain-isolated-from"

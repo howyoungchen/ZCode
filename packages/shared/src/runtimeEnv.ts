@@ -14,6 +14,8 @@ export const ZCODE_CUA_PRODUCT_HELPER_ENV_KEY = "ZCODE_CUA_PRODUCT_HELPER";
 export const ZCODE_CUA_BROKER_SOCKET_ENV_KEY = "ZCODE_CUA_PERMISSION_BROKER_SOCKET";
 /** 独立 CLI 自签凭据组时的 socket 哨兵值：node_repl 见到它就在本进程内运行 broker。 */
 export const ZCODE_CUA_IN_PROCESS_BROKER_SOCKET = "in-process";
+/** Windows x64 通用版桌面使用的后端标识，通过既有 broker 凭据定向注入。 */
+export const ZCODE_CUA_WINDOWS_DRIVER_BROKER_SOCKET = "windows-driver";
 // 官方命令端点（agent 侧代理，技术方案 5.8）：地址与 session token 只由 agent 按 session 注入
 // Bash/tool 子进程，不随 agent 全局 env 继承。
 export const ZCODE_OFFICIAL_ENDPOINT_ENV_KEY = "ZCODE_OFFICIAL_ENDPOINT";

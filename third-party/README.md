@@ -36,6 +36,10 @@ node scripts/licenses.mjs check --strict
 
 `npm-overrides.json` 保存发布包缺少材料时采用的固定上游来源与原文 SHA-256。升级这些包时需要重新核对对应版本；不得把旧版本材料直接套用，也不得编造版权人。`upstream/` 和 `native-search/licenses/` 为原文快照，不要运行格式化工具改写。
 
+## 通用版 Windows 电脑控制
+
+随包的 Cua Driver 0.73.0 以原发布包分发。SDK 使用 MIT，平台包的声明为 MIT AND MPL-2.0。平台包内的 `node-runtime-NOTICE.md` 解释 MPL 构件及其对应的运行时构建脚本。`@ubjs` 0.31.0-3 的上游 LICENSE 指向 MPL-2.0，完整条款及版本来源在通知与 `npm-overrides.json` 中记录。[Cua Driver 0.73.0 源码和发布版](https://github.com/trycua/cua/releases/tag/cua-driver-rs-v0.73.0) · [UniFFI 运行时源码](https://github.com/jhugman/uniffi-bindgen-react-native/tree/dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449)
+
 ## 原生搜索
 
 `native-search/sources.json` 对应当前 18 个归档：桌面/SEA 的 bfs 4.1.1、ugrep 7.8.4、ripgrep 14.1.1，以及远端 macOS 的 ripgrep 13.0.0。链接依赖包括 Oniguruma、PCRE2、压缩库、Rust crate 和运行库材料。Cargo.lock 的收集范围保守包含可选、构建和测试依赖，不代表所有库都链接进每个平台。

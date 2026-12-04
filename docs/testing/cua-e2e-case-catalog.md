@@ -87,6 +87,19 @@ model-visible raster -> integer x/y only
 | CU-56 |  P0 | Agent spawn credentials are process-stable pure data (MC-1/3/4/8): darwin stable socket + per-spawn authority; win32 stable pipe + ZCODE_CUA_WIN_HELPER_RECIPE; no Helper IO, no health verdict, no marker, no acquire; authorization-flow managed host does not feed spawn credentials | agentProxyEnv lazy-spawn source contract + stableCuaTransport pipe contracts | consumer integration + live-macos (win32 pending real-machine) |
 | CU-57 |  P1 | win32 settings getStatus truth chain (MC-9): probe stable pipe -> host fork -> permission_status truth; launch failure degrades to idle:true copy | stableCuaTransport pipe contracts; full chain owned by the live lane | live-windows (pending real-machine) |
 
+## Generic Windows x64
+
+见 [通用版 Windows 电脑控制](../fork/08-windows-computer-use.md)。这些用例需要 Windows 交互桌面。包内原生测试走 `node_repl` 的 stdio 入口并复用同一套 SDK 脚本。它可使用确定性的测试窗口复核结果，真实计算器和记事本的覆盖分别记录。锁屏用例在隔离的非交互桌面或测试机上执行。
+
+| Case | Setup | Action | Assertion | Evidence |
+| --- | --- | --- | --- | --- |
+| GCU-01 | Windows x64 安装包及独立数据目录 | 检查包内 Agent，打开电脑控制设置并启用输入框入口 | 默认关闭。启用后显示输入框入口。包内 Agent 能从随附的插件路径装载驱动 | 包内验收通过，Windows WDIO `desktop-e2e-20261204061027350-p54372-d1a69dfe557b2b1b` 通过，候选待复核 |
+| GCU-02 | 打开本地电脑控制和两个无敏感内容的测试窗口 | 由 `agent.computerUse` 观察指定窗口及截图，按元素点击、输入、按键并复查 | 目标应用的实际界面改变，截图传入工具结果，另一个窗口保持原内容 | Windows 包内原生验收通过 |
+| GCU-03 | 持有当前单元租约或已取得窗口观察 | 并行尝试、停止操作、切换前台、关闭窗口后再次尝试旧动作 | 并行单元被拒绝，终止后租约可重新获取，前台或身份错误不派发输入 | Windows 包内原生验收通过 |
+| GCU-04 | 非交互桌面与远端、子 Agent、手机 replayable 请求 | 请求状态及使用模型侧 SDK | 非交互桌面返回不可用，其他不受支持的入口不能取得执行资格或启动驱动 | Windows 包内原生验收通过，使用临时非交互桌面 |
+
+2026-12-04 在 Windows x64 使用 [包内验收脚本](../../apps/zcode-cli/packages/node-repl-host/test/windows-computer-use/package-smoke.mjs) 运行 GCU-01 至 GCU-04。点击在测试窗口内完成 `6 × 7`，结果与后续键盘输入由窗口自身单独写出确认。设置页使用桌面测试构建，正式包的 Electron 调试桥保持关闭。
+
 ## Deterministic application launch model lane
 
 CU-47 is split into independent setup/action/oracle cases so a broad native-app
