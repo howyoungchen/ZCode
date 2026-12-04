@@ -71,6 +71,8 @@ export interface V4SessionRecordView {
   app: ZCodeApp;
   /** 冷恢复保留的 Session 原选择；运行绑定暂不可用时仍保留，显式选模后由 owner 清除。 */
   restoredModelSelection?: ModelSelection;
+  /** 只记录当前 record 收到的本机队列项授权，冷恢复不会填充。 */
+  localChatGptPlanQueueItems?: Set<string>;
   /**
    * 会话根 traceContext（traceId 位于 sessionId 之上，对应整条任务链）。
    * 命令层调 runtime 方法/补发 core 事件时透传沿用，不得中途另起 trace。

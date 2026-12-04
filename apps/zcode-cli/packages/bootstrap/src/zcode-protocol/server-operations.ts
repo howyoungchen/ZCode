@@ -39,6 +39,7 @@ import {
   type TurnAttachment,
 } from "@zcode/core";
 import {
+  CHATGPT_PLAN_USER_INPUT,
   CoreErrorType,
   SESSION_ENTRY_TARGET_COMPLETION_VERIFICATION,
   createMessageId,
@@ -63,6 +64,7 @@ import {
   type TraceId,
   type TurnBackgroundAttribution,
   type TurnId,
+  type TurnInputIntentMetadata,
   type UsageStorePort,
   type WorkspaceId,
   WINDOWS_CMD_SHELL_DISPLAY_NAME,
@@ -3537,6 +3539,24 @@ export function onSessionEvent(
   }
   if (!nonActivityEvent) {
     record.updatedAt = Date.now();
+  }
+  // 合成自动提升命令缺少本机来源。只从当前 runtime 已接纳的原始事件记录进程内授权；
+  // 重新编辑的重投影没有 inputId，磁盘与回放也不保留 intent 的 symbol。
+  if (event.type === SessionEventType.TurnSteerQueued) {
+    const payload = event.payload as {
+      inputId?: string;
+      pendingInputId: string;
+      intent?: TurnInputIntentMetadata;
+    };
+    if (payload.inputId && payload.intent?.[CHATGPT_PLAN_USER_INPUT]) {
+      (record.localChatGptPlanQueueItems ??= new Set()).add(payload.pendingInputId);
+    }
+  } else if (
+    event.type === SessionEventType.TurnSteerDiscarded ||
+    event.type === SessionEventType.TurnSteerDrained
+  ) {
+    const { pendingInputIds } = event.payload as { pendingInputIds?: string[] };
+    for (const id of pendingInputIds ?? []) record.localChatGptPlanQueueItems?.delete(id);
   }
   reconcileRecordPersistence(record);
   // 调试旁路不依赖聊天订阅；放在 deliveryKind 判断之前，避免旧订阅退出后诊断再次断流。

@@ -2,6 +2,7 @@
 // 验证自旧 server-operations compactSession/goalSession 搬运的状态机 barrier 在原生层保真：
 // compact 去重幂等、active /goal 入队、重复 set 收敛 replace、goal 续跑的锁生命周期。
 import { describe, expect, it, vi } from "vitest";
+import { CHATGPT_PLAN_USER_INPUT } from "@zcode/contracts";
 import type { CommandEnvelope } from "@zcode/shared/zcode-protocol-v4";
 import { V4CommandExecutor } from "../src/zcode-protocol-v4/commands/executor.js";
 import type {
@@ -542,11 +543,17 @@ describe("v4 原生 resumeGoal", () => {
     const app = makeApp();
     const record = makeRecord({ app });
     const host = makeHost(record);
-    await new V4CommandExecutor(host).execute(envelope("resumeGoal", {}));
+    await new V4CommandExecutor(host).execute({
+      ...envelope("resumeGoal", {}),
+      localChatGptPlanInput: true,
+    });
     await settle();
     expect(app.updateTargetStatus).toHaveBeenCalledWith("active");
     expect(app.continueActiveTarget).toHaveBeenCalledWith(
-      expect.objectContaining({ inputId: "cmd-1" }),
+      expect.objectContaining({
+        inputId: "cmd-1",
+        intent: expect.objectContaining({ [CHATGPT_PLAN_USER_INPUT]: true }),
+      }),
     );
     expect(record.activeAbortController).toBeUndefined();
     expect(host.legacyMutations).toContain("goal_resumed");

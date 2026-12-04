@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  CHATGPT_PLAN_USER_INPUT,
   SessionEventType,
   createTraceId,
   createTurnId,
@@ -35,7 +36,7 @@ async function requestResult(
 }
 
 describe("v4 queue auto-drain foreground races", () => {
-  it("BG43：Core-only notification 活跃时 auto-drain 不得抢占 foreground", async () => {
+  it.each([true, false])("BG43/SIWC-07 auto-drain preserves a live local grant=%s", async (local) => {
     let sessionEventSink: ((event: SessionEvent) => void) | undefined;
     let sequenceNumber = 0;
     let activeForegroundExecutionId: string | undefined;
@@ -172,6 +173,7 @@ describe("v4 queue auto-drain foreground races", () => {
         targetTurnId: "turn-before-bg43",
         queueLength: 1,
         intent: {
+          ...(local ? { [CHATGPT_PLAN_USER_INPUT]: true } : {}),
           sourceCommandId: "source-bg43",
           queueItemId: "queue-bg43",
           clientId: "desktop-bg43",
@@ -250,5 +252,9 @@ describe("v4 queue auto-drain foreground races", () => {
       expect(removeQueueItem).toHaveBeenCalledOnce();
     });
     expect(stopActiveForegroundExecution).not.toHaveBeenCalled();
+    const options = sendInput.mock.calls[0]?.[1] as {
+      intent?: { [CHATGPT_PLAN_USER_INPUT]?: true };
+    };
+    expect(options.intent?.[CHATGPT_PLAN_USER_INPUT]).toBe(local ? true : undefined);
   });
 });

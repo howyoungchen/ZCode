@@ -106,6 +106,7 @@ import { cloneModelSelection, derivedSessionModelSelection } from "./fork-model-
 import { resolveWorkspaceRefFromId } from "./mapper.js";
 import { workspaceRefWithCwd } from "./workspace.js";
 import { projectIdFromDirectory } from "../app/paths.js";
+import { readSessionModelSelection } from "../app/session-store.js";
 import { resolveWorkspaceHookTrustIdentityForWorkspace } from "@zcode/adapters/config";
 import { buildLiveWorkspaceConfigStateV4 } from "./v4-workspace-config.js";
 import {
@@ -709,6 +710,7 @@ export function createConversationV4Gateway(
   // TurnSteerQueued、snapshot 或 transcript。CLI 重启后缺失时队列提升自动走原模型。
   const queuedTurnExecutions = new Map<string, Map<string, V4QueuedTurnExecution>>();
   const autoDrainV4QueueIfReady = async (record: ZCodeProtocolSessionRecord): Promise<void> => {
+    if (context.sessions.get(record.app.sessionId) !== record) return;
     const head = context.v4Gateway?.getQueueHead(record.app.sessionId);
     if (!head) {
       // 外层恢复 FIFO 已消费到空；guide 仍只由 core tool-batch 边界行内消费。
@@ -756,6 +758,7 @@ export function createConversationV4Gateway(
     }
     // 暂停队列恢复后，旧项只存在于投影而不在新 activeTurn 内存中；普通文本也必须
     // 和 typed /goal、/compact 一样走完整投影的队首，避免新输入越过旧暂停项。
+    if (context.sessions.get(record.app.sessionId) !== record) return;
     try {
       await nativeExecutor.execute(
         {
@@ -1924,17 +1927,36 @@ export function createConversationV4Gateway(
         ? nativeExecutor.execute(envelope, admission)
         : Promise.reject(new V4CommandNotImplementedError(envelope.type)),
     admitCommandInput: async (envelope, admission) => {
-      if (
+      const sessionId = envelope.sessionId as SessionId | null;
+      const isInput = isConversationInputAdmissionCommand(envelope.type);
+      const readsTaskType =
+        isInput ||
+        envelope.type === "resumeGoal" ||
+        envelope.type === "sendQueuedNow" ||
+        envelope.type === "forkAssistant" ||
+        envelope.type === "createSelectionSideSession";
+      const needsLocalPlanCheck =
         !envelope.localChatGptPlanInput &&
-        (isConversationInputAdmissionCommand(envelope.type) ||
+        (isInput ||
           envelope.type === "createSession" ||
           envelope.type === "sendQueuedNow" ||
           envelope.type === "editQueueItem" ||
+          envelope.type === "applyQueueItemsConfig" ||
           envelope.type === "resumeGoal" ||
           envelope.type === "createSelectionSideSession" ||
-          envelope.type === "resolveInteraction")
-      ) {
-        const record = envelope.sessionId ? context.sessions.get(envelope.sessionId) : undefined;
+          envelope.type === "resolveInteraction");
+      const store = context.deps.sessionStore;
+      let record = sessionId ? context.sessions.get(sessionId) : undefined;
+      const stored =
+        !record && sessionId && (readsTaskType || needsLocalPlanCheck)
+          ? await store?.getSession(sessionId)
+          : undefined;
+      if (needsLocalPlanCheck) {
+        // 冷会话模型存于 selection entry。先读原有选择，再进入 ledger，且不为校验启动 runtime。
+        const storedSelection = stored && store && sessionId
+          ? await readSessionModelSelection(store, sessionId)
+          : undefined;
+        if (sessionId) record = context.sessions.get(sessionId);
         const payload = envelope.payload as {
           modelSelection?: { providerId?: string };
           firstInput?: { modelSelection?: { providerId?: string } };
@@ -1942,7 +1964,8 @@ export function createConversationV4Gateway(
         if (
           isChatGptPlanProvider(
             record?.app.runtime.getSessionModelSelection()?.providerId ??
-              record?.restoredModelSelection?.providerId,
+              record?.restoredModelSelection?.providerId ??
+              storedSelection?.providerId,
           ) ||
           isChatGptPlanProvider(
             payload?.modelSelection?.providerId ?? payload?.firstInput?.modelSelection?.providerId,
@@ -1953,26 +1976,15 @@ export function createConversationV4Gateway(
       }
       // 仅隐藏 composer 不能阻止旧 child 标签页续聊。类型准入必须早于
       // ledger/输入历史写入；detached child 没有 record 时只查元数据，不激活第二个 runtime。
-      if (
-        envelope.sessionId &&
-        (isConversationInputAdmissionCommand(envelope.type) ||
-          envelope.type === "resumeGoal" ||
-          envelope.type === "sendQueuedNow" ||
-          envelope.type === "forkAssistant" ||
-          envelope.type === "createSelectionSideSession")
-      ) {
-        const taskType =
-          context.sessions.get(envelope.sessionId)?.taskType ??
-          (await context.deps.sessionStore?.getSession(envelope.sessionId as SessionId))?.taskType;
-        if (isReadonlyAgentSessionKind(taskType)) {
+      if (sessionId && readsTaskType) {
+        if (isReadonlyAgentSessionKind(record?.taskType ?? stored?.taskType)) {
           throw Object.assign(new Error("Subagent sessions are read-only"), {
             reasonCode: "guard.subagentReadOnly",
           });
         }
       }
-      if (!isConversationInputAdmissionCommand(envelope.type)) return null;
-      if (!envelope.sessionId) return null;
-      return (await coreHost.admitInputCommand?.(envelope, envelope.sessionId, admission)) ?? null;
+      if (!isInput || !sessionId) return null;
+      return (await coreHost.admitInputCommand?.(envelope, sessionId, admission)) ?? null;
     },
     cancelCommandInput: async (envelope, queueItemId, reason) => {
       if (!envelope.sessionId) return;

@@ -4,6 +4,8 @@
 
 session record 始终是 residencyFinalizationCount 的唯一 owner；租约不能替代 Core 的命令准入与 busy/idle。鉴权材料只对当前执行冻结，不能加入可持久化 intent。
 
+V4 套餐输入先核对当前或存储的会话选择。协议层可对当前 session record 的队列项标记本机来源。该标记与临时执行材料同属进程内数据，随队列项或 record 生命周期结束，不从回放恢复。
+
 ```text
 入口 → 拷贝本轮鉴权 → 原 record 同步持有租约 → 执行/失败 → 幂等释放
 ```

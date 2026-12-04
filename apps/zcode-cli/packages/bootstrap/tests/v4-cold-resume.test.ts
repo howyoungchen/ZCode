@@ -41,6 +41,8 @@ import {
   v4SessionsIndexSubscribeResultSchema,
   type ConversationTopicFrame,
 } from "@zcode/shared/zcode-protocol-v4";
+import { chatGptPlanLocalInputRequiredMessage } from "@zcode/shared/chatgpt-plan";
+import type { V4GatewayHost } from "../src/zcode-protocol-v4/v4-gateway.js";
 import type {
   EventId,
   MessageId,
@@ -1332,6 +1334,69 @@ describe("v4 冷恢复（集成：真 sqlite + server + binder）", () => {
     });
     return { server, store };
   }
+
+  it("SIWC-07 rejects mobile input before writing admission during the history-first cold open", async () => {
+    const dbPath = join(tempRoot, "cold-plan.db");
+    await seedPersistedSession(dbPath);
+    const created: ZCodeAppOptions[] = [];
+    const { server, store } = await bootRestartedServer(dbPath, [], undefined, created);
+    await store.saveSessionEntry({
+      id: "entry_cold_plan",
+      sessionID: SESSION_ID,
+      type: SESSION_ENTRY_MODEL_SELECTION,
+      data: { providerId: "chatgpt-plan-fixture", modelId: "fixture" },
+      time: { created: 5, updated: 5 },
+    });
+    const entered = deferred();
+    const release = deferred();
+    try {
+      await requestResult(server, {
+        id: "plan-opening",
+        method: V4_METHODS.conversationSubscribe,
+        params: { ...subscribeParams(SESSION_ID), clientMode: "web-remote-replayable", historyFirst: true },
+      });
+      const getSession = store.getSession.bind(store);
+      vi.spyOn(store, "getSession").mockImplementationOnce(async (id) => {
+        entered.resolve();
+        await release.promise;
+        return getSession(id);
+      });
+      const frame = conversationTopicFrameSchema.parse(takeInitialFrameParams(server, "plan-opening"));
+      if (frame.payload.kind !== "snapshot") throw new Error("Expected history snapshot");
+      expect(frame.payload.snapshot.runtimeInitialization?.status).toBe("initializing");
+      await entered.promise;
+      const saveInput = vi.spyOn(store, "saveSessionInput");
+      const envelope = {
+        baseRevision: frame.payload.snapshot.revision,
+        clientId: "mobile",
+        commandId: "mobile-plan-input",
+        inputOrigin: "mobile",
+        issuedAt: Date.now(),
+        payload: { text: "remote input" },
+        sessionId: SESSION_ID,
+        type: "sendText",
+      } as const;
+      const ack = await requestResult(server, {
+        id: "mobile-plan-input",
+        method: V4_METHODS.command,
+        params: envelope,
+      });
+      expect(ack).toMatchObject({ status: "rejected", reasonCode: "guard.runtimeInitializing" });
+      // 模拟 inbox 已裁决、原 record 随后被摘除的窗口，验证 binder 准入本身仍按持久选模判定。
+      const { host } = (server as unknown as {
+        context: { v4Gateway: { host: Required<Pick<V4GatewayHost, "admitCommandInput">> } };
+      }).context.v4Gateway;
+      await expect(host.admitCommandInput(envelope, {
+        admissionSeq: 1, admittedAt: Date.now(), queueItemId: "queue_mobile-plan-input",
+      })).rejects.toThrow(chatGptPlanLocalInputRequiredMessage());
+      expect(saveInput).not.toHaveBeenCalled();
+      expect(created).toHaveLength(0);
+    } finally {
+      release.resolve();
+      await server.shutdown();
+      store.close();
+    }
+  });
 
   it.each(["restart", "ensureReady"] as const)(
     "冷打开的启动读取未返回时 %s 共享生命周期并最终完成",

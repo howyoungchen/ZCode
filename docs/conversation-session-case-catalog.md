@@ -6579,3 +6579,7 @@ Activity 头像回归（2026-11-18）：停止／异常 Workflow 的本轮完成
 ACT11：真实 Subagent 完成后发送新轮次，全进程重启后编辑最新轮次；完成总数保留，再次重启后一致。沿用正式 `subagents/conversation-session-activity-subagent-retention.test.ts`，macOS 真实链路通过（`packages/desktop/.e2e-artifacts/desktop-e2e-20261118-160401-662`，ACT11 随 Subagent 用例完成，另有 4 个 Workflow 恢复 case 通过）。无投影行旧 child、新 child 同时撤销、多来源与连续回退由 CLI 查询／投影回归覆盖，不把普通桌面路径记作无行历史场景的执行证据。
 
 ACT11 完成屏障补强：编辑请求使用独立 marker 与受控流，先证明旧响应已存在但新响应未结算，再放行并等待本轮独立响应和非 streaming 状态，之后核对在线／重启计数。补强已通过独立夹具回放 `desktop-e2e-20261118-161830-867` 与默认回放 `desktop-e2e-20261118-162043-380`（均 1/1）；上轮普通完成等待不能证明此屏障。
+
+### ChatGPT 套餐输入授权（SIWC-07）
+
+受信本机提交的队列项自动提升时使用原提交授权。本机恢复暂停的持续目标使用当次批准。CLI 重启后已落盘队列项需本机手动发送，远端请求在冷会话准入前被拒绝。训练样本用现有 V4 协议 harness，桌面与手机路径沿用同一队列事实。

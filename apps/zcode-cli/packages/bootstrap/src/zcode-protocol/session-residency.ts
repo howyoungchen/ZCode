@@ -194,6 +194,7 @@ async function releaseSessionRecord(
     failed("projection_release", error);
   }
   context.sessions.delete(sessionId);
+  record.localChatGptPlanQueueItems?.clear();
   if (mode === "close" || mode === "delete") {
     try {
       abortMcpUiToolCallsForSession(sessionId);
