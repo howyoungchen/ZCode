@@ -476,7 +476,7 @@ nodes:
     kind: "capability"
     label: "Community and feedback client configuration"
     aliases: ["用户社群", "帮助配置", "feedbackUrl"]
-    docs: ["docs/ui/settings-community-link-config.md", "docs/testing/help-client-config-e2e.md"]
+    docs: ["docs/fork/01-generic-debranding.md", "docs/ui/settings-community-link-config.md", "docs/testing/help-client-config-e2e.md"]
     codeSeeds:
       - file: "packages/shared/src/helpAppConfig.ts"
         symbol: "createHelpAppConfigReader"
@@ -484,6 +484,8 @@ nodes:
         symbol: "createDesktopHelpConfigReader"
       - file: "packages/web/src/communityUrl.ts"
         symbol: "resolveWebHelpConfig"
+    invariants:
+      - "The generic edition hides the official help and community entries. Desktop community commands return without resolving cloud configuration."
   - id: "capability.subagent-computer-use-boundary"
     kind: "capability"
     label: "Subagent official Computer Use boundary"
@@ -781,8 +783,10 @@ nodes:
     aliases: ["Sign in with ChatGPT", "ChatGPT subscription", "ChatGPT 套餐", "OpenAI 订阅", "订阅登录"]
     docs: ["docs/fork/chatgpt-plan.md", "docs/testing/desktop-auth-config-e2e-cases.md"]
     codeSeeds:
-      - symbol: "ModelProviderSection"
-        file: "packages/ui/src/settings/ModelProviderSection.tsx"
+      - symbol: "useChatGptPlanSettings"
+        file: "packages/ui/src/fork-ui/useChatGptPlanSettings.ts"
+      - symbol: "ChatGptPlanAccount"
+        file: "packages/desktop/src/chatgpt-plan/account.ts"
       - symbol: "ProviderTemplatePicker"
         file: "packages/ui/src/settings/model-provider-section/ProviderTemplatePicker.tsx"
       - symbol: "ProviderRegistryService"
@@ -792,7 +796,8 @@ nodes:
     invariants:
       - "Desktop Main owns the authorized connection and emits a token-free model catalog. The plan authorizes local desktop input, with separate credentials and billing from API key providers."
       - "The OpenAI account catalog supplies visible models and the official Responses endpoint enforces model and plan access. No credentials are provisioned to a remote runtime."
-      - "The plan opens from the Add Provider picker using the local desktop platform port. The existing account connection is managed from the same entry."
+      - "The Add Provider picker can connect a plan. A connected plan also has a direct management entry. The first confirmation is owned by the provider settings section."
+      - "Queued local input inherits in-memory authorization on automatic promotion. Cold recovery and remote input do not inherit the grant."
 
   - id: "capability.plan-entitlements"
     kind: "capability"
@@ -840,6 +845,11 @@ nodes:
       - "docs/product-capability-map.md"
       - "docs/usage-stats-app-coding-plan-split.md"
       - "apps/zcode-cli/docs/design/v2/usage-observability.md"
+    codeSeeds:
+      - symbol: "ConversationUsageIcons"
+        file: "packages/ui/src/fork-ui/ConversationUsageIcons.tsx"
+    invariants:
+      - "A persisted local task can use the management CLI for usage reads when its workspace runtime is unavailable. Drafts do not show session statistics."
 
   - id: "capability.data-observability"
     kind: "capability"
@@ -880,33 +890,6 @@ nodes:
       - "Host runtime environment identity isolates equal-hardware remote samples."
       - "Only a Server advertising processResourceTelemetry receives resource subscriptions; old Server connections remain usable."
       - "Crash dumps, process diagnostics and TTFT logs are local. Product event, ARMS/RUM and OTLP exporters are absent."
-
-  - id: "capability.zcode-data-size-telemetry"
-    kind: "capability"
-    label: "ZCode local data directory size telemetry"
-    aliases:
-      - "ZCode data size"
-      - "disk usage telemetry"
-      - "ZCode 数据目录占用"
-      - "磁盘占用埋点"
-    docs:
-      - "docs/monitoring/zcode-data-size-arms-telemetry.md"
-      - "docs/monitoring/performance-monitoring.md"
-    codeSeeds:
-      - symbol: "createZCodeDataSizeTelemetryScheduler"
-        file: "packages/desktop/src/main/desktopZCodeDataSizeTelemetry.ts"
-      - symbol: "scanZCodeDataDirectory"
-        file: "packages/desktop/src/main/zcodeDataSizeScanner.ts"
-      - symbol: "scanZCodeDataDirectoryInWorker"
-        file: "packages/desktop/src/main/zcodeDataSizeWorkerClient.ts"
-      - symbol: "writeZCodeDataSizeTelemetryState"
-        file: "packages/desktop/src/main/zcodeDataSizeTelemetryState.ts"
-      - symbol: "getZCodeDataRootDir"
-        file: "packages/services/src/paths.ts"
-    invariants:
-      - "Measure only the local getZCodeDataRootDir logical byte size; never report paths, file names, workspace ids or remote targets."
-      - "Directory traversal runs in a Worker and stays outside conversation continuous/replayable delivery."
-      - "A running ZCode task always blocks collection; successful reports are limited to one per device per 24 hours."
 
   - id: "capability.resource-manager"
     kind: "capability"
@@ -6650,28 +6633,10 @@ edges:
     condition: "Official computer-use MCP subtree is attributed to built-in plugins; the macOS CUA Helper launched via LaunchServices is not a Host descendant and is not attributed yet."
 
   - from: "capability.data-observability"
-    to: "capability.zcode-data-size-telemetry"
-    type: "contains"
-    rank: "must-inspect"
-    condition: "Desktop main records one bounded local data-size snapshot while a Worker owns directory traversal."
-  - from: "capability.zcode-data-size-telemetry"
-    to: "capability.development-storage-isolation"
-    type: "resolves-local-root-through"
-    rank: "must-inspect"
-    condition: "Default and custom data roots use getZCodeDataRootDir after dataBaseDir bootstrap."
-  - from: "capability.zcode-data-size-telemetry"
-    to: "boundary.desktop-continuous"
-    type: "reports-outside-conversation-delivery"
-    rank: "invariant-only"
-  - from: "capability.zcode-data-size-telemetry"
-    to: "boundary.web-remote-replayable"
-    type: "must-not-report-through"
-    rank: "invariant-only"
-  - from: "capability.data-observability"
     to: "service.mcp-session-runtime"
     type: "observes-process-lifecycle-and-resource-of"
     rank: "must-inspect"
-    condition: "Only successful stdio runtime instances, unexpected exits, first session startup counts and five-minute memory samples are reported; raw MCP names, commands, paths, credentials, stderr and PIDs remain local. A tracked process is only suspected orphaned after it has no pool owner for strictly more than 60 seconds and is still observed by the OS sampler."
+    condition: "The generic edition forwards MCP process resource samples to local diagnostics. Lifecycle product events do not cross the Host-to-Main bridge. A process is suspected orphaned after it has no pool owner for more than 60 seconds and is still observed by the OS sampler."
   - from: "service.mcp-session-runtime"
     to: "boundary.desktop-continuous"
     type: "reports-outside-conversation-delivery"

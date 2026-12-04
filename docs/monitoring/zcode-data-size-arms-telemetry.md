@@ -1,5 +1,7 @@
 # ZCode 数据目录占用 ARMS 上报
 
+> 以下记录上游设计。通用版已撤销目录大小巡检及其 Worker。 见[通用版外发遥测移除](../fork/06-remove-outbound-telemetry.md)。
+
 ## 结论
 
 Desktop 每台设备最多每 24 小时采集并上报一次本地 ZCode 数据根目录

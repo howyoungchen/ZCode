@@ -1,5 +1,7 @@
 # 性能监控
 
+> 以下保留上游设计。通用版的网络聚合、目录大小周期巡检和外发事件均已移除。 见[通用版外发遥测移除](../fork/06-remove-outbound-telemetry.md)。
+
 > 本文维护稳定性、网络与 UI 性能；进程资源契约见 [全进程 CPU / 内存监控埋点](./process-resource-telemetry.md)。业务质量见 [business-monitoring.md](./business-monitoring.md)。
 >
 > 全部性能埋点（含消息链路 `/report` agent_trace）的事件名 / value / 字段速查见 [performance-telemetry-catalog.md](./performance-telemetry-catalog.md)。

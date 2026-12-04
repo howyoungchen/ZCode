@@ -254,17 +254,21 @@ export function registerRemoteIpcHandlers(options: {
     ? enableSharedFinalArmsCustomEventE2EController()
     : null;
 
-  configureRemoteUsageArmsTelemetry({
-    armsCustomContext: options.armsCustomContext,
-    getRemoteConnectionStats: options.getRemoteConnectionStats,
-    sendCustom: () => {},
-    e2eController: finalArmsCustomEventE2E,
-    logger: options.logger,
-  });
+  // 生产 Main 没有发送端，周期采样只供隔离回放检查最终内存事件。
+  if (finalArmsCustomEventE2E) {
+    configureRemoteUsageArmsTelemetry({
+      armsCustomContext: options.armsCustomContext,
+      getRemoteConnectionStats: options.getRemoteConnectionStats,
+      sendCustom: () => {},
+      e2eController: finalArmsCustomEventE2E,
+      logger: options.logger,
+    });
+  }
 
   function reportRemoteConnectResultToArmsSafely(
     params: Parameters<typeof reportRemoteConnectResultToArms>[0],
   ): void {
+    if (!finalArmsCustomEventE2E) return;
     try {
       reportRemoteConnectResultToArms(params);
     } catch (error) {
@@ -368,8 +372,6 @@ export function registerRemoteIpcHandlers(options: {
   ipcMain.on(PlatformChannels.RendererReady, (event) => {
     deliverPendingDeepLink(event.sender);
   });
-
-  ipcMain.handle(PlatformChannels.ReportTelemetryEvent, () => {});
 
   ipcMain.handle(PlatformChannels.ReportArmsCustomEvent, async (event, payload: unknown) => {
     if (!finalArmsCustomEventE2E) return;
@@ -497,7 +499,7 @@ export function registerRemoteIpcHandlers(options: {
             }
           : undefined,
         {
-          remoteUsageTelemetryEligible: true,
+          remoteUsageTelemetryEligible: Boolean(finalArmsCustomEventE2E),
           onConnected: (descriptor) => {
             reusedConnectionTarget = descriptor.reusedConnectionTarget;
           },

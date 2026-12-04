@@ -1,5 +1,4 @@
 import { waitForUpstreamRequest } from "#e2e/helpers/conversation-session-network";
-import type { RendererTelemetryEventPayload } from "@zcode/shared";
 import { clearAppData } from "#e2e/helpers/desktop-app";
 import {
   E2E_READONLY_TOOL_FILE_PATH,
@@ -48,18 +47,9 @@ describe("会话执行与外发遥测关闭 E2E", () => {
     await runStreamStallCase();
     await runInterruptedCase();
 
-    await browser.execute(async () => {
-      const { zcode } = window as typeof window & {
-        zcode: { reportTelemetryEvent(payload: RendererTelemetryEventPayload): Promise<void> };
-      };
-      await zcode.reportTelemetryEvent({
-        context: { clientLanguage: "zh-CN", clientTimezone: "Asia/Shanghai", screenResolution: "" },
-        elementName: "E2E_LEGACY_TELEMETRY_IPC",
-        eventType: "view",
-        eventRegion: "app",
-        eventExtraDetail: {},
-      });
-    });
+    expect(
+      await browser.execute(() => "reportTelemetryEvent" in Reflect.get(window, "zcode")),
+    ).toBe(false);
     expect(await reportCount()).toBe(0);
   });
 });

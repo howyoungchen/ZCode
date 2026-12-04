@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { marketingDeliverySchema } from "@zcode/shared";
@@ -42,32 +43,9 @@ async function guestValue(script: string) {
 }
 
 async function assertNoAppTelemetryReport() {
-  await browser.execute(async () => {
-    const api = (
-      window as typeof window & {
-        zcode: {
-          reportTelemetryEvent: (payload: {
-            context: { clientLanguage: string; clientTimezone: string; screenResolution: string };
-            elementName: string;
-            eventType: string;
-            eventRegion: string;
-            eventExtraDetail: Record<string, string>;
-          }) => Promise<void>;
-        };
-      }
-    ).zcode;
-    await api.reportTelemetryEvent({
-      context: {
-        clientLanguage: "zh-CN",
-        clientTimezone: "Asia/Shanghai",
-        screenResolution: "1280x800",
-      },
-      elementName: "E2E_LEGACY_TELEMETRY_IPC",
-      eventType: "view",
-      eventRegion: "app",
-      eventExtraDetail: {},
-    });
-  });
+  expect(await browser.execute(() => "reportTelemetryEvent" in Reflect.get(window, "zcode"))).toBe(
+    false,
+  );
   const origin = process.env.ZCODE_CODING_PLAN_UPGRADE_MOCK_BASE_URL;
   if (!origin) throw new Error("Missing isolated App fixture");
   const response = await fetch(`${origin}/__e2e/marketing/telemetry`);
@@ -75,7 +53,25 @@ async function assertNoAppTelemetryReport() {
   expect(await response.json()).toBe(0);
 }
 
-describe("Rewards website embedded integration", () => {
+const rewardsAvailable = forkFeatures.marketing && forkFeatures.rewards;
+const describeRewards = rewardsAvailable ? describe : describe.skip;
+
+if (!rewardsAvailable) {
+  describe("通用版营销与邀请入口", () => {
+    it("隐藏营销组件与邀请菜单，产品遥测端点无流量", async () => {
+      await waitForDefaultWorkspaceReady();
+      const trigger = $(`[data-testid="${TID_LOGIN_TRIGGER}"]`);
+      await trigger.waitForClickable();
+      await trigger.click();
+      await expect($('[data-testid="rewards-menu-item"]')).not.toExist();
+      await expect($('[data-testid="marketing-banner"]')).not.toExist();
+      await expect($('[data-testid="cloud-content-dialog"]')).not.toExist();
+      await assertNoAppTelemetryReport();
+    });
+  });
+}
+
+describeRewards("Rewards website embedded integration", () => {
   it("REF-11: Banner 和独立弹窗 navigate rewards 打开邀请页并各上报一次", async () => {
     const origin = process.env.ZCODE_CODING_PLAN_UPGRADE_MOCK_BASE_URL;
     if (!origin) throw new Error("Missing isolated App fixture");

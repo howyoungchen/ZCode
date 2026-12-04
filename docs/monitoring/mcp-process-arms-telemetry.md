@@ -1,5 +1,7 @@
 # MCP 进程 ARMS 可观测性
 
+> 以下记录上游上报设计。通用版保留供本机资源诊断读取的 MCP 进程样本。 见[通用版外发遥测移除](../fork/06-remove-outbound-telemetry.md)。
+
 ## 状态
 
 - 范围：Agent 内的 MCP connection pool / stdio transport、ZCode Protocol 动态通知、Host 转发和 Desktop main ARMS 上报。
