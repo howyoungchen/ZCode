@@ -534,6 +534,23 @@ describe("NodeHttpClientAdapter", () => {
     expect(dnsLookup).not.toHaveBeenCalled();
   });
 
+  it("ignores captured proxy fallback for public egress and checks DNS once", async () => {
+    const dnsLookup = vi.fn(async () => [{ address: "2001:db8::1", family: 6 }]);
+    const adapter = createNodeWebFetchHttpClientAdapter({
+      dnsLookup,
+      env: {
+        [ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY]: JSON.stringify({
+          HTTPS_PROXY: "http://proxy.example:8080",
+        }),
+      },
+    });
+    await expect(adapter.request({
+      egressPolicy: "public",
+      url: "https://public.example/status",
+    })).rejects.toMatchObject({ code: "egress_blocked", message: expect.stringContaining("non-public address") });
+    expect(dnsLookup).toHaveBeenCalledTimes(1);
+  });
+
   it("blocks public egress requests to literal non-public addresses", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);

@@ -15,6 +15,14 @@ describe("public egress IP classifier", () => {
     expect(getPublicEgressIpBlockReason(address)).toMatchObject({ reason });
   });
 
+  it.each([
+    "64:ff9b::808:808", "64:ff9b:1::1", "2002::1", "2001::1", "::2",
+    "fec0::1", "100::1", "2001:2::1", "2001:10::1", "2001:20::1",
+    "2001:db8::1", "192.0.2.1",
+  ])("blocks special-use address %s", (address) => {
+    expect(getPublicEgressIpBlockReason(address)).toBeDefined();
+  });
+
   it.each(["8.8.8.8", "2606:4700:4700::1111", "::ffff:0808:0808"])(
     "allows public address %s",
     (address) => {

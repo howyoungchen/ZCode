@@ -20,10 +20,11 @@ import {
   resolveWebFetchProxyForRequest,
 } from "../network/http-config.js";
 import {
-  assertPublicEgressDestination,
   createPublicEgressLookup,
   defaultPublicDnsLookup,
+  resolvePublicEgressAddresses,
   type DnsLookup,
+  type DnsLookupAddress,
 } from "./public-egress-policy.js";
 import { readIncomingResponse } from "../network/incoming-response.js";
 import { readResponseBody, type ResponseLike } from "./response-body.js";
@@ -58,7 +59,9 @@ export class NodeHttpClientAdapter implements HttpClientPort {
     const timeoutMs = request.timeoutMs ?? this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const maxResponseBytes =
       request.maxResponseBytes ?? this.options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
-    const proxyResolver = this.options.capturedUserProxyEnvFallback
+    const publicEgress = request.egressPolicy === "public";
+    // 捕获的 shell 代理由外部决定 DNS。公网请求只采纳显式网络设置，不沿用该回退。
+    const proxyResolver = this.options.capturedUserProxyEnvFallback && !publicEgress
       ? resolveWebFetchProxyForRequest
       : resolveProxyForRequest;
     const proxy = proxyResolver(url, {
@@ -67,7 +70,7 @@ export class NodeHttpClientAdapter implements HttpClientPort {
       noProxy: this.options.noProxy,
     });
     const publicDnsLookup =
-      request.egressPolicy === "public"
+      publicEgress
         ? (this.options.dnsLookup ?? defaultPublicDnsLookup())
         : undefined;
     const tlsCaCertificates = this.resolveTlsCaCertificates();
@@ -84,9 +87,10 @@ export class NodeHttpClientAdapter implements HttpClientPort {
     }
 
     try {
+      let publicAddresses: DnsLookupAddress[] | undefined;
       if (publicDnsLookup) {
         assertPublicEgressProxyBoundary(url, proxy.proxyUrl);
-        await assertPublicEgressDestination(url, publicDnsLookup, {
+        publicAddresses = await resolvePublicEgressAddresses(url, publicDnsLookup, {
           signal: abortController.signal,
         });
       }
@@ -96,7 +100,7 @@ export class NodeHttpClientAdapter implements HttpClientPort {
         abortController.signal,
         proxy.proxyUrl,
         tlsCaCertificates,
-        publicDnsLookup,
+        publicAddresses,
       );
       const responseUrl = response.url || url.toString();
       const body = await readResponseBody(
@@ -162,10 +166,10 @@ function fetchHttpResponse(
   signal: AbortSignal,
   proxyUrl: string | undefined,
   tlsCaCertificates: Buffer | undefined,
-  publicDnsLookup: DnsLookup | undefined,
+  publicAddresses: DnsLookupAddress[] | undefined,
 ): Promise<ResponseLike & { statusText: string; url?: string }> {
   const useCustomTlsAgent = url.protocol === "https:" && tlsCaCertificates !== undefined;
-  if (!proxyUrl && !useCustomTlsAgent && !publicDnsLookup) {
+  if (!proxyUrl && !useCustomTlsAgent && !publicAddresses) {
     return fetch(url.toString(), {
       body: request.body ? Buffer.from(request.body) : undefined,
       method: request.method ?? "GET",
@@ -178,15 +182,16 @@ function fetchHttpResponse(
   const headers = buildHeaders(request);
   const transport = url.protocol === "https:" ? https : http;
   const agent = createRequestAgent(url, proxyUrl, tlsCaCertificates, signal);
-  const lookup = publicDnsLookup
-    ? createPublicEgressLookup(url.toString(), publicDnsLookup, { signal })
+  const lookup = publicAddresses
+    ? createPublicEgressLookup(url.toString(), publicAddresses)
     : undefined;
 
   return new Promise((resolve, reject) => {
     const requestOptions: http.RequestOptions = {
-      agent,
+      // 公网请求不能复用普通请求的连接，否则会跳过本次地址校验。
+      agent: agent ?? (publicAddresses ? false : undefined),
       headers: headersToOutgoing(headers),
-      hostname: url.hostname,
+      hostname: url.hostname.replace(/^\[|\]$/g, ""),
       method: request.method ?? "GET",
       path: `${url.pathname}${url.search}`,
       port: url.port || undefined,

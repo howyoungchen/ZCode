@@ -2,6 +2,8 @@
 
 ## ChatGPT 套餐工具与网页出口（2026-12-04）
 
+WebFetch 字面量与实际连接的 DNS 结果共用公网过滤。工具端禁止 shell 代理回退，保留显式代理及 `noProxy` 判定。工作流子运行时合并父会话和 actor 的禁用项，内部工具可用性仍由原注册策略决定。
+
 工具执行器将完整的当前执行上下文交给 Agent、WebSearch 和 WebFetch 派生调用。CLI 在本次模型请求前经 Host 取授权，受信输入标记保持内存作用域。WebSearch 的本地 wrapper、工具权限与结果持久化继续沿用现有入口。OpenAI Responses 的搜索结果以 URL 来源返回到 wrapper，供应商拒绝由工具结果反馈。
 
 WebFetch 的每次实际 GET 走 HTTP adapter 的公网出口策略，检查决策应用到连接使用的地址。工具按原权限流程处理 URL、重定向、取消与大小限制。代理侧解析无法验证时请求按公网出口策略失败，并报告具体限制。参见 [WebFetch](05-webfetch.md) 和 [WebSearch](13-websearch.md)。

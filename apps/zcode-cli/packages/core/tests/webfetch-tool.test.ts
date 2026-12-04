@@ -154,18 +154,18 @@ describe("WebFetch tool", () => {
     expect(getContentRequestCalls(httpClient)).toHaveLength(1);
   });
 
-  it("rejects localhost-style hostnames as invalid URLs before fetching", async () => {
+  it.each(["api.localhost", "api.localhost..", "localhost.."])("rejects local hostname %s before fetching", async (hostname) => {
     const httpClient = createHttpClient([]);
     const model = createTestModel("unused");
 
     await expect(
       webFetchHandler(
-        { url: "https://api.localhost/status", prompt: "Summarize" },
+        { url: `https://${hostname}/status`, prompt: "Summarize" },
         createContext({ httpClient, model }),
       ),
     ).rejects.toMatchObject({
       context: {
-        hostname: "api.localhost",
+        hostname: hostname.replace(/\.+$/, ""),
         webFetchCode: "webfetch_invalid_url",
       },
     });

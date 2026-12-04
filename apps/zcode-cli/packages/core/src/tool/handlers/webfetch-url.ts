@@ -1,10 +1,5 @@
-import {
-  getIpAddressVersion,
-  getPublicEgressIpBlockReason,
-  normalizeIpAddressLiteral,
-} from "@zcode/contracts";
+import { getIpAddressVersion, normalizeIpAddressLiteral } from "@zcode/contracts";
 import { MAX_WEBFETCH_URL_CHARS } from "./webfetch-constants.js";
-import { isWebFetchIpLiteral } from "./webfetch-egress-guard.js";
 import { webFetchError } from "./webfetch-errors.js";
 
 export function normalizeWebFetchUrl(value: string): URL {
@@ -110,7 +105,7 @@ function getBlockedHostReason(
 
   // URL 层只负责稳定的形态过滤；WebFetch 的本地字面量 IP egress
   // guard 贴近每次真实 GET，普通域名不再做 DNS preflight。
-  if (isWebFetchIpLiteral(hostname)) {
+  if (getIpAddressVersion(hostname) !== 0) {
     return undefined;
   }
 
@@ -118,16 +113,7 @@ function getBlockedHostReason(
     return { hostname, message: "WebFetch requires a public hostname" };
   }
 
-  const ipVersion = getIpAddressVersion(hostname);
-  const blockedIp = ipVersion === 0 ? undefined : getPublicEgressIpBlockReason(hostname);
-  if (blockedIp && ipVersion === 4) {
-    return { hostname, message: "WebFetch blocks non-public IPv4 hosts" };
-  }
-  if (blockedIp && ipVersion === 6) {
-    return { hostname, message: "WebFetch blocks non-public IPv6 hosts" };
-  }
-
-  if (ipVersion === 0 && hostname.split(".").length < 2) {
+  if (hostname.split(".").length < 2) {
     return { hostname, message: "Invalid URL" };
   }
 

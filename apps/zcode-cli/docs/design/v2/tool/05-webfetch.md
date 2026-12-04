@@ -12,7 +12,7 @@ ZCode v2 第一版实现遵循本文的 L2 runtime 契约：工具本身只表�
 
 实现状态（2026-07-07 修正）：`WebFetch` 主链路移除外部 `domain_info` / WebFetchPreflight 前置校验。此前调用第三方 domain safety service 会在企业网络、代理或安全策略阻断该服务时，让原本可访问的目标 URL 在真实 fetch 前失败。当前契约改为：通过 URL runtime schema、用户/项目 `domain:<hostname>` 权限规则、`HttpClientPort` 统一网络入口、manual safe redirect、egress proxy 响应和网络事件审计承担边界；handler 不再在目标请求前依赖外部域名判定服务。
 
-实现状态（2026-12-04）：WebFetch 从当前 Agent runtime 发出请求。URL 字面量在工具层校验，每个 GET（含允许的重定向）向 `HttpClientPort` 声明公网出口。HTTP adapter 校验解析地址和连接使用的地址。解析地址无法验证的普通代理返回结构化出口错误，由既有 noProxy 规则选中的直连仍使用同一公网校验。
+WebFetch 从当前 Agent runtime 发出请求。每个 GET（含允许的重定向）向 `HttpClientPort` 声明公网出口。工具层校验 URL 字面量，直连 adapter 在实际连接的同一次解析中校验所有地址。显式配置的代理无法验证目标地址时返回结构化出口错误，`noProxy` 仍可选中直连。WebFetch 不读取捕获的 shell 代理回退。
 
 ## 输入契约
 
@@ -33,11 +33,8 @@ ZCode v2 第一版实现遵循本文的 L2 runtime 契约：工具本身只表�
   `localhost` 等 single-label host。
 - 每次真实 GET 前必须执行 URL 字面量 egress guard：拒绝 `.localhost`、loopback、
   link-local、private、carrier-grade NAT、multicast、unspecified、broadcast、reserved 等
-  非公网字面量 IP。普通域名交给 HTTP 端口的公网出口策略；IP parse/range 使用
-  `ipaddr.js`，同时对 IPv4-mapped IPv6 和 DNS64 `64:ff9b::/96` 解包后复用 IPv4 public
-  policy；`198.18.0.0/15`、`64:ff9b:1::/48`、`100::/64`、`2001:2::/48`、
-  `2001:10::/28`、`2001:20::/28` 等库标记为 unicast 但不应被
-  WebFetch 访问的特殊段由 ZCode policy 继续阻断。
+  非公网字面量 IP。移除域名末尾的全部点再识别 localhost。`public-egress-ip.ts` 负责
+  字面量和 DNS 地址分类。IPv4-mapped IPv6 沿用 IPv4 限制，地址转换、隧道、丢弃和文档等特殊网段拒绝出站。
 - prompt 不能为空，最大 8000 字符。
 - prompt 描述要提取的信息，不能替代权限。
 - 如果有 MCP 提供的认证 web fetch，应优先使用 MCP 工具。

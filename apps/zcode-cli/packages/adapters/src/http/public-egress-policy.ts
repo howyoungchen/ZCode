@@ -23,66 +23,27 @@ export function defaultPublicDnsLookup(): DnsLookup {
   return defaultDnsLookup;
 }
 
-export async function assertPublicEgressDestination(
+export function createPublicEgressLookup(
+  url: string,
+  addresses: DnsLookupAddress[],
+): NodeLookupFunction {
+  return (_hostname, lookupOptions, callback) => {
+    // 只交付已校验的同一批地址，避免第二次解析更换真正的连接目标。
+    if (lookupOptions.all === true) {
+      callback(null, addresses);
+      return;
+    }
+    const first = addresses[0];
+    if (first) callback(null, first.address, first.family);
+    else callback(createEgressBlockedError(url, "HTTP public egress DNS lookup returned no addresses"), "", 0);
+  };
+}
+export async function resolvePublicEgressAddresses(
   url: URL,
   dnsLookup: DnsLookup,
   options: PublicEgressLookupOptions = {},
-): Promise<void> {
-  await resolvePublicEgressAddresses(url, url.hostname, dnsLookup, options);
-}
-
-export function createPublicEgressLookup(
-  url: string,
-  dnsLookup: DnsLookup,
-  egressOptions: PublicEgressLookupOptions = {},
-): NodeLookupFunction {
-  return (hostname, lookupOptions, callback) => {
-    const done = typeof lookupOptions === "function" ? lookupOptions : callback;
-    const wantsAll =
-      typeof lookupOptions === "object" &&
-      lookupOptions !== null &&
-      "all" in lookupOptions &&
-      (lookupOptions as { all?: unknown }).all === true;
-
-    if (!done) return;
-
-    resolvePublicEgressAddresses(new URL(url), hostname, dnsLookup, egressOptions).then(
-      (addresses) => {
-        if (wantsAll) {
-          (
-            done as (error: NodeJS.ErrnoException | null, addresses: DnsLookupAddress[]) => void
-          )(null, addresses);
-          return;
-        }
-        const first = addresses[0];
-        if (!first) {
-          (done as (error: NodeJS.ErrnoException) => void)(
-            createEgressBlockedError(url, "HTTP public egress DNS lookup returned no addresses"),
-          );
-          return;
-        }
-        (
-          done as (
-            error: NodeJS.ErrnoException | null,
-            address: string,
-            family: number,
-          ) => void
-        )(null, first.address, first.family);
-      },
-      (error: unknown) => {
-        (done as (error: NodeJS.ErrnoException) => void)(toLookupError(error));
-      },
-    );
-  };
-}
-
-async function resolvePublicEgressAddresses(
-  url: URL,
-  hostnameValue: string,
-  dnsLookup: DnsLookup,
-  options: PublicEgressLookupOptions,
 ): Promise<DnsLookupAddress[]> {
-  const hostname = normalizeHostname(hostnameValue);
+  const hostname = normalizeIpAddressLiteral(url.hostname);
   if (hostname.length === 0) {
     throw createEgressBlockedError(url.toString(), "HTTP public egress requires a hostname");
   }
@@ -106,7 +67,7 @@ async function resolvePublicEgressAddresses(
   }
 
   for (const address of addresses) {
-    const blockedAddress = getBlockedIpReason(address.address);
+    const blockedAddress = getPublicEgressIpBlockReason(address.address);
     if (blockedAddress) {
       throw createEgressBlockedError(
         url.toString(),
@@ -116,10 +77,6 @@ async function resolvePublicEgressAddresses(
   }
 
   return addresses;
-}
-
-function normalizeHostname(hostname: string): string {
-  return normalizeIpAddressLiteral(hostname);
 }
 
 function getBlockedHostnameReason(hostname: string): string | undefined {
@@ -132,10 +89,6 @@ function getBlockedHostnameReason(hostname: string): string | undefined {
   }
 
   return undefined;
-}
-
-function getBlockedIpReason(address: string): string | undefined {
-  return getPublicEgressIpBlockReason(address)?.reason;
 }
 
 function lookupDnsAddresses(
@@ -181,9 +134,4 @@ function createEgressBlockedError(url: string, message: string): Error {
     url,
     message,
   });
-}
-
-function toLookupError(error: unknown): NodeJS.ErrnoException {
-  if (error instanceof Error) return error as NodeJS.ErrnoException;
-  return new Error(String(error)) as NodeJS.ErrnoException;
 }
