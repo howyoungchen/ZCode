@@ -2144,7 +2144,7 @@ modules:
       - packages/ui/src/fork-ui
       - packages/ui/src/lib/desktopUpdateMenu.ts
     managed: true
-    requires: [chatgpt-plan-contract, fork-edition, shared, ui]
+    requires: [chatgpt-plan-contract, fork-edition, provider, shared, ui]
     publicEntrypoints:
       - packages/ui/src/fork-ui/index.ts
       - packages/ui/src/fork-ui/contract.ts
@@ -2152,6 +2152,20 @@ modules:
     layers:
       ui: .
     owner: settings
+  # provider-config-import：由 architecture:adopt 登记
+  - id: provider-config-import
+    roots:
+      - packages/services/src/model-provider/provider-config-import
+    managed: true
+    requires:
+      - provider
+      - shared
+    publicEntrypoints:
+      - packages/services/src/model-provider/provider-config-import/index.ts
+      - packages/services/src/model-provider/provider-config-import/contract.ts
+    layers:
+      domain: .
+    owner: model-provider
 
 global:
   # 临时时间戳（2026-09-10）：unmanaged-new-file 只约束此日期之后首次入库的文件。

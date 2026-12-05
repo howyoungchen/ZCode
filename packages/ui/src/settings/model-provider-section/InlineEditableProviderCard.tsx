@@ -17,7 +17,11 @@ import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { Switch } from "@/components/ui/switch.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { isImeComposingKeyEvent } from "@/lib/imeComposition.js";
-import { resolvePendingProviderDraftSave, type ProviderDraftValues } from "./ProviderDraftSave.js";
+import {
+  readProviderDraftValues,
+  resolvePendingProviderDraftSave,
+  type ProviderDraftValues,
+} from "./ProviderDraftSave.js";
 import {
   ProviderApiKeySection,
   ProviderCardHeader,
@@ -209,7 +213,8 @@ export function InlineEditableProviderCard({
   const technicalInputCompositionActiveRef = useRef(false);
   const deleteRequestedRef = useRef(false);
   const selfSaveRequestedRef = useRef(false);
-  const providerIdRef = useRef(provider.providerId);
+  const draftProviderRef = useRef(provider);
+  const submittedDraftRef = useRef<ProviderDraftValues | null>(null);
   const dirtyProviderFieldsRef = useRef(new Set<keyof ProviderDraftValues>());
   const draftRevisionRef = useRef(0);
   const lastSubmittedDraftSignatureRef = useRef<string | null>(null);
@@ -228,20 +233,13 @@ export function InlineEditableProviderCard({
     dismissFeedback,
     showFeedback,
   };
-  const draftRef = useRef<ProviderDraftValues>({
-    nameValue: getProviderFormLabel(provider),
-    apiFormat: provider.config.api?.type ?? "anthropic-messages",
-    baseUrlValue: provider.config.api?.baseUrl ?? "",
-    apiKeyValue: getProviderFormApiKey(provider),
-  });
+  const draftRef = useRef<ProviderDraftValues>(readProviderDraftValues(provider));
 
   useEffect(() => {
-    const resolvedApiFormat = provider.config.api?.type ?? "anthropic-messages";
-    const resolvedBaseUrl = provider.config.api?.baseUrl ?? "";
-    const resolvedApiKey = getProviderFormApiKey(provider);
-    const resolvedLabel = getProviderFormLabel(provider);
-    if (providerIdRef.current !== provider.providerId) {
-      providerIdRef.current = provider.providerId;
+    const previousProvider = draftProviderRef.current;
+    draftProviderRef.current = provider;
+    if (previousProvider.providerId !== provider.providerId) {
+      submittedDraftRef.current = null;
       nameEditProviderIdRef.current = null;
       nameCompositionActiveRef.current = false;
       setEditingName(false);
@@ -249,27 +247,45 @@ export function InlineEditableProviderCard({
       dirtyProviderFieldsRef.current.clear();
       lastSubmittedDraftSignatureRef.current = null;
     }
+    const previous = readProviderDraftValues(previousProvider);
+    const current = readProviderDraftValues(provider);
+    const submitted = submittedDraftRef.current;
+    submittedDraftRef.current = null;
     const syncField = <TKey extends keyof ProviderDraftValues>(
       key: TKey,
-      value: ProviderDraftValues[TKey],
       apply: (next: ProviderDraftValues[TKey]) => void,
     ) => {
-      if (dirtyProviderFieldsRef.current.has(key) && draftRef.current[key] !== value) return;
-      dirtyProviderFieldsRef.current.delete(key);
+      const value = current[key];
+      // 同名导入可以在 ID 不变时替换连接字段。旧草稿只在该字段的基线未变，
+      // 或收到本卡片提交的值时继续保留，避免把未提交的旧字段悄悄转成新版本的编辑。
+      if (
+        dirtyProviderFieldsRef.current.has(key) &&
+        draftRef.current[key] !== value &&
+        (value === previous[key] || value === submitted?.[key])
+      ) {
+        return;
+      }
+      if (dirtyProviderFieldsRef.current.delete(key) && draftRef.current[key] !== value) {
+        // 新基线已取代草稿，也应使该草稿的异步回执和重试签名失效。
+        draftRevisionRef.current += 1;
+        lastSubmittedDraftSignatureRef.current = null;
+      }
       draftRef.current[key] = value;
       apply(value);
     };
-    syncField("nameValue", resolvedLabel, setNameValue);
-    syncField("apiFormat", resolvedApiFormat, setApiFormat);
-    syncField("baseUrlValue", resolvedBaseUrl, setBaseUrlValue);
-    syncField("apiKeyValue", resolvedApiKey, setApiKeyValue);
+    syncField("nameValue", setNameValue);
+    syncField("apiFormat", setApiFormat);
+    syncField("baseUrlValue", setBaseUrlValue);
+    syncField("apiKeyValue", setApiKeyValue);
   }, [provider]);
 
   const markDraftDirty = useCallback((field: keyof ProviderDraftValues) => {
     dirtyProviderFieldsRef.current.add(field);
     selfSaveRequestedRef.current = false;
     draftRevisionRef.current += 1;
-    saveNotificationRef.current.dismissFeedback(`provider-save:${providerIdRef.current}`);
+    saveNotificationRef.current.dismissFeedback(
+      `provider-save:${draftProviderRef.current.providerId}`,
+    );
   }, []);
 
   const runSaveOperation = useCallback(
@@ -387,7 +403,14 @@ export function InlineEditableProviderCard({
   const saveProviderWithCleanupGuard = useCallback(
     async (nextProvider: ProviderSettingsFormProvider, onFailure?: () => void): Promise<void> => {
       const operation = async () => {
-        await onSave(nextProvider);
+        const submitted = readProviderDraftValues(nextProvider);
+        submittedDraftRef.current = submitted;
+        try {
+          await onSave(nextProvider);
+        } catch (error) {
+          if (submittedDraftRef.current === submitted) submittedDraftRef.current = null;
+          throw error;
+        }
       };
       await runSaveOperation(operation).catch((error) => {
         logger.warn("[ModelProviderSection] 自动保存 Provider 草稿失败", {
@@ -409,6 +432,7 @@ export function InlineEditableProviderCard({
       const nextProvider = resolvePendingProviderDraftSave({
         provider,
         draft: draftRef.current,
+        dirtyFields: dirtyProviderFieldsRef.current,
         readOnlyEndpoints,
         nameConfirmed,
         now: Date.now,
@@ -455,6 +479,7 @@ export function InlineEditableProviderCard({
       resolvePendingProviderDraftSave({
         provider,
         draft: draftRef.current,
+        dirtyFields: dirtyProviderFieldsRef.current,
         readOnlyEndpoints,
         now: Date.now,
       }) ?? provider;

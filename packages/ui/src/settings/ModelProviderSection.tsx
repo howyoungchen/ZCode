@@ -28,7 +28,12 @@ import {
 } from "@zcode/shared";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { forkFeatures } from "@zcode/shared/fork-edition";
+import {
+  PROVIDER_CONFIG_IMPORT_MAX_BYTES,
+  type ProviderSettingsImportErrorCode,
+} from "@zcode/services";
 import { Button } from "@/components/ui/button.js";
+import { toast } from "@/components/ui/toast.js";
 import {
   ChatGptPlanConnection,
   ChatGptPlanWelcome,
@@ -86,6 +91,23 @@ export {
 } from "./model-provider-section/utils.js";
 
 const EMPTY_CONNECTION_SELECTIONS: ProviderFamilyConnectionSelectionSettings = Object.freeze({});
+const IMPORT_ERROR_MESSAGES = {
+  emptyFile: "settings.modelProvider.import.emptyFile",
+  fileTooLarge: "settings.modelProvider.import.fileTooLarge",
+  singleProvider: "settings.modelProvider.import.singleProvider",
+  invalidYaml: "settings.modelProvider.import.invalidYaml",
+  invalidFields: "settings.modelProvider.import.invalidFields",
+  duplicateModel: "settings.modelProvider.import.duplicateModel",
+  invalidManualModel: "settings.modelProvider.import.invalidManualModel",
+  protectedName: "settings.modelProvider.import.protectedName",
+  ambiguousName: "settings.modelProvider.import.ambiguousName",
+  invalidFileType: "settings.modelProvider.import.invalidFileType",
+  readFailed: "settings.modelProvider.import.readFailed",
+  failed: "settings.modelProvider.import.failed",
+} satisfies Record<
+  ProviderSettingsImportErrorCode | "invalidFileType" | "readFailed" | "failed",
+  string
+>;
 
 type CodingPlanConnectionNavItem = Extract<
   ModelProviderNavGroup["items"][number],
@@ -276,6 +298,7 @@ export function ModelProviderSection({
     refresh,
     saveProvider,
     createPersonalProvider,
+    importPersonalProviderFromYaml,
     addPersonalModel,
     savePersonalModelDraft,
     setPersonalModelEnabled,
@@ -325,23 +348,25 @@ export function ModelProviderSection({
   // 死代码清理：refreshToken 只被已下线的原生购买面板消费，这里仅保留 setter 供
   // 登录/解绑后的 refreshCodingPlanProducts 契约调用（保持共享 helper 签名不变）。
   const [, setCodingPlanProductsRefreshToken] = useState(0);
-  const [pendingCreatedProviderId, setPendingCreatedProviderId] = useState<string | null>(null);
+  const [pendingProviderSelectionId, setPendingProviderSelectionId] = useState<string | null>(null);
   const [addProviderView, setAddProviderView] = useState<"templates" | "chatgpt-plan" | null>(null);
   const [creatingProvider, setCreatingProvider] = useState(false);
+  const [importingProvider, setImportingProvider] = useState(false);
+  const importingProviderRef = useRef(false);
 
   useEffect(() => {
     if (
-      !pendingCreatedProviderId ||
-      !modelProviders.some((provider) => provider.providerId === pendingCreatedProviderId)
+      !pendingProviderSelectionId ||
+      !modelProviders.some((provider) => provider.providerId === pendingProviderSelectionId)
     ) {
       return;
     }
     // saveProvider 会先发布共享快照，再异步落盘；React 在高负载下可能先提交
     // selectedNodeKey、后提交 provider 列表。导航校正会把暂时不存在的 custom key 回退，
     // 新 provider 随后出现也不会再自动选中。只在列表事实可见后完成选中与草稿清理。
-    setSelectedNodeKey(createCustomProviderNodeKey(pendingCreatedProviderId));
-    setPendingCreatedProviderId(null);
-  }, [modelProviders, pendingCreatedProviderId]);
+    setSelectedNodeKey(createCustomProviderNodeKey(pendingProviderSelectionId));
+    setPendingProviderSelectionId(null);
+  }, [modelProviders, pendingProviderSelectionId]);
 
   const applyModelProviderTarget = useCallback(
     (target: SettingsModelProviderTarget | undefined) => {
@@ -1034,17 +1059,70 @@ export function ModelProviderSection({
       try {
         // Provider 模板名只有中英两套，非中文界面语言用英文名。
         const created = await createPersonalProvider({ ...input, locale: toZhOrEnLocale(locale) });
-        setPendingCreatedProviderId(created.providerId);
+        setPendingProviderSelectionId(created.providerId);
         setSelectedNodeKey(createCustomProviderNodeKey(created.providerId));
         setAddProviderView(null);
       } catch (error) {
-        setPendingCreatedProviderId(null);
+        setPendingProviderSelectionId(null);
         throw error;
       } finally {
         setCreatingProvider(false);
       }
     },
     [createPersonalProvider, locale],
+  );
+
+  const handleImportProviderFile = useCallback(
+    async (file: File) => {
+      if (importingProviderRef.current || creatingProvider) return;
+      const dedupeKey = "model-provider-import";
+      const showError = (code: keyof typeof IMPORT_ERROR_MESSAGES) => {
+        logger.warn("[ModelProviderSection] 导入供应商配置失败", { code });
+        toast(intl.formatMessage({ id: IMPORT_ERROR_MESSAGES[code] }), {
+          variant: "warning",
+          position: "top-right",
+          dedupeKey,
+        });
+      };
+      if (!/\.ya?ml$/i.test(file.name)) {
+        showError("invalidFileType");
+        return;
+      }
+      if (file.size > PROVIDER_CONFIG_IMPORT_MAX_BYTES) {
+        showError("fileTooLarge");
+        return;
+      }
+
+      importingProviderRef.current = true;
+      setImportingProvider(true);
+      let yamlContent: string | undefined;
+      try {
+        yamlContent = await file.text();
+        const result = await importPersonalProviderFromYaml(yamlContent);
+        setPendingProviderSelectionId(result.providerId);
+        setInvalidProviderTarget(false);
+        setAddProviderView(null);
+        toast(
+          intl.formatMessage({
+            id: result.overwritten
+              ? "settings.modelProvider.import.overwritten"
+              : "settings.modelProvider.import.success",
+          }),
+          { variant: "success", position: "top-right", dedupeKey },
+        );
+      } catch (error) {
+        const code = error instanceof Error && "code" in error ? error.code : undefined;
+        if (typeof code === "string" && Object.hasOwn(IMPORT_ERROR_MESSAGES, code)) {
+          showError(code as keyof typeof IMPORT_ERROR_MESSAGES);
+        } else {
+          showError(yamlContent === undefined ? "readFailed" : "failed");
+        }
+      } finally {
+        importingProviderRef.current = false;
+        setImportingProvider(false);
+      }
+    },
+    [creatingProvider, importPersonalProviderFromYaml, intl],
   );
 
   const marketingRequest = useStore(marketingNavigation, (state) => state.request);
@@ -1175,6 +1253,14 @@ export function ModelProviderSection({
         }}
         addProviderLabel={intl.formatMessage({ id: "settings.modelProvider.addProviderAction" })}
         onAddProvider={() => setAddProviderView("templates")}
+        importProviderLabel={intl.formatMessage({
+          id: importingProvider
+            ? "settings.modelProvider.import.importing"
+            : "settings.modelProvider.import.action",
+        })}
+        importingProvider={importingProvider}
+        creatingProvider={creatingProvider}
+        onImportProviderFile={handleImportProviderFile}
         navigationGroups={navigationGroups}
         selectedNodeKey={addProviderView ? null : selectedNodeKey}
         onSelectNavItem={handleSelectNavItem}
@@ -1205,7 +1291,7 @@ export function ModelProviderSection({
         ) : addProviderView ? (
           <ProviderTemplatePicker
             templates={providerTemplates}
-            creating={creatingProvider}
+            creating={creatingProvider || importingProvider}
             onBack={() => setAddProviderView(null)}
             onSelectChatGptPlan={
               platform.chatGptPlan ? () => setAddProviderView("chatgpt-plan") : undefined

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "caseName": "provider-import-yaml",
+  "spec": "./test/e2e/settings/providers/provider-import-yaml.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/settings/provider-import-yaml.json"
+  ],
+  "providerRequestPolicy": "none",
+  "fileFixtures": [],
+  "requests": []
+}

@@ -4318,6 +4318,31 @@ const ruRU: Record<string, string> = {
   "settings.modelProvider.catalogProviderSearch": "Поиск провайдеров",
   "settings.modelProvider.catalogProviderEmpty": "Провайдеры не найдены",
   "settings.modelProvider.addProviderAction": "Добавить провайдера",
+  "settings.modelProvider.import.action": "Импорт из конфигурации",
+  "settings.modelProvider.import.importing": "Импорт провайдера…",
+  "settings.modelProvider.import.success": "Провайдер успешно импортирован",
+  "settings.modelProvider.import.overwritten": "Провайдер с таким именем заменён",
+  "settings.modelProvider.import.invalidFileType": "Выберите файл .yaml или .yml.",
+  "settings.modelProvider.import.fileTooLarge":
+    "Размер файла конфигурации не должен превышать 1 МБ.",
+  "settings.modelProvider.import.emptyFile": "Файл конфигурации пуст.",
+  "settings.modelProvider.import.singleProvider":
+    "Файл должен содержать один документ YAML с одним провайдером.",
+  "settings.modelProvider.import.invalidYaml":
+    "Некорректный YAML. Проверьте синтаксис, повторяющиеся ключи и ссылки на якоря.",
+  "settings.modelProvider.import.invalidFields":
+    "Некорректные поля конфигурации провайдера. Проверьте обязательные поля, типы значений и неизвестные поля.",
+  "settings.modelProvider.import.duplicateModel":
+    "В файле конфигурации есть повторяющиеся идентификаторы моделей.",
+  "settings.modelProvider.import.invalidManualModel":
+    "Ручная конфигурация модели неполна или содержит поля, недоступные для ручной настройки.",
+  "settings.modelProvider.import.protectedName":
+    "Это имя уже используется встроенным провайдером или провайдером аккаунта. Выберите другое имя.",
+  "settings.modelProvider.import.ambiguousName":
+    "Это имя используют несколько личных провайдеров. Измените имя в файле и повторите попытку.",
+  "settings.modelProvider.import.readFailed": "Не удалось прочитать файл конфигурации.",
+  "settings.modelProvider.import.failed":
+    "Не удалось импортировать конфигурацию провайдера. Повторите попытку.",
   "settings.modelProvider.templatePickerTitle": "Добавить провайдера",
   "settings.modelProvider.templateGroup.zhipu": "Zhipu",
   "settings.modelProvider.templateGroup.other": "Другие",

@@ -4708,6 +4708,28 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.catalogProviderSearch": "Search providers",
   "settings.modelProvider.catalogProviderEmpty": "No providers found",
   "settings.modelProvider.addProviderAction": "Add provider",
+  "settings.modelProvider.import.action": "Import from config",
+  "settings.modelProvider.import.importing": "Importing provider…",
+  "settings.modelProvider.import.success": "Provider imported successfully",
+  "settings.modelProvider.import.overwritten": "Replaced the provider with the same name",
+  "settings.modelProvider.import.invalidFileType": "Select a .yaml or .yml file.",
+  "settings.modelProvider.import.fileTooLarge": "The config file must be 1 MB or smaller.",
+  "settings.modelProvider.import.emptyFile": "The config file is empty.",
+  "settings.modelProvider.import.singleProvider":
+    "The config file must contain one YAML document with one provider.",
+  "settings.modelProvider.import.invalidYaml":
+    "Invalid YAML. Check the syntax, duplicate keys, and aliases.",
+  "settings.modelProvider.import.invalidFields":
+    "Invalid provider configuration fields. Check required fields, value types, and unknown fields.",
+  "settings.modelProvider.import.duplicateModel": "Duplicate model IDs in the config file.",
+  "settings.modelProvider.import.invalidManualModel":
+    "A manual model configuration is incomplete or contains fields that cannot be set manually.",
+  "settings.modelProvider.import.protectedName":
+    "A built-in or account provider already uses this name. Choose a different name.",
+  "settings.modelProvider.import.ambiguousName":
+    "Multiple personal providers already use this name. Change the name in the config and try again.",
+  "settings.modelProvider.import.readFailed": "Couldn't read the config file.",
+  "settings.modelProvider.import.failed": "Couldn't import the provider configuration. Try again.",
   "settings.modelProvider.templatePickerTitle": "Add provider",
   "settings.modelProvider.templateGroup.zhipu": "Zhipu",
   "settings.modelProvider.templateGroup.other": "Other",

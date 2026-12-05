@@ -13,6 +13,8 @@ export interface ProviderSettingsFormProvider extends Pick<
   "providerName" | "templateId"
 > {
   providerId: string;
+  /** 生成这份 Overlay 草稿时的 Registry 版本。 */
+  basedOnRevision?: number;
   /** 仅本次显式改名的补丁；其他编辑不得把继承名称物化成个人配置。 */
   providerNameUpdate?: string | null;
   /** 仅本次显式开关的外层补丁；普通字段编辑不复制继承启停值。 */

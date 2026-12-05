@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "caseName": "provider-import-yaml",
+  "spec": "./test/e2e/settings/providers/provider-import-yaml.test.ts",
+  "fixtures": []
+}

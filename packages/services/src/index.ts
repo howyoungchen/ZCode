@@ -6,9 +6,12 @@ export {
   IProviderSettingsService,
   type ModelSelectionView,
   type ModelSelectionViewInput,
+  type ProviderSettingsImportErrorCode,
+  type ProviderSettingsImportResult,
   type ProviderSettingsProviderView,
   type ProviderSettingsView,
 } from "./model-provider/providerFacadeServices.js";
+export { PROVIDER_CONFIG_IMPORT_MAX_BYTES } from "./model-provider/provider-config-import/contract.js";
 export {
   createAccountRequestAuthService,
   type IAccountRequestAuthService,

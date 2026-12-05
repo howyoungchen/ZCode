@@ -4341,6 +4341,29 @@ const jaJP: Record<string, string> = {
   "settings.modelProvider.catalogProviderSearch": "プロバイダーを検索",
   "settings.modelProvider.catalogProviderEmpty": "プロバイダーが見つかりません",
   "settings.modelProvider.addProviderAction": "プロバイダーを追加",
+  "settings.modelProvider.import.action": "設定ファイルからインポート",
+  "settings.modelProvider.import.importing": "プロバイダーをインポート中…",
+  "settings.modelProvider.import.success": "プロバイダーをインポートしました",
+  "settings.modelProvider.import.overwritten": "同じ名前のプロバイダーを上書きしました",
+  "settings.modelProvider.import.invalidFileType": ".yaml または .yml ファイルを選択してください。",
+  "settings.modelProvider.import.fileTooLarge": "1 MB 以下の設定ファイルを選択してください。",
+  "settings.modelProvider.import.emptyFile": "設定ファイルが空です。",
+  "settings.modelProvider.import.singleProvider":
+    "設定ファイルには 1 つの YAML ドキュメントと 1 つのプロバイダーのみを含めてください。",
+  "settings.modelProvider.import.invalidYaml":
+    "YAML の形式が無効です。構文、重複キー、エイリアスを確認してください。",
+  "settings.modelProvider.import.invalidFields":
+    "プロバイダーの設定項目が無効です。必須項目、値の型、不明な項目を確認してください。",
+  "settings.modelProvider.import.duplicateModel": "設定ファイルに重複するモデル ID があります。",
+  "settings.modelProvider.import.invalidManualModel":
+    "手動モデル設定に不足があるか、手動で設定できない項目が含まれています。",
+  "settings.modelProvider.import.protectedName":
+    "組み込みまたはアカウントのプロバイダーがこの名前を使用しています。別の名前を指定してください。",
+  "settings.modelProvider.import.ambiguousName":
+    "同じ名前の個人用プロバイダーが複数あります。設定ファイルの名前を変更して再試行してください。",
+  "settings.modelProvider.import.readFailed": "設定ファイルを読み込めませんでした。",
+  "settings.modelProvider.import.failed":
+    "プロバイダーの設定をインポートできませんでした。再試行してください。",
   "settings.modelProvider.templatePickerTitle": "プロバイダーを追加",
   "settings.modelProvider.templateGroup.zhipu": "Zhipu",
   "settings.modelProvider.templateGroup.other": "その他",

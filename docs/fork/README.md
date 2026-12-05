@@ -4,14 +4,15 @@
 
 ## 规格索引
 
-| 规格                                        | 内容                                 |
-| ------------------------------------------- | ------------------------------------ |
-| [通用 Provider](01-generic-debranding.md)   | 首次引导、供应商配置、商业入口       |
-| [ChatGPT 套餐登录](chatgpt-plan.md)         | 桌面本机授权、模型目录和使用边界     |
-| [内置工具](02-builtin-tools-visibility.md)  | CLI 目录、内置工具选择与会话生效边界 |
-| [提示词](03-prompts-editor.md)              | 默认预览、系统提示词、全局与项目指令 |
-| [手机远控](04-mobile-remote-control.md)     | 桌面扫码入口和自托管直连边界         |
-| [启动与命令策略](05-remove-restrictions.md) | 本地灰度配置、普通 Bash 命令执行     |
+| 规格                                           | 内容                                 |
+| ---------------------------------------------- | ------------------------------------ |
+| [通用 Provider](01-generic-debranding.md)      | 首次引导、供应商配置、商业入口       |
+| [从配置导入供应商](09-import-provider-yaml.md) | 单供应商 YAML、同名覆盖与验收        |
+| [ChatGPT 套餐登录](chatgpt-plan.md)            | 桌面本机授权、模型目录和使用边界     |
+| [内置工具](02-builtin-tools-visibility.md)     | CLI 目录、内置工具选择与会话生效边界 |
+| [提示词](03-prompts-editor.md)                 | 默认预览、系统提示词、全局与项目指令 |
+| [手机远控](04-mobile-remote-control.md)        | 桌面扫码入口和自托管直连边界         |
+| [启动与命令策略](05-remove-restrictions.md)    | 本地灰度配置、普通 Bash 命令执行     |
 
 本地 Windows 安装包的构建与验证见 [Windows x64 打包](windows-x64-packaging.md)。
 

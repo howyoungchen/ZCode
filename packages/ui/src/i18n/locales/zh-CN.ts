@@ -4387,6 +4387,27 @@ const zhCN: Record<string, string> = {
   "settings.modelProvider.catalogProviderSearch": "搜索供应商",
   "settings.modelProvider.catalogProviderEmpty": "未找到供应商",
   "settings.modelProvider.addProviderAction": "添加供应商",
+  "settings.modelProvider.import.action": "从配置导入供应商",
+  "settings.modelProvider.import.importing": "正在导入供应商…",
+  "settings.modelProvider.import.success": "供应商导入成功",
+  "settings.modelProvider.import.overwritten": "已覆盖同名供应商",
+  "settings.modelProvider.import.invalidFileType": "请选择 .yaml 或 .yml 文件。",
+  "settings.modelProvider.import.fileTooLarge": "配置文件不能超过 1 MB。",
+  "settings.modelProvider.import.emptyFile": "配置文件为空。",
+  "settings.modelProvider.import.singleProvider":
+    "配置文件必须只有一个 YAML 文档，并且仅包含一个供应商。",
+  "settings.modelProvider.import.invalidYaml": "YAML 格式无效。请检查语法、重复键和别名。",
+  "settings.modelProvider.import.invalidFields":
+    "供应商配置字段无效。请检查必填字段、值的类型和未知字段。",
+  "settings.modelProvider.import.duplicateModel": "配置中有模型 ID 重复。",
+  "settings.modelProvider.import.invalidManualModel":
+    "手动模型配置不完整，或包含不可手动配置的字段。",
+  "settings.modelProvider.import.protectedName":
+    "该名称已被内置或固定账号供应商使用。请选择其他名称。",
+  "settings.modelProvider.import.ambiguousName":
+    "已有多个同名个人供应商。请修改配置中的名称后重试。",
+  "settings.modelProvider.import.readFailed": "无法读取配置文件。",
+  "settings.modelProvider.import.failed": "无法导入供应商配置。请重试。",
   "settings.modelProvider.templatePickerTitle": "添加供应商",
   "settings.modelProvider.templateGroup.zhipu": "智谱",
   "settings.modelProvider.templateGroup.other": "其他",

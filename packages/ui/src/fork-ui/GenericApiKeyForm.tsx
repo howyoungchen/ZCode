@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
+import { isHttpProviderBaseUrl } from "@zcode/provider";
 import {
   TID_LOGIN_API_KEY_CONTINUE_BUTTON,
   TID_LOGIN_API_KEY_ERROR,
@@ -47,18 +48,7 @@ export function GenericApiKeyForm({ onSaved, onOpenProviderSettings }: GenericAp
   const save = async () => {
     // 键盘和表单提交也必须检查所有必填字段，禁用按钮只能保护点击入口。
     if (!canSave || savingRef.current) return;
-    let url: URL | undefined;
-    try {
-      url = new URL(baseUrl.trim());
-    } catch {
-      // 统一由表单显示本地化错误，兼容不支持 URL.parse 的浏览器。
-    }
-    if (
-      !url ||
-      (url.protocol !== "http:" && url.protocol !== "https:") ||
-      url.username ||
-      url.password
-    ) {
+    if (!isHttpProviderBaseUrl(baseUrl)) {
       setError("invalidUrl");
       return;
     }

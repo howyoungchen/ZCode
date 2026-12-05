@@ -4232,6 +4232,28 @@ const koKR: Record<string, string> = {
   "settings.modelProvider.catalogProviderSearch": "공급자 검색",
   "settings.modelProvider.catalogProviderEmpty": "공급자를 찾을 수 없습니다",
   "settings.modelProvider.addProviderAction": "공급자 추가",
+  "settings.modelProvider.import.action": "설정에서 가져오기",
+  "settings.modelProvider.import.importing": "공급자 가져오는 중…",
+  "settings.modelProvider.import.success": "공급자를 가져왔습니다",
+  "settings.modelProvider.import.overwritten": "같은 이름의 공급자를 덮어썼습니다",
+  "settings.modelProvider.import.invalidFileType": ".yaml 또는 .yml 파일을 선택하세요.",
+  "settings.modelProvider.import.fileTooLarge": "1 MB 이하의 설정 파일을 선택하세요.",
+  "settings.modelProvider.import.emptyFile": "설정 파일이 비어 있습니다.",
+  "settings.modelProvider.import.singleProvider":
+    "설정 파일에는 YAML 문서 하나와 공급자 하나만 포함되어야 합니다.",
+  "settings.modelProvider.import.invalidYaml":
+    "YAML 형식이 잘못되었습니다. 구문, 중복 키, 별칭을 확인하세요.",
+  "settings.modelProvider.import.invalidFields":
+    "공급자 설정 필드가 잘못되었습니다. 필수 필드, 값의 유형, 알 수 없는 필드를 확인하세요.",
+  "settings.modelProvider.import.duplicateModel": "설정 파일에 중복된 모델 ID가 있습니다.",
+  "settings.modelProvider.import.invalidManualModel":
+    "수동 모델 설정이 불완전하거나 수동으로 설정할 수 없는 필드가 있습니다.",
+  "settings.modelProvider.import.protectedName":
+    "기본 또는 계정 공급자가 이미 이 이름을 사용하고 있습니다. 다른 이름을 선택하세요.",
+  "settings.modelProvider.import.ambiguousName":
+    "같은 이름의 개인 공급자가 여러 개 있습니다. 설정 파일의 이름을 바꾸고 다시 시도하세요.",
+  "settings.modelProvider.import.readFailed": "설정 파일을 읽을 수 없습니다.",
+  "settings.modelProvider.import.failed": "공급자 설정을 가져올 수 없습니다. 다시 시도하세요.",
   "settings.modelProvider.templatePickerTitle": "공급자 추가",
   "settings.modelProvider.templateGroup.zhipu": "Zhipu",
   "settings.modelProvider.templateGroup.other": "기타",

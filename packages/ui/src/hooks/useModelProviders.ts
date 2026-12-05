@@ -68,8 +68,7 @@ export function useModelProviders(target: {
 
   const saveProvider = useCallback(
     async (provider: ProviderSettingsFormProvider) => {
-      // 新建 Provider 尚未进入 Registry，自然也不会出现在当前 Settings View。
-      // 保存边界允许缺少继承层，并直接从新建表单构造完整配置。
+      // 保存沿用表单创建时的版本。读取最新 View 会把导入前的 Overlay 误认为新草稿。
       const savedView = await persistPersonalProvider({ provider, providerSettingsService });
       commitProviderSettingsView(savedView);
       return projectProviderSettingsViewToFormProviders(savedView);
@@ -82,6 +81,15 @@ export function useModelProviders(target: {
       const created = await providerSettingsService.createPersonalProvider(input);
       commitProviderSettingsView(created.view);
       return created;
+    },
+    [commitProviderSettingsView, providerSettingsService],
+  );
+
+  const importPersonalProviderFromYaml = useCallback(
+    async (yamlContent: string) => {
+      const result = await providerSettingsService.importPersonalProviderFromYaml(yamlContent);
+      commitProviderSettingsView(result.view);
+      return result;
     },
     [commitProviderSettingsView, providerSettingsService],
   );
@@ -228,6 +236,7 @@ export function useModelProviders(target: {
     refresh,
     saveProvider,
     createPersonalProvider,
+    importPersonalProviderFromYaml,
     addPersonalModel,
     savePersonalModelDraft,
     setPersonalModelEnabled,

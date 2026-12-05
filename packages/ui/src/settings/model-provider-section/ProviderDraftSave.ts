@@ -1,5 +1,6 @@
 import { isApiKeyAccess, type ProviderApiType } from "@zcode/provider";
 import {
+  getProviderFormApiKey,
   getProviderFormLabel,
   type ProviderSettingsFormProvider,
 } from "@/lib/providerSettingsFormTypes.js";
@@ -9,6 +10,17 @@ export interface ProviderDraftValues {
   apiFormat: ProviderApiType;
   baseUrlValue: string;
   apiKeyValue: string;
+}
+
+export function readProviderDraftValues(
+  provider: ProviderSettingsFormProvider,
+): ProviderDraftValues {
+  return {
+    nameValue: getProviderFormLabel(provider),
+    apiFormat: provider.config.api?.type ?? "anthropic-messages",
+    baseUrlValue: provider.config.api?.baseUrl ?? "",
+    apiKeyValue: getProviderFormApiKey(provider),
+  };
 }
 
 function normalizeConfiguredBaseUrl(value: string): string {
@@ -33,24 +45,37 @@ function normalizeConfiguredBaseUrl(value: string): string {
 export function resolvePendingProviderDraftSave({
   provider,
   draft,
+  dirtyFields,
   readOnlyEndpoints,
   nameConfirmed = false,
 }: {
   provider: ProviderSettingsFormProvider;
   draft: ProviderDraftValues;
+  dirtyFields: ReadonlySet<keyof ProviderDraftValues>;
   readOnlyEndpoints?: boolean;
   nameConfirmed?: boolean;
   now: () => number;
 }): ProviderSettingsFormProvider | null {
+  if (dirtyFields.size === 0) return null;
   const label = draft.nameValue.trim();
   const baseURL = normalizeConfiguredBaseUrl(draft.baseUrlValue);
   // ID 和默认协议只用于空配置的表单展示，不是用户覆盖；脏检查与表单初始化必须同源。
   // 名称只在 Enter/失焦确认；连接的闲时保存、测试和卸载不能夹带未确认的名称。
-  const labelChanged = nameConfirmed && label !== getProviderFormLabel(provider);
+  const labelChanged =
+    nameConfirmed && dirtyFields.has("nameValue") && label !== getProviderFormLabel(provider);
   const typeChanged =
-    !readOnlyEndpoints && draft.apiFormat !== (provider.config.api?.type ?? "anthropic-messages");
-  const urlChanged = !readOnlyEndpoints && baseURL !== (provider.config.api?.baseUrl ?? "");
+    !readOnlyEndpoints &&
+    dirtyFields.has("apiFormat") &&
+    draft.apiFormat !== (provider.config.api?.type ?? "anthropic-messages");
+  const configuredBaseUrl = provider.config.api?.baseUrl ?? "";
+  // 未编辑的地址可能带尾部斜杠。先比较原文，避免卸载时将规范化结果误当成草稿。
+  const urlChanged =
+    !readOnlyEndpoints &&
+    dirtyFields.has("baseUrlValue") &&
+    draft.baseUrlValue !== configuredBaseUrl &&
+    baseURL !== configuredBaseUrl;
   const keyChanged =
+    dirtyFields.has("apiKeyValue") &&
     isApiKeyAccess(provider.config.access) &&
     draft.apiKeyValue !== (provider.config.access.apiKey ?? "");
   if (!labelChanged && !typeChanged && !urlChanged && !keyChanged) return null;

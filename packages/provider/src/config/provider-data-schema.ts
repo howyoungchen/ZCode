@@ -66,6 +66,18 @@ export const completeProviderAccessDataSchema = z.discriminatedUnion("type", [
   chatGptPlanAccessDataSchema,
 ]);
 
+/** 用户新建和导入的端点必须能交给 Fetch，且凭据通过单独的 access 配置。 */
+export function isHttpProviderBaseUrl(value: string): boolean {
+  try {
+    const url = new URL(value.trim());
+    return (
+      (url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password
+    );
+  } catch {
+    return false;
+  }
+}
+
 export const completeProviderApiDataSchema = z
   .object({
     type: providerApiTypeDataSchema,

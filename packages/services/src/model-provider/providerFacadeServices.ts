@@ -1,6 +1,7 @@
 import type { Event } from "@zcode/rpc";
 import { ServiceChannels } from "@zcode/shared";
 import {
+  PersonalProviderImportError,
   type ModelConfigObject,
   type ModelId,
   type ModelSelection,
@@ -11,6 +12,7 @@ import {
   type ProviderId,
   type ProviderSettingsFacade,
   type ProviderSettingsCreationResult,
+  type ProviderSettingsImportResult,
   type ModelConfigResolution,
   type ProviderSettingsView,
   type ResolveModelConfigInput,
@@ -19,13 +21,22 @@ import {
 import { createServiceDescriptor } from "../descriptors.js";
 import type { ModelConnectivityResult } from "@zcode/shared";
 import { createServiceLogger } from "../logger/serviceLogger.js";
+import {
+  ProviderConfigYamlError,
+  type ProviderConfigYamlErrorCode,
+} from "./provider-config-import/contract.js";
 
 export type {
   ProviderSettingsProviderView,
   ModelSelectionView,
   ModelSelectionViewInput,
+  ProviderSettingsImportResult,
   ProviderSettingsView,
 } from "@zcode/provider";
+
+export type ProviderSettingsImportErrorCode =
+  | ProviderConfigYamlErrorCode
+  | PersonalProviderImportError["code"];
 
 export interface IProviderSettingsService {
   readonly onDidChange: Event<ProviderSettingsView>;
@@ -34,6 +45,7 @@ export interface IProviderSettingsService {
   createPersonalProvider(
     input?: Parameters<ProviderSettingsFacade["createPersonalProvider"]>[0],
   ): Promise<ProviderSettingsCreationResult>;
+  importPersonalProviderFromYaml(yamlContent: string): Promise<ProviderSettingsImportResult>;
   resolveModelConfig(input: ResolveModelConfigInput): Promise<ModelConfigResolution>;
   savePersonalProviderOverlay(
     providerId: ProviderId,
@@ -124,6 +136,23 @@ export function createProviderSettingsService(
     createPersonalProvider: async (input) => {
       await ensureReady();
       return facade.createPersonalProvider(input);
+    },
+    importPersonalProviderFromYaml: async (yamlContent) => {
+      try {
+        const { parseProviderConfigYaml } = await import("./provider-config-import/index.js");
+        const input = parseProviderConfigYaml(yamlContent);
+        await ensureReady();
+        return await facade.importPersonalProvider(input);
+      } catch (error) {
+        if (
+          error instanceof ProviderConfigYamlError ||
+          error instanceof PersonalProviderImportError
+        ) {
+          throw error;
+        }
+        // 避免 RPC 日志或客户端反馈带上持久化校验中的凭据。
+        throw new Error("Provider config import failed");
+      }
     },
     resolveModelConfig: async (input) => {
       await ensureReady();

@@ -521,6 +521,10 @@ export const TID_SIDEBAR_CODING_PLAN_USAGE_BUTTON = "sidebar-coding-plan-usage-b
 // Model Provider Settings
 /** 模型供应商顶部添加按钮 */
 export const TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON = "model-provider-add-provider-button";
+/** 模型供应商顶部 YAML 导入按钮 */
+export const TID_MODEL_PROVIDER_IMPORT_PROVIDER_BUTTON = "model-provider-import-provider-button";
+/** 模型供应商 YAML 文件输入 */
+export const TID_MODEL_PROVIDER_IMPORT_PROVIDER_INPUT = "model-provider-import-provider-input";
 /** 模型供应商 Template 选择页 */
 export const TID_MODEL_PROVIDER_TEMPLATE_PICKER = "model-provider-template-picker";
 /** 模型供应商 Template 选择项（动态后缀为 templateId，custom 表示纯自定义） */

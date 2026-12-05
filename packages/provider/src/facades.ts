@@ -1,6 +1,10 @@
 /* oxlint-disable eslint(max-lines) -- Settings/Selection Facade 共享同一套 Registry 投影与写入边界。 */
 import type { ConfigValidationIssue } from "./config-overlay.js";
-import type { ProviderModelMembership } from "./config-service.js";
+import type {
+  ImportPersonalProviderInput,
+  ImportPersonalProviderResult,
+  ProviderModelMembership,
+} from "./config-service.js";
 import type {
   ModelConfig,
   ModelConfigObject,
@@ -53,6 +57,10 @@ export interface ProviderSettingsMutationTarget {
     readonly initialConfig?: ProviderConfig;
     readonly initialModelId?: ModelId;
   }): Promise<{ readonly providerId: ProviderId }>;
+  importPersonalProvider(
+    input: ImportPersonalProviderInput,
+    projectedAccountNames?: readonly string[],
+  ): Promise<ImportPersonalProviderResult>;
   savePersonalProviderOverlay(
     providerId: ProviderId,
     config: ProviderConfig,
@@ -178,6 +186,10 @@ export interface ProviderSettingsView {
 
 export interface ProviderSettingsCreationResult {
   readonly providerId: ProviderId;
+  readonly view: ProviderSettingsView;
+}
+
+export interface ProviderSettingsImportResult extends ImportPersonalProviderResult {
   readonly view: ProviderSettingsView;
 }
 
@@ -323,19 +335,40 @@ export class ProviderSettingsFacade {
     ).then(({ result, view }) => ({ providerId: result.providerId, view }));
   }
 
+  async importPersonalProvider(
+    input: ImportPersonalProviderInput,
+  ): Promise<ProviderSettingsImportResult> {
+    const projectedAccountNames = this.#source
+      .getSnapshot()
+      ?.resolution.registryProviders.flatMap(({ config, providerName }) =>
+        config.access.type === "chatgpt-plan" && providerName ? [providerName] : [],
+      );
+    const { result, view } = await this.#mutateWithResult("import-provider", (target) =>
+      target.importPersonalProvider(input, projectedAccountNames),
+    );
+    return { ...result, view };
+  }
+
   savePersonalProviderOverlay(
     providerId: ProviderId,
     config: ProviderConfigObject,
-    metadata?: Pick<ProviderConfigRule, "providerName" | "templateId" | "enabled">,
+    metadata?: Pick<ProviderConfigRule, "providerName" | "templateId" | "enabled"> & {
+      readonly basedOnRevision?: number;
+    },
   ): Promise<ProviderSettingsView> {
-    return this.#mutateProvider(providerId, "save-provider", (target) =>
-      target.savePersonalProviderOverlay(
+    return this.#mutateProvider(providerId, "save-provider", (target) => {
+      const { basedOnRevision, ...ruleMetadata } = metadata ?? {};
+      // 同名导入保留 Provider ID。旧编辑器的 Overlay 必须在写入队列内核对原版本；
+      // 成员守卫还会在 Personal 锁内识别已写盘但尚未发布 Registry 的导入。
+      const snapshot = requireSnapshot(this.#source);
+      if (basedOnRevision !== undefined) assertSettingsRevision(snapshot, basedOnRevision);
+      return target.savePersonalProviderOverlay(
         providerId,
         parseProviderConfig(config),
-        this.#modelMembership(providerId),
-        metadata,
-      ),
-    );
+        this.#modelMembership(providerId, snapshot),
+        ruleMetadata,
+      );
+    });
   }
 
   deletePersonalProvider(providerId: ProviderId): Promise<ProviderSettingsView> {
@@ -400,11 +433,7 @@ export class ProviderSettingsFacade {
   savePersonalModelDraft(input: SavePersonalModelDraftInput): Promise<ProviderSettingsView> {
     return this.#mutateProvider(input.providerId, "save-model-draft", async (target) => {
       const snapshot = requireSnapshot(this.#source);
-      if (snapshot.registry.revision !== input.basedOnRevision) {
-        throw new Error(
-          `Provider Settings revision conflict: expected ${input.basedOnRevision}, current ${snapshot.registry.revision}`,
-        );
-      }
+      assertSettingsRevision(snapshot, input.basedOnRevision);
       const parsedConfig = parseModelConfig(input.personalConfig);
       await target.savePersonalModelDraft(
         input.providerId,
@@ -596,6 +625,17 @@ function requireSnapshot(source: ProviderRegistryFacadeSource): ProviderRegistry
   const snapshot = source.getSnapshot();
   if (!snapshot) throw new Error("ProviderRegistryService 尚未 start()");
   return snapshot;
+}
+
+function assertSettingsRevision(
+  snapshot: ProviderRegistryServiceSnapshot,
+  basedOnRevision: number,
+): void {
+  if (snapshot.registry.revision !== basedOnRevision) {
+    throw new Error(
+      `Provider Settings revision conflict: expected ${basedOnRevision}, current ${snapshot.registry.revision}`,
+    );
+  }
 }
 
 function requireEffectiveProvider(

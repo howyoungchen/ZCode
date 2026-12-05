@@ -6,14 +6,9 @@ import type { ProviderOrderView } from "@/lib/modelProviderOrdering.js";
 export function projectProviderSettingsViewToFormProviders(
   view: ProviderSettingsView,
 ): ProviderSettingsFormProvider[] {
-  return projectProviderSettingsProviders(view.providers);
-}
-
-function projectProviderSettingsProviders(
-  providers: ProviderSettingsView["providers"],
-): ProviderSettingsFormProvider[] {
-  return providers.map((provider) => ({
+  return view.providers.map((provider) => ({
     providerId: provider.providerId,
+    basedOnRevision: view.revision,
     providerName: provider.providerName,
     templateId: provider.templateId,
     executable: provider.executable,

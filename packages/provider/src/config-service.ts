@@ -1,7 +1,8 @@
 /* oxlint-disable eslint(max-lines) -- Provider/Model 的原子配置生命周期共享一次 Repository 更新边界，拆开会重复顺序与规范化逻辑。 */
 import type {
-  ModelConfigRules,
+  ModelConfigRule,
   ModelId,
+  ProviderApiConfig,
   ProviderConfig,
   ProviderId,
   ProviderTemplateId,
@@ -11,9 +12,11 @@ import type {
 import {
   ApiKeyAccessConfig,
   ModelConfig,
+  ModelConfigRules,
   ProviderConfigMap,
   ProviderConfig as ProviderConfigValue,
   ProviderTemplateMap,
+  extractManualModelConfig,
   resolveProviderTemplateName,
 } from "./config/index.js";
 import { resolveOwnedOrder } from "./owned-order.js";
@@ -58,6 +61,30 @@ export interface CreatePersonalProviderInput {
   readonly locale?: ProviderTemplateLocale;
   readonly initialConfig?: ProviderConfig;
   readonly initialModelId?: ModelId;
+}
+
+interface ImportedPersonalModel {
+  readonly modelId: ModelId;
+  readonly config: ModelConfig;
+  readonly useRecommendedConfig: boolean;
+}
+
+export interface ImportPersonalProviderInput {
+  readonly providerName: string;
+  readonly enabled: boolean;
+  readonly api: ProviderApiConfig;
+  readonly access: ApiKeyAccessConfig;
+  readonly models: readonly ImportedPersonalModel[];
+}
+
+export interface ImportPersonalProviderResult extends PersonalProviderCreation {
+  readonly overwritten: boolean;
+}
+
+export class PersonalProviderImportError extends Error {
+  constructor(readonly code: "protectedName" | "ambiguousName" | "invalidManualModel") {
+    super(`Provider config import: ${code}`);
+  }
 }
 
 /** Facade 提供的 Host 内部成员事实；不得接受 Renderer 自报的模型名单。 */
@@ -279,6 +306,77 @@ export class ProviderConfigService implements ProviderSource<ProviderConfigSnaps
     });
     if (!createdProviderId) throw new Error("Personal Provider 创建失败");
     return Object.freeze({ providerId: createdProviderId });
+  }
+
+  async importPersonalProvider(
+    input: ImportPersonalProviderInput,
+    projectedAccountNames: readonly string[] = [],
+  ): Promise<ImportPersonalProviderResult> {
+    const providerName = normalizeId("providerName", input.providerName);
+    const nameKey = normalizeProviderLabel(providerName);
+    const builtin = await this.#zcodeBuiltinSource.read();
+    let result: ImportPersonalProviderResult | undefined;
+    await this.#updatePersonal((current) => {
+      const matches = resolvePersonalProviderBaselines(builtin, current.providers)
+        .rules()
+        .filter((rule) => normalizeProviderLabel(rule.providerName) === nameKey);
+      if (
+        projectedAccountNames.some((name) => normalizeProviderLabel(name) === nameKey) ||
+        builtin.providers
+          .rules()
+          .some((rule) => normalizeProviderLabel(rule.providerName) === nameKey) ||
+        matches.some(
+          ({ providerId, config }) =>
+            builtin.providers.has(providerId) ||
+            providerId.startsWith("account:") ||
+            config.group !== "standard-personal" ||
+            config.access?.type === "zhipu-account" ||
+            config.access?.type === "chatgpt-plan",
+        )
+      ) {
+        throw new PersonalProviderImportError("protectedName");
+      }
+      if (matches.length > 1) throw new PersonalProviderImportError("ambiguousName");
+
+      const existing = matches[0];
+      const providerId =
+        existing?.providerId ??
+        nextPersonalProviderId(new Set([...builtin.providers.keys(), ...current.providers.keys()]));
+      const modelIds = input.models.map((model) => model.modelId);
+      const providers = current.providers.setRule({
+        providerId,
+        providerName,
+        enabled: input.enabled,
+        config: new ProviderConfigValue({
+          group: "standard-personal",
+          access: input.access,
+          api: input.api,
+          personalModelIds: modelIds,
+          modelOrder: modelIds,
+        }),
+      });
+      const models = new ModelConfigRules([
+        ...current.models.deleteExactForProvider(providerId).rules(),
+        ...input.models.map((model) =>
+          buildImportedModelRule(builtin.models, providerId, input.api, model),
+        ),
+      ]);
+      result = { providerId, overwritten: existing !== undefined };
+      return {
+        providers,
+        models,
+        providerOrder: existing
+          ? current.providerOrder
+          : appendCurrentProviderOrder(
+              builtin.providers,
+              providers,
+              current.providerOrder,
+              providerId,
+            ),
+      };
+    });
+    if (!result) throw new Error("Personal Provider 导入失败");
+    return Object.freeze(result);
   }
 
   deletePersonalProvider(providerId: ProviderId): Promise<ProviderConfigLayerSnapshot> {
@@ -594,6 +692,34 @@ export class ProviderConfigService implements ProviderSource<ProviderConfigSnaps
   }
 }
 
+function buildImportedModelRule(
+  builtinModels: ModelConfigRules,
+  providerId: ProviderId,
+  api: ProviderApiConfig,
+  model: ImportedPersonalModel,
+): ModelConfigRule {
+  const { modelId, config, useRecommendedConfig } = model;
+  if (useRecommendedConfig) return { type: "provider-model", providerId, modelId, config };
+
+  const recommendation = builtinModels.resolve({
+    providerId,
+    modelId,
+    apiType: api.type,
+    baseUrl: api.baseUrl,
+  });
+  try {
+    const manualConfig = extractManualModelConfig(recommendation.overlay(config).toJSON());
+    return {
+      type: "manual-provider-model",
+      providerId,
+      modelId,
+      config: ModelConfig.fromData(manualConfig),
+    };
+  } catch {
+    throw new PersonalProviderImportError("invalidManualModel");
+  }
+}
+
 function isStructurallyEmpty(value: unknown): boolean {
   if (value === undefined) return true;
   if (value === null || typeof value !== "object") return false;
@@ -601,20 +727,23 @@ function isStructurallyEmpty(value: unknown): boolean {
   return Object.values(value).every(isStructurallyEmpty);
 }
 
+function normalizeProviderLabel(value: string | null | undefined): string | undefined {
+  return value?.trim().toLocaleLowerCase();
+}
+
 function assertProviderLabelMutationIsUnique(
   providerId: ProviderId,
   currentProviders: ProviderConfigMap,
   nextProviders: ProviderConfigMap,
 ): void {
-  const currentLabel = currentProviders.getRule(providerId)?.providerName?.trim();
   const nextLabel = nextProviders.getRule(providerId)?.providerName?.trim();
-  const currentKey = currentLabel?.toLocaleLowerCase();
-  const nextKey = nextLabel?.toLocaleLowerCase();
+  const currentKey = normalizeProviderLabel(currentProviders.getRule(providerId)?.providerName);
+  const nextKey = normalizeProviderLabel(nextLabel);
   if (!nextKey || nextKey === currentKey) return;
   for (const candidate of nextProviders.rules()) {
     const candidateId = candidate.providerId;
     if (candidateId === providerId) continue;
-    if (candidate.providerName?.trim().toLocaleLowerCase() === nextKey) {
+    if (normalizeProviderLabel(candidate.providerName) === nextKey) {
       throw new Error(`Provider 名称已存在: ${nextLabel}`);
     }
   }
@@ -754,7 +883,7 @@ function nextPersonalProviderLabel(seed: string, providers: ProviderConfigMap): 
   const labels = new Set(
     providers
       .rules()
-      .map((provider) => provider.providerName?.trim().toLocaleLowerCase())
+      .map((provider) => normalizeProviderLabel(provider.providerName))
       .filter((label): label is string => Boolean(label)),
   );
   if (!labels.has(base.toLocaleLowerCase())) return base;
