@@ -49,7 +49,7 @@ function getDirectiveQuoteState(
     return { open: character, close: character };
   }
   // 中文模型输出可能使用成对智能引号；未识别时会退化为未加引号值，
-  // 使空格截断路径或把引号字符带入后续文件解析。仅由 citation opt-in，保持其它 directive 严格。
+  // 使空格截断参数或把定界引号带入正文。由需要兼容中文输出的 directive 显式开启。
   if (!options.allowSmartQuotes) return null;
   if (character === "“") return { open: character, close: "”" };
   if (character === "‘") return { open: character, close: "’" };

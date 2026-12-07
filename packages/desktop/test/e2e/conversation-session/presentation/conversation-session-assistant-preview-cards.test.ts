@@ -517,6 +517,15 @@ describe("Assistant Preview Cards E2E", () => {
     await waitForCompleted(`${marker}_DONE`);
     const targetSession = await waitForBoundSession(marker);
 
+    await $('[data-testid="assistant-code-comment-header"]').click();
+    const review = await $('[data-testid="assistant-code-comment-list"] [data-code-comment-path]');
+    expect(await review.getText()).toContain("检查 说明文档");
+    await review.click();
+    const reviewBody = await $("[data-code-comment-id]");
+    await reviewBody.waitForDisplayed();
+    expect(await reviewBody.getText()).toContain("保留 “原始引号” 与正文。");
+    await closeSidePanes();
+
     const expectedTitles = [
       basename(SOURCE_MARKDOWN_RELATIVE_PATH),
       basename(SOURCE_HTML_RELATIVE_PATH),
@@ -853,19 +862,9 @@ async function assertLocalHtmlExternalOpen() {
   await openPath.mockResolvedValue("");
   try {
     const expectedTitle = basename(SOURCE_HTML_RELATIVE_PATH);
-    const rows = await browser.$$('[data-zcode-stream-animate="true"]');
-    const row = (
-      await rows.map(async (candidate) => ({
-        candidate,
-        text: await candidate.getText(),
-      }))
-    ).find(({ text }) => text.includes(expectedTitle))?.candidate;
-    expect(row).toBeDefined();
-    const trigger = await row?.$(
-      'button[aria-label="Choose app"], button[aria-label="选择打开方式"]',
-    );
-    expect(trigger).toBeDefined();
-    await trigger?.click();
+    // 同一回答里的 Markdown 卡片排在 HTML 前，必须按卡片标题定位它自己的菜单。
+    const card = await browser.$(`[data-preview-card-title="${expectedTitle}"]`);
+    await card.$(SELECT_OPEN_APP_SELECTOR).click();
 
     await browser.waitUntil(
       async () => {

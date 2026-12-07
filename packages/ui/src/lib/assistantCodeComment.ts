@@ -35,6 +35,8 @@ export interface AssistantCodeCommentProjection {
 }
 
 const CODE_COMMENT_DIRECTIVE_NAME = "code-comment";
+// 模型可能用中文弯引号包住含空格、引号或花括号的正文，完整解析与流式判断共用同一语法。
+const CODE_COMMENT_SYNTAX = { allowSmartQuotes: true } as const;
 
 function parsePositiveInteger(value: string | undefined): number | undefined {
   if (!value || !/^\d+$/.test(value)) return undefined;
@@ -48,7 +50,11 @@ function parsePriority(value: string | undefined): AssistantCodeCommentPriority 
 }
 
 export function extractAssistantCodeComments(content: string): AssistantCodeComment[] {
-  const directives = extractAssistantDirectives(content, CODE_COMMENT_DIRECTIVE_NAME);
+  const directives = extractAssistantDirectives(
+    content,
+    CODE_COMMENT_DIRECTIVE_NAME,
+    CODE_COMMENT_SYNTAX,
+  );
   // Bug 根因：搜索会投影每条历史正文；没有指令也扫描全部 Markdown 代码区造成额外线性开销。
   // 先确认存在候选，再检查代码区保护，保留代码示例中的指令原文。
   if (directives.length === 0) return [];
@@ -127,6 +133,7 @@ export function projectAssistantCodeComments(
       content,
       CODE_COMMENT_DIRECTIVE_NAME,
       protectedRanges,
+      CODE_COMMENT_SYNTAX,
     );
     if (unclosedStart !== null) {
       // 流式尾部如果直接交给 Markdown，会在闭合前把内部协议原文闪给用户。

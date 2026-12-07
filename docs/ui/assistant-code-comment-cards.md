@@ -30,7 +30,7 @@
 - `start` / `end` 是 1-based 正整数；只有 `start` 时 `end=start`；`end < start` 时不保留行范围，但评论卡片仍可展示并定位文件。
 - `priority` 仅接受 `0`、`1`、`2`、`3`；非法值降级为无优先级，不丢弃整条评论。
 - 暂时忽略其他语法正确的参数。
-- 支持单/双引号、引号与反斜杠转义、Unicode、空格、Windows 盘符和 UNC 路径。
+- 参数值支持成对的直单引号、直双引号、中文弯单引号（‘…’）与弯双引号（“…”）。开合引号只界定参数值，正文中不同类型的引号按原文显示。支持引号与反斜杠转义、Unicode、空格、Windows 盘符和 UNC 路径。
 - 指令语法错误、缺少必填字段，或 latest Assistant row 进入 `failed` 时不生成卡片；failed turn 的整轮 directive 都不从正文删除，避免早段评论被静默丢失。
 - fenced code、inline code、HTML code/pre 内的示例不作为真实指令。
 
@@ -48,7 +48,7 @@ raw assistant text rows
 ```
 
 - 灰度开启后，完整有效 directive 不进入正文 Markdown；独占一行时删除整行，内联时以一个空格替代。
-- streaming 尾部未闭合的 `::code-comment{` 暂时从正文隐藏；只有 `complete` / `interrupted` 终态才形成卡片。`failed` row 和终态仍不合法的内容恢复为普通正文。
+- streaming 尾部未闭合的 `::code-comment{` 按同一组引号规则暂时从正文隐藏。只有 `complete` / `interrupted` 终态才形成卡片。`failed` row 和终态仍不合法的内容恢复为普通正文。
 - 仅当未闭合内容仍是合法参数前缀时才隐藏；若缺失 `}` 的输出已经接着普通正文、参数格式已明显损坏，或协议位于代码示例中，则保留原文，避免模型异常输出吞掉后续回答。
 - 卡片只挂到同一 turn 最后一条终态 Assistant text row：流式期间即使指令已经闭合，也只更新正文投影，不提前生成卡片；`complete` / `interrupted` 时一次性重建全部合法卡片。未闭合流式尾部、`failed`、非轮尾 row 不展示。轮尾 failed 时整轮正文关闭 directive 投影并恢复原文。
 - 卡片按 directive 在正文中的正序排列，不沿用 Assistant Preview Cards 的逆序规则。

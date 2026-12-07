@@ -582,7 +582,7 @@
           "id": "assistant-preview-cards-source-final",
           "inputTokens": 160,
           "outputTokens": 32,
-          "text": "已生成 assistant-preview-e2e/本轮 输出/index 页面.html。\n已生成 [说明 文档](assistant-preview-e2e/本轮 输出/说明 文档.md)。\nE2E_ASSISTANT_PREVIEW_CARDS_SOURCE_AND_COLD_DONE"
+          "text": "已生成 assistant-preview-e2e/本轮 输出/index 页面.html。\n已生成 [说明 文档](assistant-preview-e2e/本轮 输出/说明 文档.md)。\n::code-comment{title=“检查 说明文档” body=‘保留 “原始引号” 与正文。’ file=“assistant-preview-e2e/本轮 输出/说明 文档.md”}\nE2E_ASSISTANT_PREVIEW_CARDS_SOURCE_AND_COLD_DONE"
         }
       }
     },

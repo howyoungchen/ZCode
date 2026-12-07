@@ -2268,6 +2268,8 @@ artifact 后人工观察”的软通过口径。
 
 ## Assistant Preview Cards 覆盖口径
 
+2026-12-07 Linux Electron 定向回放 `desktop-e2e-20261207-074430-729` 中，APC14 验证 0、1、3、10 个候选时异步加载保持右键菜单项目顺序。APC05/APC09/APC11 验证中文弯引号指令生成审查卡，审查正文保留内层引号，并通过本地 HTML 与 Markdown 打开和恢复检查。
+
 这组 case 对应 [conversation-session-case-catalog.md](../conversation-session-case-catalog.md) 的 `APC` 分组。Assistant Preview Cards 是 v4 assistant text row 的派生 UI，不新增协议、snapshot、replayable queue 或 relay 状态；E2E 通过 provider replay fixture 输出 localhost/HTML/Markdown/Office/PDF 候选，并断言卡片只出现在 latest terminal assistant row 下方。当前窗口 case 已完成人工 review、正式目录 promotion 和本地 formal replay；覆盖状态仍记 partial，因为 replay-isolated Docker admission 尚未执行，部分排列继续由 focused tests 守护。
 
 | Catalog ID | 覆盖状态 | 自动化                       | 备注                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
