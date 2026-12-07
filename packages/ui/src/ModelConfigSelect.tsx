@@ -303,6 +303,17 @@ export const ModelConfigSelect = memo(function ModelConfigSelectComponent({
   const currentTriggerLabel =
     pending && renderedPendingLabel ? renderedPendingLabel : renderedTriggerDisplayLabel;
   const currentTriggerTitle = pending && pendingLabel ? pendingLabel : triggerDisplayLabel;
+  // 已选模型也显示“选择模型”会被误读为空态。悬浮提示使用同一帧的分组和选中值。
+  const selectedComposerGroup =
+    composerOptions && hasSelectedModel
+      ? modelGroups.find((group) => isModelSelectGroupSelected(group, normalizedValue))
+      : undefined;
+  const selectedProviderLabel = selectedComposerGroup?.labelBadge
+    ? `${selectedComposerGroup.label} (${selectedComposerGroup.labelBadge})`
+    : selectedComposerGroup?.label;
+  const modelTooltipTitle = selectedProviderLabel
+    ? `${selectedProviderLabel}/${triggerDisplayLabel}`
+    : (composerOptions?.selectModelLabel ?? tooltipTitle);
   const triggerLabelClassName = getModelTriggerLabelClassName({
     labelVisibilityClassName,
     triggerLabelClassName: customTriggerLabelClassName,
@@ -728,14 +739,7 @@ export const ModelConfigSelect = memo(function ModelConfigSelectComponent({
       {tooltipTitle || guideOpen ? (
         // 引导气泡复用悬停提示的 Tooltip；有悬停文案时切换气泡不重建触发器，菜单锚点保持稳定。
         <ControlHintTooltip
-          // 合并入口的 Tooltip 应提示操作，不重复按钮已有的模型和档位。
-          title={
-            guideOpen && guide ? (
-              <ModelGuideContent guide={guide} />
-            ) : (
-              (composerOptions?.selectModelLabel ?? tooltipTitle)
-            )
-          }
+          title={guideOpen && guide ? <ModelGuideContent guide={guide} /> : modelTooltipTitle}
           shortcut={guideOpen ? undefined : shortcutLabel}
           triggerRef={triggerRef}
           // 菜单打开时 Tooltip 不能再成为最上层；否则 Escape 只关闭提示，菜单仍锁住指针。

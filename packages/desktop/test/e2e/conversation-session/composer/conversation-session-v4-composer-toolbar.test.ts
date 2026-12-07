@@ -23,9 +23,11 @@ import {
 } from "#e2e/helpers/desktop-app";
 import {
   UPSTREAM_PROVIDER_ID,
+  UPSTREAM_PROVIDER_NAME,
   UPSTREAM_MODEL,
   UPSTREAM_SECONDARY_MODEL,
   UPSTREAM_ALTERNATE_PROVIDER_ID,
+  UPSTREAM_ALTERNATE_PROVIDER_NAME,
   UPSTREAM_ALTERNATE_MODEL,
 } from "#e2e/helpers/upstream-provider";
 import {
@@ -1116,27 +1118,38 @@ describe("v4 M5 门禁：composer 工具条与 slash 候选面板", () => {
       timeoutMsg: "已知 task slash 回归断言后没有清空 composer",
     });
   });
-  it("model tooltip describes the action and closes when the menu opens", async () => {
-    await ensureCompletedTask();
+  it("model tooltip identifies the selected provider for a shared model name", async () => {
+    await selectV4TaskById(await ensureCompletedTask());
     const trigger = $(`[data-testid="${TID_CHAT_MODEL_SELECT_TRIGGER}"]`);
-    await browser.performActions([
-      {
-        type: "pointer",
-        id: "tooltip-mouse",
-        parameters: { pointerType: "mouse" },
-        actions: [{ type: "pointerMove", duration: 0, x: 1, y: 1 }],
-      },
-    ]);
-    await trigger.moveTo();
     const tooltip = $('[data-slot="tooltip-content"]');
-    await tooltip.waitForDisplayed();
-    expect(await tooltip.getText()).toMatch(/Select model|选择模型/);
-    expect(await tooltip.getText()).not.toContain(" · ");
-    expect(await tooltip.$("kbd").isExisting()).toBe(true);
-    await trigger.click();
-    await waitForOnlyComposerPickerOpen("model", "tooltip to model menu");
-    await tooltip.waitForDisplayed({ reverse: true });
-    await closeComposerPicker();
+    for (const [providerId, providerName] of [
+      [UPSTREAM_PROVIDER_ID, UPSTREAM_PROVIDER_NAME],
+      [UPSTREAM_ALTERNATE_PROVIDER_ID, UPSTREAM_ALTERNATE_PROVIDER_NAME],
+    ] as const) {
+      await switchV4Model(providerId, UPSTREAM_ALTERNATE_MODEL, "");
+      await browser.waitUntil(async () => (await getV4ModelConfig()).provider === providerId, {
+        timeoutMsg: `模型名相同时仍需等目标供应商生效：${providerId}`,
+      });
+      await trigger.waitForClickable();
+      await browser.performActions([
+        {
+          type: "pointer",
+          id: "tooltip-mouse",
+          parameters: { pointerType: "mouse" },
+          actions: [{ type: "pointerMove", duration: 0, x: 1, y: 1 }],
+        },
+      ]);
+      await trigger.moveTo();
+      await tooltip.waitForDisplayed();
+      expect(await tooltip.getText()).toContain(
+        `${providerName} (API)/${UPSTREAM_ALTERNATE_MODEL}`,
+      );
+      expect(await tooltip.$("kbd").isExisting()).toBe(true);
+      await trigger.click();
+      await waitForOnlyComposerPickerOpen("model", "tooltip to model menu");
+      await tooltip.waitForDisplayed({ reverse: true });
+      await closeComposerPicker();
+    }
   });
   it("draft: dismisses with one outside click after using the effort slider", async () => {
     await ensureCompletedTask();
