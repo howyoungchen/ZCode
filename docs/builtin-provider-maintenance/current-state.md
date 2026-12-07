@@ -1,6 +1,8 @@
 # 当前配置与维护状态
 
-当前 Git 配置为 revision 44，OpenAI 官方模板新增并默认启用 `gpt-6.1-terra`，Luna 配置保持原样；两者新增独立待执行回归清单，真实 API 本轮未测，见[Terra 维护规格](./openai-terra.md)。revision 43 澄清 TokenHub 为中国站账号下的广州 / 新加坡 API；revision 42 关闭 Coding Plan 与加速卡入口 GLM-5.3 标准版的视频，保留图片与 Flash；此前新增默认启用 `doubao-seed-evolving`。方舟普通 API 的 Pro/Lite/Turbo 三个成员默认关闭视频输入，原因是当前 Messages 入口拒绝视频内容块；其余能力保持不变。2026-10-27 经确认统一关闭 OpenCode Go Chat 的原生 JSON Schema 声明，模板成员及同站点自建供应商沿用该策略，其他能力和入口不变。2026-10-26 新增 MiniMax M3.1 Flash 的四个入口成员并默认启用；原厂 M2.7 两项及套餐 Preview 默认关闭，删除原厂明确下线的 M2/M2.1 三个成员，精确差异与证据见[M3.1 Flash 规格](./minimax-m31-flash.md)。revision 37 已整理模板品牌顺序；revision 36 已新增八条 Kimi K3.1 Pro/Highspeed，见[K3.1 Pro 规格](./kimi-k3-1-pro.md)。此前的主流供应商、套餐扩展见[实施规格](./expansion-2026-10-15.md)。账号配置与共享模型规则保持不变；下文为 Git 状态，不代表上线或全部真实调用通过。
+当前 Git 配置为 revision 53，通用版的 Z.ai Coding Plan 模板新增并默认启用 `GLM-5.4`。[通用版接入规格](../fork/01-generic-debranding.md#glm-的-api-key-接入)
+
+revision 44 在 OpenAI 官方模板新增并默认启用 `gpt-6.1-terra`，Luna 配置保持原样；两者新增独立待执行回归清单，真实 API 当轮未测，见[Terra 维护规格](./openai-terra.md)。revision 43 澄清 TokenHub 为中国站账号下的广州 / 新加坡 API；revision 42 关闭 Coding Plan 与加速卡入口 GLM-5.3 标准版的视频，保留图片与 Flash；此前新增默认启用 `doubao-seed-evolving`。方舟普通 API 的 Pro/Lite/Turbo 三个成员默认关闭视频输入，原因是当前 Messages 入口拒绝视频内容块；其余能力保持不变。2026-10-27 经确认统一关闭 OpenCode Go Chat 的原生 JSON Schema 声明，模板成员及同站点自建供应商沿用该策略，其他能力和入口不变。2026-10-26 新增 MiniMax M3.1 Flash 的四个入口成员并默认启用；原厂 M2.7 两项及套餐 Preview 默认关闭，删除原厂明确下线的 M2/M2.1 三个成员，精确差异与证据见[M3.1 Flash 规格](./minimax-m31-flash.md)。revision 37 已整理模板品牌顺序；revision 36 已新增八条 Kimi K3.1 Pro/Highspeed，见[K3.1 Pro 规格](./kimi-k3-1-pro.md)。此前的主流供应商、套餐扩展见[实施规格](./expansion-2026-10-15.md)。账号配置与共享模型规则保持不变；下文为 Git 状态，不代表上线或全部真实调用通过。
 
 ## 历史问题处置（2026-10-27）
 
@@ -20,12 +22,11 @@
 
 ## 基线与口径
 
-- 检查日期：2026-11-04。维护基线为 staging `7f3165500d`，产品源码版本 3.17.1；下文为本轮工作分支配置，不表示该版本已发布。
-- 正式/测试均为 schemaVersion 1、revision 44；测试文件由正式文件生成。
-- 34 个普通 API/套餐模板，10 个固定账号 Provider；模板成员共 315 条，其中默认启用 128 条，包含跨模板重复型号。相对最初 revision 33 累计新增 13 个模板、72 条成员（其中 Preview 已转一般维护）；累计 22 条默认关闭变更，删除 3 条原厂已下线成员。
-- Model 规则 83、Model+API 规则 73、正式 Site 规则 58、测试 Site 规则 70、模板精确规则 317、固定 Provider 精确规则 30。
-- 正式文件 SHA-256：`2af7b0cac658e9507413f5b1f5f9754e17c18fd29745522592d8b6ae699030ab`。
-- 测试文件 SHA-256：`5a2ba4d7bf05eef50b479196a198cbe493c908a75fbc80d3db6d2acd80e459df`。hash 针对 Git 内容（LF）；本地 CRLF checkout 需要按仓库换行归一后比较。
+- 2026-12-07 核对通用版 4.0.0 的随包配置。正式和测试目录均为 schemaVersion 1、revision 53。
+- 34 个普通 API/套餐模板，10 个固定账号 Provider。模板成员共 316 条，其中默认启用 129 条，包含跨模板重复型号。相对最初 revision 33 累计新增 13 个模板、73 条成员（其中 Preview 已转一般维护），累计 22 条默认关闭变更，删除 3 条原厂已下线成员。
+- Model 规则 83、Model+API 规则 73、正式 Site 规则 58、测试 Site 规则 70、模板精确规则 318、固定 Provider 精确规则 30。
+- 正式文件的 SHA-256 为 `5684e83c580511b9c67847ce466f56198683b1b3ef8b8052d72e29d09d04bfe4`。
+- 测试文件的 SHA-256 为 `67844f8dae6aa1ba2bef48c06c3ea90e35a1f1f09816942634005e623783665e`。两项散列使用 LF 换行。
 
 清单直接从[正式 JSON](../../config/provider/zcode-builtin.json)提取。下面的启停是模板精确规则，不包含用户覆盖或实际 Key/权益；存在于列表不等于该入口在本轮已真实验证。
 
@@ -33,7 +34,7 @@
 
 | templateId                       | 协议                      | 成员数 | 默认启用数 |
 | -------------------------------- | ------------------------- | ------ | ---------- |
-| `zai-api`                        | `anthropic-messages`      | 2      | 2          |
+| `zai-api`                        | `anthropic-messages`      | 3      | 3          |
 | `zai-standard-api`               | `openai-chat-completions` | 25     | 3          |
 | `bigmodel-api`                   | `anthropic-messages`      | 2      | 2          |
 | `bigmodel-standard-api`          | `openai-chat-completions` | 24     | 2          |
@@ -75,7 +76,7 @@
 ### zai-api
 
 - Base URL：`https://api.z.ai/api/anthropic`；Access：`zhipu-coding-plan-api-key`。
-- 默认启用：`GLM-5.3`、`GLM-5.3-Flash`。
+- 默认启用 `GLM-5.4`、`GLM-5.3`、`GLM-5.3-Flash`。
 - 默认关闭：无。
 
 ### zai-standard-api
@@ -307,7 +308,7 @@ revision 38 的测试与验证结果见[M3.1 Flash 规格](./minimax-m31-flash.m
 
 ## 重新核对清单
 
-从仓库根执行下面的只读命令，打印当前成员与对应精确规则；同时检查正式/测试派生，不把旧文档当作配置源：
+从仓库根执行下面的只读命令即可打印正式目录的当前成员及其精确规则。
 
 ```bash
 node --input-type=module - <<'JS'
@@ -322,5 +323,4 @@ for (const template of release.config.providerConfigRules.templateRules) {
   }
 }
 JS
-pnpm provider:config:check-test
 ```

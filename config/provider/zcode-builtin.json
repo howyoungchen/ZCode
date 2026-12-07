@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 44,
+  "revision": 53,
   "config": {
     "providerConfigRules": {
       "templateRules": [
@@ -19,7 +19,7 @@
               "type": "anthropic-messages",
               "baseUrl": "https://api.z.ai/api/anthropic"
             },
-            "builtinModelIds": ["GLM-5.3", "GLM-5.3-Flash"],
+            "builtinModelIds": ["GLM-5.4", "GLM-5.3", "GLM-5.3-Flash"],
             "logo": {
               "type": "builtin",
               "key": "zai"
@@ -4928,6 +4928,28 @@
           "templateId": "bigmodel-api",
           "config": {
             "enabled": false
+          }
+        },
+        {
+          "modelId": "GLM-5.4",
+          "templateId": "zai-api",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "contextWindow": 500000,
+              "inputFormat": {
+                "supportsPdf": true
+              }
+            },
+            "optionSpecs": {
+              "reasoningLevel": {
+                "values": ["low", "high", "max"],
+                "map": "{\n  \"thinking\": {\n    \"type\": \"enabled\"\n  },\n  \"output_config\": {\n    \"effort\": reasoningLevel\n  }\n}"
+              },
+              "maxOutputTokens": {
+                "max": 128000
+              }
+            }
           }
         },
         {

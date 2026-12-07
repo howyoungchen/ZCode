@@ -1,5 +1,8 @@
 import type { CreateAiSdkModelOptions } from "@zcode/adapters/model";
 import type { Model } from "@zcode/contracts";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   ApiKeyAccessConfig,
@@ -8,10 +11,13 @@ import {
   ProviderConfigMap,
   ProviderConfigResolver,
   ProviderRegistry,
+  ProviderSettingsFacade,
   ZhipuAccountAccessConfig,
   type ProviderId,
 } from "@zcode/provider";
 import {
+  createNodeModelSelectionFacade,
+  NodeProviderRegistryRuntime,
   NodeZCodeBuiltinProviderConfigSource,
   type ZCodeBuiltinProviderConfigSnapshot,
 } from "@zcode/provider-node";
@@ -34,6 +40,70 @@ beforeAll(async () => {
 afterAll(() => source.dispose());
 
 describe("真实 ZCode Built-in Config 到 Active Model", () => {
+  it.each(["zcode-builtin.json", "zcode-builtin.test.json"])(
+    "Z.ai Coding Plan 在 %s 中预置可选的 GLM-5.4",
+    async (fileName) => {
+      const directory = await mkdtemp(join(tmpdir(), "zcode-zai-coding-plan-"));
+      const runtime = new NodeProviderRegistryRuntime({
+        zcodeBuiltinFilePath: fileURLToPath(
+          new URL(`../../../../../config/provider/${fileName}`, import.meta.url),
+        ),
+        personalFilePath: join(directory, "provider_config.json"),
+        watch: false,
+        personalPollingIntervalMs: false,
+      });
+      try {
+        // 通用版从随包目录创建模板实例，官方在线目录的新模型需要同步到这一份配置。
+        await runtime.start();
+        const { providerId } = await runtime.configService.createPersonalProvider({
+          templateId: "zai-api",
+        });
+        await runtime.registryService.refresh("create-provider");
+        const view = new ProviderSettingsFacade(runtime.registryService).getView();
+        const modelIds = ["GLM-5.4", "GLM-5.3", "GLM-5.3-Flash"];
+        expect(
+          view.providers.find((provider) => provider.providerId === providerId)?.models,
+        ).toMatchObject(modelIds.map((modelId) => ({ modelId, builtin: true, enabled: true })));
+
+        await runtime.configService.savePersonalProviderOverlay(
+          providerId,
+          new ProviderConfig({
+            access: new ApiKeyAccessConfig({
+              type: "zhipu-coding-plan-api-key",
+              apiKey: "fixture-zai-key",
+            }),
+          }),
+        );
+        await runtime.registryService.refresh("save-provider");
+        const existingSelection = {
+          providerId,
+          modelId: "GLM-5.3",
+          options: { reasoningLevel: "high" },
+        };
+        const selection = createNodeModelSelectionFacade(runtime.registryService).getView(
+          existingSelection,
+          undefined,
+          { selection: existingSelection },
+        );
+        const models = selection.providers.find((provider) => provider.providerId === providerId)
+          ?.models;
+        expect(models?.map(({ modelId }) => modelId)).toEqual(modelIds);
+        expect(models?.[0]?.config).toMatchObject({
+          properties: { contextWindow: 500000, inputFormat: { supportsImage: true } },
+          optionSpecs: {
+            reasoningLevel: { values: ["low", "high", "max"] },
+            maxOutputTokens: { max: 128000 },
+          },
+        });
+        expect(selection.preferredSelection).toMatchObject(existingSelection);
+        expect(selection.effectiveSelection).toMatchObject(existingSelection);
+      } finally {
+        runtime.dispose();
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("API Key Personal Overlay 经 Registry 原样装配到 Adapter", () => {
     const providerId = "zai-api";
     const modelId = "glm-5.3";

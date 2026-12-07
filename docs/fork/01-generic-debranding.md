@@ -38,6 +38,8 @@ flowchart LR
 
 Coding Plan 模板使用 Anthropic Messages。适配器补齐 `/v1/messages`，用套餐 Key 做 Bearer 鉴权并直连配置的供应商。两家还提供 `/api/coding/paas/v4` 的套餐专用 Chat Completions 接口。[BigModel 套餐接入](https://docs.bigmodel.cn/cn/coding-plan/tool/claude) · [Z.ai 套餐接入](https://docs.z.ai/devpack/tool/claude) · [BigModel 套餐端点](https://docs.bigmodel.cn/cn/coding-plan/latest-model) · [Z.ai 套餐端点](https://docs.z.ai/devpack/latest-model)
 
+Z.ai Coding Plan 的随包目录依次预置并启用 `GLM-5.4`、`GLM-5.3` 和 `GLM-5.3-Flash`。`GLM-5.4` 采用 500000 token 的推荐上下文和 128000 token 的输出上限，思考档位为 `low`、`high`、`max`，通过 Messages 请求的 `output_config.effort` 传递。新建和已有的模板实例从 Host 的内置目录继承模型，个人显式配置优先。[ZCode 官方模板和推荐参数](https://zcode.z.ai/cn/docs/configuration) · [Z.ai 套餐模型与档位](https://docs.z.ai/devpack/latest-model)
+
 普通 API 模板使用标准 Key 做 Bearer 鉴权，发送到各自的 `/api/paas/v4/chat/completions`。[BigModel 对话补全](https://docs.bigmodel.cn/api-reference/模型-api/对话补全) · [Z.ai Chat Completion](https://docs.z.ai/api-reference/llm/chat-completion)
 
 设置页只持有当前页面和编辑草稿。选择模板调用现有 `createPersonalProvider`，Host 从 Built-in 目录解析模板并创建独立 Personal Provider，保存密钥继续使用现有配置写入。桌面、Web 和手机宽度复用同一个选择器。手动 Key 接入与 GLM 账号授权、套餐权益查询各自独立。
@@ -62,6 +64,7 @@ Key 草稿 → 保存供应商 → Host 写入 Personal 配置 → Registry 更�
 
 - GF-01 用全新数据目录打开欢迎页，分别覆盖 OpenAI 兼容和 Anthropic 兼容配置与进入设置。保存后在工作区选中相应模型，用回环兼容服务验证首个请求。`auth-config/login/manual-review/pending/generic-fork-welcome.test.ts` 验证无账号时的引导与配置落盘。
 - GF-01 在 Linux Electron 中验证无账号状态下的四种 GLM 模板可见性、协议和 Key 保存。浏览器用例 GLM-API-01 在 390px 中文浅色和 1200px 英文深色分别选择四个模板，核对各自的创建请求和详情端点。
+- 对正式和测试随包目录分别创建 Z.ai Coding Plan 供应商。保存 Key 前，设置页显示三个预置模型。保存 Key 后，对话模型视图在该供应商下提供 `GLM-5.4`，并解析出三个思考档位。
 - CLI 离线回归核对 BigModel 与 Z.ai 手动套餐的最终 URL 和请求鉴权，以实际适配器的请求结果为准。
 - GF-02 重启含自定义配置但无账号和家族域的实例。检查欢迎页跳过，以及侧栏、设置搜索与导航、会话头部、对话配额和任务菜单。
 - 使用无云服务的用户数据启动，检查工作流模式切换、`/workflow` 入口，以及定时自动化保留。
