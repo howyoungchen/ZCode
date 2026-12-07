@@ -3876,6 +3876,8 @@ desktop-continuous 与两个辅助 tab 作为代表；remote identity 仍由 SSC
 本组对应主 catalog `SCM01-SCM13` 与 `docs/ui/conversation-selection-side-chat.md`「选区注释」。
 CLI 模型输入另由 `apps/zcode-cli/packages/core/tests/conversation-quotes.test.ts` 覆盖。
 
+2026-12-07 Linux Electron 定向回放 `desktop-e2e-20261207-074201-326` 的 SCM01–06/SCM10 通过。SCM01 在填入评论后点击外部，再保存并验证注释进入后续模型请求。
+
 2026-11-06 本地 macOS 回放（case-local synthetic fixture，`ZCODE_E2E_MANUAL_REVIEW=1`）：
 `desktop-e2e-20261105-162358-349` 1/1 PASS，含深浅主题截图；待人工确认后转正。
 2026-11-09 “批注”统一为“注释”后扩展 SCM04-06（仅原文、点编号编辑、删除撤销），同一 spec 串行覆盖。

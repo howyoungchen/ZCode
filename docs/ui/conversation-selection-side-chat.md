@@ -184,8 +184,8 @@ Side Pane 启动页 / 顶部 + 菜单 / 主 composer `/side`、`/btw`
 - **入口**：选区浮层动作为“注释”“在辅助对话中提问”。点“注释”后浮层换成输入卡片（编号、多行评论、
   取消/添加注释），箭头指向选区；输入框抢走焦点会折叠浏览器选区，正文用同色底保留选区高亮，并在末尾以
   虚线编号预占下一个号。评论可选：留空直接回车 = 只加原文；Shift+Enter 换行，输入法组字中的 Enter 不保存；
-  Esc、取消、点击浮层外、切会话、进入阻塞态或分享模式时丢弃未保存输入。Markdown 预览的选区浮层不提供注释，
-  继续是“添加到当前任务”。
+  评论与打开时的内容一致时，点击浮层外可关闭。内容已编辑时，点击浮层外保留浮层和输入，用户可继续编辑或保存。
+  Esc、显式取消、切会话、进入阻塞态或分享模式丢弃未保存输入。Markdown 预览的选区浮层继续提供“添加到当前任务”。
 - **能力协商**：`conversationQuoteSchema` 与 `sendText` payload 都不是 strict，旧 CLI 会静默剥掉
   `comment` / `agent`，用户看得到评论而模型收不到。新 CLI 在 `runtime/capabilities` 声明
   `conversationQuoteComment: true`；Host 在启动屏障里记录声明者，renderer 经

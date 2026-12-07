@@ -89,6 +89,10 @@ describe("选区注释 manual review", () => {
     await browser.saveScreenshot(join(artifacts(), "scm01-selection-menu.png"));
     await clickSelectionAction("comment");
     await typeSelectionComment(COMMENT_KEEP);
+    await browser.execute(() =>
+      document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),
+    );
+    expect(await $("[data-conversation-selection-comment-input]").getValue()).toBe(COMMENT_KEEP);
     await browser.saveScreenshot(join(artifacts(), "scm01-comment-editor.png"));
     await browser.keys("Enter");
     await $("[data-conversation-selection-comment-editor]").waitForDisplayed({ reverse: true });
