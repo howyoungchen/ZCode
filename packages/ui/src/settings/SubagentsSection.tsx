@@ -225,7 +225,7 @@ export type SubagentThoughtOptionState = SubagentReasoningFieldState;
 
 /**
  * 模型目录对子智能体页的含义：ready 有目录；loading 目录仍会到达；
- * unavailable 读取失败或目标没有目录（远端设备「用户」），不会自行变成 ready。
+ * unavailable 表示目录当前不可读取。
  */
 export type SubagentModelCatalogStatus = "ready" | "loading" | "unavailable";
 
@@ -243,8 +243,7 @@ export function resolveSubagentThoughtOptionState(params: {
   const modelSelection = parseModelPickerValue(persistedModel);
   const explicitThoughtLevel = params.thoughtLevel?.trim();
 
-  // Settings 只管理 Local Environment，模型能力与候选统一来自 Local Host View。
-  // Workspace presentation 的 configOptions 不是第二份模型目录，也不参与 reasoning 判断。
+  // 模型能力和候选统一由选定设备或项目的 Model Selection View 提供。
   const metadataOption = params.modelSelectionView
     ? resolveModelThoughtOption({
         modelSelectionView: params.modelSelectionView,
@@ -259,8 +258,7 @@ export function resolveSubagentThoughtOptionState(params: {
       option: metadataOption,
     };
   }
-  // Bug 原因：旧实现只有"是否 ready"一个布尔值，读取失败与远端「用户」没有目录也显示加载中，
-  // 而这两种状态不会自行变成 ready，控件一直转圈。能力未知时按目录状态区分加载中与不可用。
+  // 能力未知时按目录状态区分加载中与不可用，读取失败后显示可恢复的状态。
   if (params.modelCatalogStatus !== "ready") {
     return { kind: "unknown", status: params.modelCatalogStatus };
   }
@@ -1382,14 +1380,10 @@ export function SubagentsSection({
   const activeScope = selectedWorkspace ? "workspace" : "user";
   // Provider/Model 事实属于目标 Environment：内置模型覆盖必须读 Scope target 自己的
   // Registry 视图，等待远端连接期间不能回退到 Base Host 的模型列表。
-  // Bug 原因：远端「用户」的服务来自该设备的 source-settings attachment，Host 按 R3 §8.2 不注册
-  // model-selection；旧实现照常读取，Host 1s 后回 Unknown channel，页面显示"模型列表加载失败"且重试必败。
-  // 这类目标没有模型目录：不读取（状态为 unavailable，不报错），表单只能选「继承默认」。
-  const modelCatalogUnavailable = !selectedWorkspace && scope.device.kind === "remote";
+  // 远端「用户」通过该设备的 source-settings attachment 读取只读模型目录。
   const modelSelectionRead = useModelSelectionServiceView(
-    modelCatalogUnavailable ? null : targetServiceResolution.services.modelSelectionService,
+    targetServiceResolution.services.modelSelectionService,
     targetServiceResolution.rpcReady,
-    modelCatalogUnavailable ? "missing-target" : "remote-waiting",
   );
   const modelSelectionState = modelSelectionRead.state;
   const modelSelectionView =

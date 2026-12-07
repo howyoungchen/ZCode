@@ -6373,6 +6373,8 @@ v3.16.2 回合（2026-10-19）：上表证据早于 hotfix 合入。`plugin-conc
 
 ## 数据同步：设置页 Scope 菜单按设备分组（DSYNC-15）
 
+2026-12-07 更新 DSYNC-15-01。SSH 设备的「用户」范围读取该设备的模型目录。在已有子智能体上选择另一模型后，检查远端 Markdown 保存的模型身份和推理档位。隔离运行时已验证模型目录 RPC 和远端子智能体配置保存。桌面运行 `desktop-e2e-20261207065945902-p540593-d723d72d63ea7735` 在准备 SSH 目标时因缺少 `ZCODE_E2E_SSH_HOST` 结束，模型选择和 Markdown 断言待复验。
+
 当前状态：`conversation-session-remote-data-sync-scope-by-device.test.ts` 已转正；复核证据见[转正记录](#2026-11-10-候选转正验收)。以下旧日期的运行记录保留当时状态，不作为当前准入结论。
 
 历史记录：场景见[case 目录](../conversation-session-case-catalog.md#数据同步设置页-scope-菜单按设备分组dsync-152026-10-17formal)；保持 pending，未人工转正，未进 Docker conversation 预设。已入服务器队列 `harness/remote/run-all-remote.sh`（`r3-server-qa-datasync-scope-by-device`）。R3A-DEV-06（`conversation-session-r3-settings-scopes.test.ts`）的期望随本票修订为「远程 tab 默认选中该设备 · 用户、显式选『本机 · 用户』写本机」。

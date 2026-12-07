@@ -21,7 +21,7 @@ The selected scope owns the service target; the last active tab is never the aut
 
 ```text
 This computer · User -> base services                         -> base Host user agents
-<device> · User      -> that device's SourceSettingsAttachment -> device user agents (no project needed)
+<device> · User      -> that device's SourceSettingsAttachment -> device user agents and model catalog
 <device> · project   -> identity/session config services       -> selected project agents
 device offline       -> no services (fail-closed notice)       -> no read, no write, no local fallback
 ```
@@ -30,13 +30,12 @@ device offline       -> no services (fail-closed notice)       -> no read, no wr
   authority. Local User plugin initialization may use an available local project, else the
   local home; remote User uses the device home (`systemService.info().homedir`). A remote
   path is never sent to the base Host and a local path is never sent to a remote device.
-- Exception for model choices on a remote User: the SourceSettingsAttachment does not
-  expose `model-selection` (R3 §8.2), so the page does not read a model catalog there. The
-  catalog state is `unavailable`, not an error: no "model list failed to load" notice, and
-  the form offers only "Inherit default". A persisted model on an existing agent is kept as
-  is; its reasoning effort is kept and the control shows "Reasoning effort unavailable", not a
-  loading spinner. A remote project still reads the model catalog of that project's Host. The page never
-  borrows the catalog of the base Host or of another device.
+- A remote User reads the selected device's model catalog through its existing attachment,
+  independent of open projects. The catalog contains executable providers and models, display
+  metadata, and model capabilities and reasoning options. The Source Server keeps API keys,
+  headers, and endpoint details. Built-in, plugin, and user agents offer these models alongside
+  "Inherit default". A ready catalog with zero models offers inheritance. A read failure shows
+  the existing retry notice and preserves saved model and reasoning choices.
 - A User mutation refreshes already loaded subagent contexts belonging to that service
   authority. Workspace mutations refresh only the matching workspace identity. A stale
   response from a previous target must not overwrite the current projection; a late home
@@ -48,15 +47,24 @@ device offline       -> no services (fail-closed notice)       -> no read, no wr
 - This uses existing service injection and attachments. It creates no Host or stream state
   and preserves desktop `continuous` and mobile `replayable` delivery.
 
-Regression coverage: `useSettingsScope.test.ts` and `settingsScope.test.ts` check grouping,
-defaults, source-settings routing, fail-closed and late results; `subagentsSection.test.ts`
-checks that the section routes lists, models, plugin initialization and creation to the selected
-scope's services, that a remote User reads no model catalog and shows no load-failure notice,
-and that a real local catalog failure still shows the notice; in both cases the edit form of an
-agent with a persisted model shows "Reasoning effort unavailable", not loading;
-`conversation-session-remote-data-sync-scope-by-device.test.ts` (DSYNC-15)
-checks real GUI creation on the remote User and the local User, and the reasoning control of a
-remote agent with a persisted model.
+```mermaid
+sequenceDiagram
+    participant Page as Subagent settings for the selected device
+    participant Port as Device SourceSettingsAttachment
+    participant Registry as Source Server model registry
+    participant Store as Source Server user agent storage
+    Page->>Port: Subscribe and read the model catalog
+    Port->>Registry: Read the registered model selection view
+    Registry-->>Port: Models and registry revision
+    Port-->>Page: Model catalog and updates
+    Page->>Port: Save model and reasoning for an agent
+    Port->>Store: Use the existing subagent write
+```
+
+DSYNC-15 covers device grouping, scope isolation and offline behavior. DSYNC-15-01 seeds a
+provider on the SSH target, opens its User scope, and selects a model and its reasoning setting
+in an existing agent. The saved remote Markdown records the selection. The case also checks
+creation in both the remote and local User scopes.
 
 The SSH regression must distinguish connection completion from directory selection:
 `waitForSSHDirectoryStep` reports `closed` when the conversation flow unmounts the

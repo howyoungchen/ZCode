@@ -1,3 +1,4 @@
+import { Event } from "@zcode/rpc";
 import {
   ServiceCollection,
   ICredentialService,
@@ -16,10 +17,12 @@ import {
   ICommandsService,
   IHooksService,
   ISubagentsService,
+  IModelSelectionService,
   IMemoryService,
   IOutputStyleService,
   ISettingsSyncService,
   type IServiceAccessor,
+  type ModelSelectionView,
   type ServiceDescriptor,
 } from "@zcode/services";
 import type { SourceServerConnectionState } from "@zcode/shared";
@@ -29,16 +32,39 @@ export function shouldDetachSourceSettingsAttachment(state: SourceServerConnecti
   return state !== "online";
 }
 
-/**
- * Source settings attachment 只暴露 skills/MCP/plugins/hooks/settings-sync 等远端配置面。
- * 模型 Provider 设置永远绑定本地 Environment，远端 Provider 事实只经 Provisioning 单向下发，
- * 因此这里不注册 provider-settings / model-selection。
- */
+function projectSourceSettingsModelCatalog(view: ModelSelectionView): ModelSelectionView {
+  return {
+    revision: view.revision,
+    providers: view.providers.map(({ config, ...provider }) => {
+      const { access, api, logo } = config;
+      return {
+        ...provider,
+        config: {
+          logo,
+          api: api?.type ? { type: api.type } : undefined,
+          access:
+            access?.type === "zhipu-account"
+              ? {
+                  type: access.type,
+                  accountType: access.accountType,
+                  mode: access.mode,
+                  entitled: access.entitled,
+                }
+              : access && { type: access.type },
+        },
+      };
+    }),
+  };
+}
+
+/** 发布目标设备的用户设置服务和子智能体模型目录。 */
 export function createSourceSettingsServiceCollection(
   services: IServiceAccessor | ServiceCollection,
 ): ServiceCollection {
   const read = <T>(descriptor: ServiceDescriptor<T>, get: (accessor: IServiceAccessor) => T): T =>
     services instanceof ServiceCollection ? services.get(descriptor) : get(services);
+  // 远端「用户」缺少模型目录时，子智能体只能选继承。这里从同一设备发布只读目录并裁剪请求配置。
+  const modelSelection = read(IModelSelectionService, (accessor) => accessor.modelSelectionService);
   return new ServiceCollection()
     .register(
       ICredentialService,
@@ -104,6 +130,10 @@ export function createSourceSettingsServiceCollection(
       ISubagentsService,
       read(ISubagentsService, (accessor) => accessor.subagentsService),
     )
+    .register(IModelSelectionService, {
+      getView: async () => projectSourceSettingsModelCatalog(await modelSelection.getView()),
+      onDidChange: Event.map(modelSelection.onDidChange, projectSourceSettingsModelCatalog),
+    })
     .register(
       IMemoryService,
       read(IMemoryService, (accessor) => accessor.memoryService),

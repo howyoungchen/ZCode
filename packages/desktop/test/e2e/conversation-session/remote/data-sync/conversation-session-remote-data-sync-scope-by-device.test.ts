@@ -1,7 +1,11 @@
 import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { parseRemoteWorkspaceIdentity } from "@zcode/shared";
+import { encodeCustomModelValue, parseRemoteWorkspaceIdentity } from "@zcode/shared";
 import {
+  TID_CHAT_MODEL_SELECT_ITEM,
+  TID_CHAT_MODEL_SELECT_TRIGGER,
+  TID_CHAT_THOUGHT_LEVEL_SELECT_ITEM,
+  TID_CHAT_THOUGHT_LEVEL_SELECT_TRIGGER,
   TID_MCP_SERVER_ROW,
   TID_SETTINGS_BACK_BUTTON,
   TID_SETTINGS_PAGE,
@@ -35,15 +39,17 @@ import {
 } from "#e2e/helpers/ssh-remote-p0";
 import { prepareV4ConversationE2E } from "#e2e/helpers/v4-conversation";
 import { openScopeProjectSubmenu } from "#e2e/helpers/settings-scope-menu";
+import { sel } from "#e2e/helpers/selectors";
 
 // DSYNC-15：设置页 Scope 菜单按设备分组（docs/remote/data-sync.md「Scope 菜单按设备分组」）。
 // 远端「用户」经该设备的 source-settings attachment 读写，不要求打开项目；远端断言用 docker exec。
 const CASE_MARKER = "E2E_DSYNC_15_SCOPE_BY_DEVICE";
 const REMOTE_AGENT = "e2e-dsync15-remote-agent";
-// 带显式模型与推理档位的远端子智能体（例如从本机同步过来的）；远端「用户」没有模型目录。
 const REMOTE_MODEL_AGENT = "e2e-dsync15-remote-model-agent";
-const REMOTE_MODEL_AGENT_MODEL = "e2e-provider/e2e-model";
-const REMOTE_MODEL_AGENT_THOUGHT_LEVEL = "high";
+const REMOTE_PROVIDER_ID = "e2e-dsync15-remote-coding-plan";
+const REMOTE_INITIAL_MODEL = "GLM-5.3";
+const REMOTE_SELECTED_MODEL = "GLM-5.3-Flash";
+const REMOTE_SELECTED_THOUGHT_LEVEL = "low";
 const LOCAL_AGENT = "e2e-dsync15-local-agent";
 const REMOTE_COMMAND = "e2e-dsync15-remote-command";
 const REMOTE_MCP = "e2e-dsync15-remote-mcp";
@@ -515,6 +521,30 @@ describe(`${CASE_MARKER}: 设置页 Scope 菜单按设备分组`, () => {
     remoteWorkspacePath = workspacePath;
     remoteWorkspaceIdentity = remoteTab.workspaceIdentity ?? "";
     const remoteUserKey = `source-user:${sourceServerId}`;
+    // 目录只在 SSH 设备上预置，用可执行的模板模型验证「用户」范围的读取归属。
+    await writeRemoteContainerFile(
+      container,
+      `${REMOTE_HOME}/.zcode/v2/provider_config.json`,
+      JSON.stringify({
+        schemaVersion: 1,
+        config: {
+          providerConfigRules: {
+            providerRules: [
+              {
+                providerId: REMOTE_PROVIDER_ID,
+                templateId: "zai-api",
+                providerName: "SSH fixture Coding Plan",
+                config: {
+                  group: "standard-personal",
+                  access: { type: "zhipu-coding-plan-api-key", apiKey: "fixture-ssh-key" },
+                },
+              },
+            ],
+          },
+          modelConfigRules: {},
+        },
+      }),
+    );
     const remoteModelAgentPath = `${REMOTE_HOME}/.zcode/agents/${REMOTE_MODEL_AGENT}.md`;
     await writeRemoteContainerFile(
       container,
@@ -523,8 +553,8 @@ describe(`${CASE_MARKER}: 设置页 Scope 菜单按设备分组`, () => {
         "---",
         `name: "${REMOTE_MODEL_AGENT}"`,
         `description: "${CASE_MARKER} model agent"`,
-        `model: "${REMOTE_MODEL_AGENT_MODEL}"`,
-        `thoughtLevel: "${REMOTE_MODEL_AGENT_THOUGHT_LEVEL}"`,
+        `model: "${REMOTE_PROVIDER_ID}/${REMOTE_INITIAL_MODEL}"`,
+        'thoughtLevel: "high"',
         "---",
         `${CASE_MARKER} model agent prompt`,
         "",
@@ -560,14 +590,10 @@ describe(`${CASE_MARKER}: 设置页 Scope 菜单按设备分组`, () => {
     expect(
       await localPathExists(join(resolveE2EStorageRoot(), "agents", `${REMOTE_AGENT}.md`)),
     ).toBe(false);
-    // source-settings attachment 不暴露 model-selection：页面不读模型目录，也不显示加载失败。
-    // 旧实现约 1s 后就会显示该提示；此时已完成新建与远端写入，足以观察到它。
     expect(await browser.execute(() => document.body.innerText.includes("模型列表加载失败"))).toBe(
       false,
     );
 
-    // 已存显式模型的子智能体：没有模型目录，推理档位显示「推理档位暂不可用」，不能一直加载中；
-    // 保存后 model / thoughtLevel 保持原值。
     await clickTestIdByDom(testId(TID_SUBAGENT_ROW, REMOTE_MODEL_AGENT), {
       timeout: 60_000,
       timeoutMsg: `${CASE_MARKER}: 远端「用户」没有子智能体 ${REMOTE_MODEL_AGENT}`,
@@ -576,34 +602,27 @@ describe(`${CASE_MARKER}: 设置页 Scope 菜单按设备分组`, () => {
       timeout: 30_000,
       timeoutMsg: `${CASE_MARKER}: 没有打开 ${REMOTE_MODEL_AGENT} 的编辑表单`,
     });
-    let reasoning = { loading: false, unavailable: false };
-    await browser
-      .waitUntil(
-        async () => {
-          reasoning = await browser.execute(() => ({
-            loading: Boolean(
-              document.querySelector('[data-subagent-thought-level-loading="true"]'),
-            ),
-            unavailable: Boolean(
-              document.querySelector('[data-subagent-thought-level-unavailable="true"]'),
-            ),
-          }));
-          return reasoning.unavailable;
-        },
-        { timeout: 15_000, interval: 300 },
-      )
-      .catch((error: unknown) => {
-        throw new Error(
-          `${CASE_MARKER}: 推理档位没有显示「暂不可用」（${JSON.stringify(reasoning)}）`,
-          { cause: error },
-        );
-      });
-    expect(reasoning.loading).toBe(false);
+    const form = $('form:has(input[placeholder="code-reviewer"])');
+    const reasoningTrigger = form.$(sel(TID_CHAT_THOUGHT_LEVEL_SELECT_TRIGGER));
+    await reasoningTrigger.waitForDisplayed({ timeout: 30_000 });
+    await form.$(sel(TID_CHAT_MODEL_SELECT_TRIGGER)).click();
+    await clickTestIdByDom(
+      testId(
+        TID_CHAT_MODEL_SELECT_ITEM,
+        encodeCustomModelValue(REMOTE_PROVIDER_ID, REMOTE_SELECTED_MODEL),
+      ),
+    );
+    await reasoningTrigger.click();
+    await clickTestIdByDom(
+      testId(TID_CHAT_THOUGHT_LEVEL_SELECT_ITEM, REMOTE_SELECTED_THOUGHT_LEVEL),
+    );
     await submitFormOf("code-reviewer");
     const savedModelAgent = await readRemoteContainerFile(container, remoteModelAgentPath);
-    // 保存按 YAML plain scalar 写回（不带引号）。
-    expect(savedModelAgent).toContain(`\nmodel: ${REMOTE_MODEL_AGENT_MODEL}\n`);
-    expect(savedModelAgent).toContain(`\nthoughtLevel: ${REMOTE_MODEL_AGENT_THOUGHT_LEVEL}\n`);
+    expect(savedModelAgent).toContain(`\nmodel: ${REMOTE_PROVIDER_ID}/${REMOTE_SELECTED_MODEL}\n`);
+    expect(savedModelAgent).toContain(`\nthoughtLevel: ${REMOTE_SELECTED_THOUGHT_LEVEL}\n`);
+    expect(
+      await localPathExists(join(resolveE2EStorageRoot(), "agents", `${REMOTE_MODEL_AGENT}.md`)),
+    ).toBe(false);
 
     // 「本机 · 用户」：新建写入本机，远端不变。
     await selectScopeKey("user");
