@@ -46,6 +46,7 @@ import {
   parseGitConfigValue,
   parseNumstat,
   parseStatusPorcelain,
+  shouldIncludeUntrackedChange,
   toInvalidBranchNameIssue,
   toDiffResult,
 } from "./gitCliHelpers.js";
@@ -213,38 +214,19 @@ async function readGitBlobPreviewContent({
   return result.stdout;
 }
 
-async function readBranchDiffContents({
-  commandProvider,
-  repoRoot,
-  repoRelativePath,
-  trackingBranchName,
-}: {
-  commandProvider: GitCommandProvider;
-  repoRoot: string;
-  repoRelativePath: string;
-  trackingBranchName: string;
-}): Promise<GitDiffContents | null> {
+async function resolveBranchMergeBase(
+  commandProvider: GitCommandProvider,
+  repoRoot: string,
+  trackingBranchName: string,
+): Promise<string> {
   const mergeBaseResult = await commandProvider.run({
     cwd: repoRoot,
     args: ["merge-base", trackingBranchName, "HEAD"],
     timeoutMs: DEFAULT_GIT_COMMAND_TIMEOUT_MS,
     maxOutputBytes: DEFAULT_GIT_OUTPUT_BYTES,
   });
-  const mergeBase = mergeBaseResult.exitCode === 0 ? mergeBaseResult.stdout.trim() : "";
-  const beforeContent = await readGitBlobPreviewContent({
-    commandProvider,
-    repoRoot,
-    ref: mergeBase || trackingBranchName,
-    repoRelativePath,
-  });
-  const afterContent = await readGitBlobPreviewContent({
-    commandProvider,
-    repoRoot,
-    ref: "HEAD",
-    repoRelativePath,
-  });
-
-  return toCompleteDiffContents(beforeContent, afterContent);
+  ensureGitCommandSucceeded("git merge-base upstream HEAD", mergeBaseResult);
+  return mergeBaseResult.stdout.trim();
 }
 
 async function readStagedDiffContents({
@@ -272,21 +254,23 @@ async function readStagedDiffContents({
   return toCompleteDiffContents(beforeContent, afterContent);
 }
 
-async function readUnstagedDiffContents({
+async function readWorkingTreeDiffContents({
   absolutePath,
   commandProvider,
   repoRoot,
   repoRelativePath,
+  baseRef = "",
 }: {
   absolutePath: string;
   commandProvider: GitCommandProvider;
   repoRoot: string;
   repoRelativePath: string;
+  baseRef?: string;
 }): Promise<GitDiffContents | null> {
   const beforeContent = await readGitBlobPreviewContent({
     commandProvider,
     repoRoot,
-    ref: "",
+    ref: baseRef,
     repoRelativePath,
   });
   const afterContent = await readWorkingTreePreviewContent(absolutePath);
@@ -1267,7 +1251,10 @@ export function createGitCliRepo(options?: { commandProvider?: GitCommandProvide
       }
 
       const repoRelativePath = await normalizeInputPath(resolution, params.path);
-      if (params.sourceId === "branch") {
+      const branch = params.sourceId === "branch";
+      let baseRef: string | undefined;
+      let useUntrackedFallback = true;
+      if (branch) {
         const status = await this.getStatus(params.workspacePath);
         const trackingBranchName = status.summary.trackingBranchName;
         if (!trackingBranchName) {
@@ -1277,40 +1264,28 @@ export function createGitCliRepo(options?: { commandProvider?: GitCommandProvide
           );
         }
 
-        const branchDiffResult = await commandProvider.run({
-          cwd: resolution.repoRoot,
-          args: [
-            "diff",
-            "--no-color",
-            "--binary",
-            "--find-renames",
-            `${trackingBranchName}...HEAD`,
-            "--",
-            repoRelativePath,
-          ],
-          timeoutMs: DEFAULT_GIT_DIFF_TIMEOUT_MS,
-          maxOutputBytes: DEFAULT_GIT_DIFF_BYTES,
-        });
-        const parsedBranchDiff = toDiffResult(absolutePath, branchDiffResult, {
-          emptySummary: "No branch comparison diff is available for this file.",
-        });
-        return withDiffContents(
-          parsedBranchDiff,
-          await readBranchDiffContents({
-            commandProvider,
-            repoRoot: resolution.repoRoot,
-            repoRelativePath,
-            trackingBranchName,
-          }),
+        baseRef = await resolveBranchMergeBase(
+          commandProvider,
+          resolution.repoRoot,
+          trackingBranchName,
+        );
+        useUntrackedFallback = status.entries.some(
+          (entry) => entry.isUntracked && entry.path === repoRelativePath,
         );
       }
 
-      const staged = params.staged ?? params.sourceId === "staged";
+      const staged = !branch && (params.staged ?? params.sourceId === "staged");
       const diffResult = await commandProvider.run({
         cwd: resolution.repoRoot,
-        args: staged
-          ? ["diff", "--cached", "--no-color", "--binary", "--", repoRelativePath]
-          : ["diff", "--no-color", "--binary", "--", repoRelativePath],
+        args: [
+          "diff",
+          ...(staged ? ["--cached"] : []),
+          "--no-color",
+          "--binary",
+          ...(baseRef ? ["--find-renames", baseRef] : []),
+          "--",
+          repoRelativePath,
+        ],
         timeoutMs: DEFAULT_GIT_DIFF_TIMEOUT_MS,
         maxOutputBytes: DEFAULT_GIT_DIFF_BYTES,
       });
@@ -1324,18 +1299,19 @@ export function createGitCliRepo(options?: { commandProvider?: GitCommandProvide
               repoRoot: resolution.repoRoot,
               repoRelativePath,
             })
-          : await readUnstagedDiffContents({
+          : await readWorkingTreeDiffContents({
               absolutePath,
               commandProvider,
               repoRoot: resolution.repoRoot,
               repoRelativePath,
+              baseRef,
             });
         return withDiffContents(parsedDiff, contents);
       }
 
       // 未跟踪文件不会出现在 `git diff` 里，所以这里先生成一份稳定的单文件 patch。
       // 如果文件无法按文本预览，再退回 `--no-index`，继续兼容二进制等特殊场景。
-      if (!(await fileExists(absolutePath))) {
+      if (!useUntrackedFallback || !(await fileExists(absolutePath))) {
         return parsedDiff;
       }
 
@@ -1383,20 +1359,20 @@ export function createGitCliRepo(options?: { commandProvider?: GitCommandProvide
         };
       }
 
+      const baseCommit = await resolveBranchMergeBase(
+        commandProvider,
+        status.resolution.repoRoot,
+        status.summary.trackingBranchName,
+      );
+      // upstream...HEAD 只比较已提交内容。以共同基点比较当前工作树，列表和文件 diff
+      // 一起纳入已暂存和未暂存改动，并复用状态快照中的未跟踪文件。
       const result = await commandProvider.run({
         cwd: status.resolution.repoRoot,
-        args: [
-          "diff",
-          "--numstat",
-          "-z",
-          "--find-renames",
-          `${status.summary.trackingBranchName}...HEAD`,
-          "--",
-        ],
+        args: ["diff", "--numstat", "-z", "--find-renames", baseCommit, "--"],
         timeoutMs: DEFAULT_GIT_COMMAND_TIMEOUT_MS,
         maxOutputBytes: DEFAULT_GIT_OUTPUT_BYTES,
       });
-      ensureGitCommandSucceeded("git diff --numstat upstream...HEAD", result);
+      ensureGitCommandSucceeded("git diff --numstat merge-base", result);
 
       const changes = Array.from(parseNumstat(result.stdout).entries()).map(
         ([path, stat]): GitBranchComparisonChange => ({
@@ -1407,6 +1383,20 @@ export function createGitCliRepo(options?: { commandProvider?: GitCommandProvide
           removed: stat.removed,
         }),
       );
+      const changedPaths = new Set(changes.map(({ path }) => path));
+      for (const entry of status.entries) {
+        if (!entry.isUntracked || changedPaths.has(entry.path)) continue;
+        const stat = status.untrackedStats.get(entry.path) ?? { added: 0, removed: 0 };
+        if (!shouldIncludeUntrackedChange(entry, stat)) continue;
+        changes.push({
+          path: entry.path,
+          originalPath: null,
+          kind: "added",
+          added: stat.added,
+          removed: stat.removed,
+          isUntracked: true,
+        });
+      }
 
       return {
         resolution: status.resolution,

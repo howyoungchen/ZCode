@@ -34,6 +34,7 @@ export interface GitBranchComparisonChange {
   kind: GitChangeKind;
   added: number;
   removed: number;
+  isUntracked?: true;
 }
 
 export interface GitResolvedRepository {

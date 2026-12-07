@@ -12,6 +12,7 @@ import {
   type GitStatusEntry,
   type GitStatusSnapshot,
 } from "./repo/gitCliRepo.js";
+import { shouldIncludeUntrackedChange } from "./repo/gitCliHelpers.js";
 
 function toAbsolutePath(repoRoot: string, repoRelativePath: string): string {
   return resolve(repoRoot, ...normalizeGitPath(repoRelativePath).split("/"));
@@ -51,17 +52,6 @@ function buildFileChange(
     isUntracked: section === "untracked",
     isConflicted: section === "conflicted",
   };
-}
-
-function shouldIncludeUntrackedChange(
-  entry: GitStatusEntry,
-  stat: { added: number; removed: number },
-): boolean {
-  // 构建目录里常见大量未跟踪的空文件、失效链接或不可读产物。
-  // 这类条目没有可审查的文本增删，之前会以 +0/-0 挤进 Review 面板，既污染列表又拖慢打开。
-  // 但详细 status 超限后，Git 会用末尾 `/` 的目录记录表达整棵未跟踪目录；它本身不可读，
-  // 行数必然为 0，却仍必须作为可 stage/discard 的降级入口保留。
-  return entry.path.endsWith("/") || stat.added > 0 || stat.removed > 0;
 }
 
 function toChangeForSource(
@@ -140,7 +130,7 @@ function toBranchComparisonChange(
     added: change.added,
     removed: change.removed,
     isStaged: false,
-    isUntracked: false,
+    isUntracked: change.isUntracked === true,
     isConflicted: false,
   };
 }

@@ -424,6 +424,12 @@ export function parseNumstat(stdout: string): Map<string, GitLineStat> {
   return stats;
 }
 
+export function shouldIncludeUntrackedChange(entry: GitStatusEntry, stat: GitLineStat): boolean {
+  // 空文件、失效链接和超预算的未跟踪文件没有可审查的行数。
+  // status 超限折叠的目录仍作为可操作入口保留。
+  return entry.path.endsWith("/") || stat.added > 0 || stat.removed > 0;
+}
+
 async function countUntrackedFileLines(absolutePath: string, buffer: Buffer): Promise<number> {
   const info = await stat(absolutePath);
   if (!info.isFile() || info.size > GIT_UNTRACKED_STAT_MAX_BYTES) return 0;
