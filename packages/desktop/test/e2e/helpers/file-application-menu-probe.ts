@@ -11,6 +11,8 @@ declare global {
         calls: Array<{ applicationId: string; target: FileApplicationTarget }>;
         revealCalls: string[];
         locateCalls: Array<{ editorId: string; path: string; pathKind?: string }>;
+        hold(): void;
+        release(): void;
         restore(): void;
       }
     | undefined;
@@ -46,11 +48,24 @@ export async function installFileApplicationMenuProbe(
       };
       const samePath = (candidate: unknown) =>
         typeof candidate === "string" && normalizePath(candidate) === normalizePath(targetPath);
+      let pending: Promise<FileApplicationInfo[]> | undefined;
+      let finish: ((apps: FileApplicationInfo[]) => void) | undefined;
       const probe = {
         calls: [] as Array<{ applicationId: string; target: FileApplicationTarget }>,
         revealCalls: [] as string[],
         locateCalls: [] as Array<{ editorId: string; path: string; pathKind?: string }>,
+        hold() {
+          pending ??= new Promise((resolve) => {
+            finish = resolve;
+          });
+        },
+        release() {
+          finish?.(applications);
+          finish = undefined;
+          pending = undefined;
+        },
         restore() {
+          probe.release();
           handlers.set(channels.GetFileApplications, query);
           handlers.set(channels.OpenFileWithApplication, open);
           handlers.set(channels.OpenInFileManager, reveal);
@@ -59,7 +74,9 @@ export async function installFileApplicationMenuProbe(
         },
       };
       handlers.set(channels.GetFileApplications, (event, target) =>
-        samePath((target as FileApplicationTarget)?.path) ? applications : query(event, target),
+        samePath((target as FileApplicationTarget)?.path)
+          ? (pending ?? applications)
+          : query(event, target),
       );
       handlers.set(channels.OpenFileWithApplication, (event, payload) => {
         const request = payload as { applicationId: string; target: FileApplicationTarget };
@@ -90,6 +107,14 @@ export async function installFileApplicationMenuProbe(
     targetPath,
     applications,
   );
+}
+
+export async function holdFileApplicationMenuProbe() {
+  await browser.electron.execute(() => globalThis.__apcFileApplications?.hold());
+}
+
+export async function releaseFileApplicationMenuProbe() {
+  await browser.electron.execute(() => globalThis.__apcFileApplications?.release());
 }
 
 export async function readFileApplicationMenuProbe() {

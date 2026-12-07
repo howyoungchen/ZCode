@@ -19,6 +19,7 @@ export function FileApplicationChoices<T extends ApplicationChoice>({
   loading = false,
   disabled = false,
   variant = "dropdown",
+  layout = variant === "context" ? "submenu" : "inline",
   onSelect,
   onOpenDefault,
 }: {
@@ -26,6 +27,7 @@ export function FileApplicationChoices<T extends ApplicationChoice>({
   loading?: boolean;
   disabled?: boolean;
   variant?: "dropdown" | "context";
+  layout?: "inline" | "submenu";
   onSelect: (application: T) => void;
   onOpenDefault?: () => void;
 }) {
@@ -38,6 +40,20 @@ export function FileApplicationChoices<T extends ApplicationChoice>({
       (left, right) => Number(Boolean(right.isDefault)) - Number(Boolean(left.isDefault)),
     );
   }, [applications]);
+  // 本机应用是菜单打开后异步返回的。右键菜单固定为一个入口，避免返回多项后推走已可点击的操作。
+  if (layout === "submenu") {
+    return (
+      <FileApplicationSubmenu
+        variant={variant}
+        applications={ordered}
+        loading={loading}
+        disabled={disabled}
+        keepTrigger
+        onOpenDefault={onOpenDefault}
+        onSelect={onSelect}
+      />
+    );
+  }
   const direct = ordered.slice(0, 3);
   const remaining = ordered.slice(3);
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;

@@ -21,10 +21,12 @@ import {
 import type { ChainablePromiseElement } from "webdriverio";
 import { PlatformChannels, type FileApplicationInfo } from "@zcode/shared";
 import {
+  holdFileApplicationMenuProbe,
   installFileApplicationMenuProbe,
   readFileApplicationMenuProbe,
   readFileLocateProbe,
   readFileManagerRevealProbe,
+  releaseFileApplicationMenuProbe,
   restoreFileApplicationMenuProbe,
 } from "#e2e/helpers/file-application-menu-probe";
 import { clearAppData, DEFAULT_WORKSPACE } from "#e2e/helpers/desktop-app";
@@ -202,20 +204,41 @@ describe("Assistant Preview Cards E2E", () => {
       await installFileApplicationMenuProbe(targetPath, applications);
       try {
         await assertFileOpenApps(filename, applications);
+        await holdFileApplicationMenuProbe();
         await row.click({ button: "right" });
         const menu = await browser.$('[data-slot="context-menu-content"][data-state="open"]');
         await menu.waitForDisplayed();
-        // 修复原因：候选超过 3 个时 assertApplicationMenu 会打开 More 子菜单并按 Escape；
-        // Radix 子菜单的 Escape 会关闭整棵菜单，之后再读主菜单项会命中已卸载的节点。
-        // 主菜单标签必须在进入子菜单前读取。
-        const labels = await menu.$$('[role="menuitem"]').map((item) => item.getText());
+        const menuItems = () => menu.$$(':scope > [role="menuitem"]').map((item) => item.getText());
+        const labels = await menuItems();
         expect(labels[0]).toMatch(/^(Preview|预览)$/);
         expect(labels.some((label) => /Open containing folder|打开所在目录/.test(label))).toBe(
           false,
         );
         // 卡片右键与 Open 下拉提供同一个定位项（右键行为由 APC15 覆盖）。
         expect(labels.filter((label) => FILE_MANAGER_LABEL.test(label))).toHaveLength(1);
-        await assertApplicationMenu(menu, applications);
+        await menu.$("[data-file-application-context-trigger]").moveTo();
+        const list = await browser.$("[data-file-application-list]");
+        await list.waitForDisplayed();
+        expect(await list.getText()).toMatch(/Loading|加载中/);
+        await releaseFileApplicationMenuProbe();
+        await browser.waitUntil(async () => !/Loading|加载中/.test(await list.getText()), {
+          timeout: 10_000,
+          timeoutMsg: "右键菜单没有展示加载完成的打开方式",
+        });
+        if (count === 0) {
+          expect(await list.getText()).toMatch(/Open with default app|使用默认应用打开/);
+        } else {
+          const names = await list
+            .$$('[role="menuitem"] span[title]')
+            .map((item) => item.getAttribute("title"));
+          expect(names).toEqual(
+            [
+              ...applications.filter((app) => app.isDefault),
+              ...applications.filter((app) => !app.isDefault),
+            ].map((app) => app.name),
+          );
+        }
+        expect(await menuItems()).toEqual(labels);
         await browser.keys("Escape");
         await assertRevealInFileManager(row, targetPath);
         // 点击真实预览动作后核对 renderer，而不是直接调用产品回调。

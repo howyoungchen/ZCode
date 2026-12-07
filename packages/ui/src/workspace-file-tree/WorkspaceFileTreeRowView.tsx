@@ -397,6 +397,7 @@ export function WorkspaceFileTreeRowView({
           </ContextMenuItem>
           <FileApplicationChoices
             variant="context"
+            layout={isDirectory ? "inline" : "submenu"}
             applications={[...openApps]}
             loading={fileApplications.loading}
             disabled={isDeletedFile}
