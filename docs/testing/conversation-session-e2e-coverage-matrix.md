@@ -7566,6 +7566,8 @@ case 定义见 `docs/conversation-session-case-catalog.md`「静默提醒」。s
 
 [用例定义](../conversation-session-case-catalog.md#归档暂停定时任务aap2026-11-10-accepted)。
 
+2026-12-07 Linux Electron 定向回放 `desktop-e2e-20261207-074201-326` 的 AAP02 通过。对照旧会话在设置触发的补扫后归档，刚恢复的会话仍在项目列表。隔离 SQLite 另验证旧 schema 迁移、重开与保留期满后的自动归档。
+
 | ID    | 状态    | 验证入口                                                                                                                                                                 |
 | ----- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | AAP01 | covered | `packages/desktop/test/e2e/ui-shell/navigation/task-list-archive-confirmation.test.ts`：真实桌面归档后，两条启用任务暂停，其他身份、独立任务和终态不变。                 |

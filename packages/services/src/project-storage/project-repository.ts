@@ -221,13 +221,13 @@ export class ProjectRepository implements ProjectRepositoryContract, ProjectData
       const active = new Set(
         input.activeTasks.map((task) => JSON.stringify([resolveWorkspaceKey(task), task.taskId])),
       );
-      // 2026-09-15 裁决：纯按 CLI 最后活动时间归档，不再看 last_outcome 与未读；
-      // 只有置顶和 syncer 观察到的运行中会话除外。旧判据把 error / 无结果的老会话永远留在列表里。
+      // 手动恢复会话后，CLI 最后活动时间保持原样。归档条件同时检查 Host 的恢复时间，
+      // 给恢复项完整的保留期，同时继续保护置顶和运行中的会话。
       const candidates = this.db
         .prepare(`SELECT workspace_key,workspace_path,workspace_identity,task_id FROM tasks
         WHERE archived=0 AND pinned=0 AND deleted=0 AND coalesce(cli_deleted,0)=0
-        AND cli_updated_at < ? AND host_id=?`)
-        .all(input.cutoff, this.ownerHostId ?? "local");
+        AND cli_updated_at < ? AND (unarchived_at IS NULL OR unarchived_at < ?) AND host_id=?`)
+        .all(input.cutoff, input.cutoff, this.ownerHostId ?? "local");
       const result: ProjectTaskRef[] = [];
       for (const row of candidates) {
         if (active.has(JSON.stringify([row.workspace_key, row.task_id]))) continue;

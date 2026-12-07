@@ -75,6 +75,7 @@ interface TaskIndexRow {
   last_unread_at: number;
   pinned: number;
   archived: number;
+  unarchived_at: number | null;
   deleted: number;
   title_overridden: number;
   searchable_text: string;
@@ -499,6 +500,7 @@ export class TaskIndexRepo {
           last_unread_at,
           pinned,
           archived,
+          unarchived_at,
           deleted,
           title_overridden,
           searchable_text,
@@ -532,6 +534,7 @@ export class TaskIndexRepo {
         last_unread_at,
         pinned,
         archived,
+        unarchived_at,
         deleted,
         title_overridden,
         searchable_text,
@@ -555,6 +558,7 @@ export class TaskIndexRepo {
         last_unread_at = @last_unread_at,
         pinned = @pinned,
         archived = @archived,
+        unarchived_at = @unarchived_at,
         deleted = @deleted,
         title_overridden = @title_overridden,
         searchable_text = @searchable_text,
@@ -577,6 +581,7 @@ export class TaskIndexRepo {
         last_unread_at = @last_unread_at,
         pinned = @pinned,
         archived = @archived,
+        unarchived_at = @unarchived_at,
         deleted = @deleted,
         title_overridden = @title_overridden,
         searchable_text = @searchable_text,
@@ -647,6 +652,7 @@ export class TaskIndexRepo {
         last_unread_at: Math.max(source.last_unread_at, source.unread_at ?? 0),
         pinned: source.pinned,
         archived: source.archived,
+        unarchived_at: source.unarchived_at,
         deleted: source.deleted,
         title_overridden: source.title_overridden,
         searchable_text: source.searchable_text,
@@ -693,6 +699,7 @@ export class TaskIndexRepo {
       last_unread_at: Math.max(source.last_unread_at, target.last_unread_at, unreadAt ?? 0),
       pinned: source.pinned === 1 || target.pinned === 1 ? 1 : 0,
       archived: source.archived === 1 || target.archived === 1 ? 1 : 0,
+      unarchived_at: Math.max(source.unarchived_at ?? 0, target.unarchived_at ?? 0) || null,
       deleted: source.deleted === 1 ? 1 : target.deleted,
       title_overridden: source.title_overridden === 1 || target.title_overridden === 1 ? 1 : 0,
       searchable_text: target.searchable_text || source.searchable_text,
@@ -768,6 +775,7 @@ export class TaskIndexRepo {
           last_unread_at,
           pinned,
           archived,
+          unarchived_at,
           deleted,
           title_overridden,
           searchable_text,
@@ -1142,11 +1150,17 @@ export class TaskIndexRepo {
           typeof params.patch.unreadAt === "number"
             ? Math.max(params.patch.unreadAt, row.last_unread_at + 1, (row.unread_at ?? 0) + 1)
             : null;
+        // 自动归档只看旧 CLI 活动时会立即收走刚恢复的会话。恢复时间由 Host 单独记录，
+        // 与 archived 同事务提交，重复请求不延长保留期。
+        const unarchivedAt =
+          row.archived === 1 && params.patch.archived === false ? Date.now() : null;
         db.prepare(`UPDATE tasks SET pinned=coalesce(?,pinned),archived=coalesce(?,archived),
+          unarchived_at=coalesce(?,unarchived_at),
           unread_at=CASE WHEN ? THEN ? ELSE unread_at END,
           last_unread_at=max(last_unread_at,coalesce(?,0)) WHERE workspace_key=? AND task_id=?`).run(
           params.patch.pinned === undefined ? null : Number(params.patch.pinned),
           params.patch.archived === undefined ? null : Number(params.patch.archived),
+          unarchivedAt,
           Number(hasUnread),
           unread,
           hasUnread ? unread : null,

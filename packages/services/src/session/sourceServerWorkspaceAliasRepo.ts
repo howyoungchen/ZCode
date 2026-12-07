@@ -1849,10 +1849,10 @@ export class SourceServerWorkspaceAliasRepo {
         throw new SourceServerWorkspaceIdentityConflictError(workspacePath, conflicts);
       }
       const listTasks = db.prepare(
-        "SELECT task_id, title, created_at, updated_at, pinned, archived, deleted, title_overridden, searchable_text, unread_at, last_unread_at, task_status, provider, mode, model, migration_source, forked_from_task_id, cron_automation_id, off_peak_task_id, meta_json FROM tasks WHERE workspace_key = ? AND workspace_path = ?",
+        "SELECT task_id, title, created_at, updated_at, pinned, archived, unarchived_at, deleted, title_overridden, searchable_text, unread_at, last_unread_at, task_status, provider, mode, model, migration_source, forked_from_task_id, cron_automation_id, off_peak_task_id, meta_json FROM tasks WHERE workspace_key = ? AND workspace_path = ?",
       );
       const findCanonical = db.prepare(
-        "SELECT task_id, title, created_at, updated_at, pinned, archived, deleted, title_overridden, searchable_text, unread_at, last_unread_at, task_status, provider, mode, model, migration_source, forked_from_task_id, cron_automation_id, off_peak_task_id, meta_json FROM tasks WHERE workspace_key = ? AND task_id = ?",
+        "SELECT task_id, title, created_at, updated_at, pinned, archived, unarchived_at, deleted, title_overridden, searchable_text, unread_at, last_unread_at, task_status, provider, mode, model, migration_source, forked_from_task_id, cron_automation_id, off_peak_task_id, meta_json FROM tasks WHERE workspace_key = ? AND task_id = ?",
       );
       const moveTask = db.prepare(
         "UPDATE tasks SET workspace_key = ?, workspace_identity = ?, meta_json = ? WHERE workspace_key = ? AND task_id = ?",
@@ -1863,6 +1863,7 @@ export class SourceServerWorkspaceAliasRepo {
           updated_at = MAX(updated_at, ?),
           pinned = MAX(pinned, ?),
           archived = MAX(archived, ?),
+          unarchived_at = ?,
           deleted = MAX(deleted, ?),
           title = CASE WHEN title_overridden = 1 THEN title WHEN ? = 1 THEN ? ELSE title END,
           title_overridden = MAX(title_overridden, ?),
@@ -1901,6 +1902,7 @@ export class SourceServerWorkspaceAliasRepo {
           updated_at: number;
           pinned: number;
           archived: number;
+          unarchived_at: number | null;
           deleted: number;
           title_overridden: number;
           searchable_text: string;
@@ -1953,6 +1955,7 @@ export class SourceServerWorkspaceAliasRepo {
             row.updated_at,
             row.pinned,
             row.archived,
+            Math.max(existing.unarchived_at ?? 0, row.unarchived_at ?? 0) || null,
             row.deleted,
             row.title_overridden,
             row.title,

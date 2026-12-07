@@ -159,6 +159,7 @@ Core columns:
 - `last_unread_at`
 - `pinned`
 - `archived`
+- `unarchived_at` — nullable Host timestamp set when an archived task is manually restored. The automatic archive scan uses it alongside the CLI activity mirror.
 - `deleted`
 - `title_overridden`
 - `searchable_text`

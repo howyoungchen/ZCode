@@ -1,5 +1,7 @@
 # project-storage
 
+自动归档在 owner Host 的同一索引中检查 CLI 活动镜像和可空的 `tasks.unarchived_at`。任务索引只在归档转未归档时记录恢复时间。旧行保留原有活动时间判定，身份合并保留有效恢复时间。
+
 Host 项目组织态的持久化升级。调用者持有 app SQLite 连接，CLI 通过协议交接事实，不导入此模块。
 
 `hasProjectWorkspace` 只读取当前 Host 的未删除项目 roots 与 task 项目关联，供 Host 首次分配 CLI 使用；软删除项目的保留任务归属仍算项目工作区。默认任务迁移已清空任务归属，其软删容器的残留 roots 不参与分配。该查询不建立或持久化运行归属，不改 task.cwd，也不在移动任务时触发进程迁移。运行归属由 ProcessManager 保持到原进程退出。

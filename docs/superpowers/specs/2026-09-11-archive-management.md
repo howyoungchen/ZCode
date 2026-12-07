@@ -17,6 +17,19 @@
 - 本地与在线远端共用页面，离线不伪造会话缓存，不为只读拉起 Agent；离线项目可被识别但无可操作的离线索引。加载/空态/无搜索结果/读取失败分别呈现，失败可重试。异步刷新复用原请求序号，不新增同步定时器。
 - DESIGN.md 的语义颜色、text-ui 字号和组件复用；明暗、键盘操作、中英文、窄屏可用，窄屏筛选换行。手机沿用已有 Host attachment，不能为归档页创建 runtime。
 
+## 手动取消归档后的保留期
+
+- 本地和远端原 Host 在会话由归档转为未归档时，同一事务记录 `tasks.unarchived_at`。重复取消已恢复的会话不延长保留期，旧行的时间为空。
+- 自动归档仍由 Host 扫描。最近 CLI 活动和最近取消归档都超过当前设置的保留天数时，空闲且未置顶的会话才可进入自动归档。取消归档不改 CLI 活动时间、列表排序、项目归属或定时任务状态。
+- 关闭自动归档时手动恢复的会话同样记录恢复时间。重新开启自动归档或重启 Host 后按同一规则判断。
+
+```text
+桌面或手机取消归档 → 原 Host 任务索引事务 → 清除 archived 并记录恢复时间 → 通知列表刷新
+原 Host 定时补扫 → 同时检查 CLI 活动与恢复时间 → 满足保留期才写入 archived
+```
+
+验收用超过保留期的旧会话。取消归档后立即补扫，恢复项留在列表，过期的对照项正常归档。重启后恢复时间继续有效，保留期满的会话重新具备自动归档资格。
+
 ## 归档与定时任务联动
 
 会话新进入归档状态时，暂停原 Source、完整工作区身份下直接绑定该会话的全部启用定时任务。手动、批量、后台自动归档和现有工具、远控入口行为一致；保持现有归档准入与候选范围，不追溯历史已归档会话。
@@ -37,7 +50,7 @@ Host readTree -> 单一 ProjectDirectoryProvider -> sidebar / composer / archive
 桌面：continuous 原链路；手机：shared-host + replayable 原链路
 ```
 
-任务操作地址/路由复用一个模块内 mutation adapter，侧栏和归档页共用；remoteSessionId 从现有注册表解析，sourceServerId 从统一 identity parser 取得，不按路径猜远端。无新协议、schema、migration、持久化缓存或 accepted queue。
+任务操作地址和路由复用模块内 mutation adapter，侧栏和归档页共用。remoteSessionId 从现有注册表解析，sourceServerId 从统一 identity parser 取得。保留期仅新增 Host 索引的可空组织态列。
 
 自动归档卡片由 SettingsPage 在 archives 分区组合，设置值及回调继续由 SettingsPage 持有，SettingsService 仍是持久化权威；project-sidebar 的查询/列表组件不接管设置状态。保存成功后才更新页面，失败沿用原设置操作反馈。Host 扫描调度、远端配置作用域、桌面 continuous 和手机 shared-host/replayable 边界不变；手机不新增设置入口。
 

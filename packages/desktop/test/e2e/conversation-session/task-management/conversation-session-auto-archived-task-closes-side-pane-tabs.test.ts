@@ -36,7 +36,7 @@ describe("自动归档任务关闭其全部 tab", () => {
     await clearAppData();
   });
 
-  it("自动归档关闭该任务的全部 tab，取消归档后不恢复", async function () {
+  it("自动归档关闭任务 tab，取消归档后的会话在下一轮补扫中保留", async function () {
     this.timeout(CASE_TIMEOUT_MS);
 
     await prepareV4ConversationE2E();
@@ -63,7 +63,7 @@ describe("自动归档任务关闭其全部 tab", () => {
     expect(taskTabIds.some((id) => id.startsWith("browser:"))).toBe(true);
     expect(taskTabIds.length).toBeGreaterThanOrEqual(2);
 
-    // 自动归档只看 CLI 最后活动时间；把它拨到保留期之外，再开启设置触发 Host 补扫。
+    // 让 CLI 最后活动时间超过保留期，再开启设置触发 Host 补扫。
     ageTask(taskId, 60 * DAY);
     await openArchivedView();
     const toggle = $('[data-testid="archive-auto-archive-switch"]');
@@ -83,6 +83,13 @@ describe("自动归档任务关闭其全部 tab", () => {
     ).click();
     await waitForArchivedRow(taskId, false, "取消归档后 Archived 仍显示任务");
     await automations.assertPaused();
+    const controlTaskId = seedOldUnarchivedTask(taskId);
+    await toggle.click();
+    await browser.waitUntil(() => readArchived(controlTaskId) === 1, {
+      timeout: 30_000,
+      timeoutMsg: "对照任务未归档，Host 尚未完成设置触发的补扫",
+    });
+    expect(readArchived(taskId)).toBe(0);
     await $('[data-testid="settings-back-button"]').click();
     await ensureProjectExpanded(DEFAULT_WORKSPACE);
     await waitForProjectRow(taskId, true, "取消归档后任务没有回到 Project");
@@ -141,6 +148,28 @@ function readArchived(taskId: string): number | undefined {
   } finally {
     db.close();
   }
+}
+
+function seedOldUnarchivedTask(taskId: string): string {
+  const controlTaskId = `${taskId}-archive-control`;
+  const db = new DatabaseSync(join(home, ".zcode/v2/tasks-index.sqlite"));
+  try {
+    const { changes } = db
+      .prepare(`
+      INSERT INTO tasks (
+        workspace_key, workspace_path, workspace_identity, task_id, title, provider, mode,
+        host_id, created_at, updated_at, cli_title, cli_created_at, cli_updated_at, cli_deleted
+      )
+      SELECT workspace_key, workspace_path, workspace_identity, ?, 'Auto archive control', provider,
+        mode, host_id, created_at, updated_at, 'Auto archive control', cli_created_at, cli_updated_at, 0
+      FROM tasks WHERE task_id=?
+    `)
+      .run(controlTaskId, taskId);
+    expect(changes).toBe(1);
+  } finally {
+    db.close();
+  }
+  return controlTaskId;
 }
 
 async function openArchivedView(): Promise<void> {

@@ -56,6 +56,7 @@ const executionColumns = [
   ["off_peak_tasks", "host_id"],
   ["off_peak_tasks", "additional_directories"],
 ] as const;
+const taskUnarchiveColumnSql = "ALTER TABLE tasks ADD COLUMN unarchived_at INTEGER";
 
 // 与 Agent 同样是库级串行事务，但不跨域依赖其具体 adapter。TS 转换使用冻结语义版本，
 // 禁用 function.toString 哈希：Electron/SEA 打包会改变函数文本而非迁移语义。
@@ -136,6 +137,20 @@ const definitions = [
       WHEN EXISTS(SELECT 1 FROM task_purge WHERE workspace_key=new.workspace_key AND task_id=new.task_id AND state='deleted')
       BEGIN SELECT RAISE(ABORT, 'task.permanently-deleted'); END;
     `),
+  },
+  {
+    id: "0008_task_unarchive_retention",
+    touchedTables: ["tasks"],
+    checksumInput: [taskUnarchiveColumnSql],
+    apply: (db: DatabaseSync) => {
+      if (
+        !db
+          .prepare("PRAGMA table_info(tasks)")
+          .all()
+          .some((entry) => entry.name === "unarchived_at")
+      )
+        db.exec(taskUnarchiveColumnSql);
+    },
   },
 ] as const;
 
