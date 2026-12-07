@@ -103,6 +103,8 @@ describe("session control production tools", () => {
     // App 的 project 保留，因为 ListProjects 是它现成的发现链。
     expect(entry("CreateSession", "cli").inputSchema.required).toEqual(["prompt"]);
     expect(entry("CreateSession", "app").inputSchema.required).toContain("project");
+    expect(entry("CreateSession", "app").inputSchema.properties).toHaveProperty("reasoningLevel");
+    expect(entry("CreateSession", "cli").inputSchema.properties).not.toHaveProperty("reasoningLevel");
   });
   /**
    * 规格 0.15：ListModels 有消费者才注册，且不计入冷恢复判据。

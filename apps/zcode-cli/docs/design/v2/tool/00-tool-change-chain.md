@@ -1,5 +1,9 @@
 # Tool Change Chain Spec
 
+## App 会话工具的创建档位
+
+App `CreateSession` 使用 session-control 的工具 schema 接收可选 `reasoningLevel`。工具沿用原请求身份与授权，通过 App Control 转发。目标 Host 验证档位后把同一模型选择送给创建命令和首发输入，独立 CLI 的创建工具沿用自身 schema。验收检查工具转发参数与 Host 创建命令。
+
 ## ChatGPT 套餐工具与网页出口（2026-12-04）
 
 WebFetch 字面量与实际连接的 DNS 结果共用公网过滤。工具端禁止 shell 代理回退，保留显式代理及 `noProxy` 判定。工作流子运行时合并父会话和 actor 的禁用项，内部工具可用性仍由原注册策略决定。

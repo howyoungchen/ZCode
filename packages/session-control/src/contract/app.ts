@@ -69,6 +69,11 @@ export const appCreateSessionInputSchema = withRequestIdentity(
     ),
     prompt: promptSchema,
     model: modelSchema.optional(),
+    reasoningLevel: identifierSchema
+      .optional()
+      .describe(
+        "A reasoning level supported by the selected model. Omit it to keep the default level.",
+      ),
     requestId: requestIdSchema,
   },
   // mode 只给客户端（扩展，docs/plugins/extension-host.md §17.12）：只进端口，不进工具面；会话类带它由 App owner 拒绝。

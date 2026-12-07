@@ -1221,6 +1221,8 @@ interface AppControlClientBinding {
 
 实现（P3c-1，写动作）：
 
+- `sessions.createSession` 及 App 会话工具 `CreateSession` 接受可选 `reasoningLevel`。Host 解析指定的 `model` 或当前偏好模型并校验档位。有效值随同一份 `modelSelection` 写入新会话配置与首条输入，显式无效值返回 `invalid-input`，不创建会话。省略档位沿用默认解析和已有授权、目录归属及请求身份。
+
 - 能力表再加八行写档动作，档位都是 `sessions.write`，`protocol: "sessions"`，kind call，后端 ①：`sessions.createSession`、`forkSession`、`sendToSession`、`interruptSession`、`renameSession`、`openSession`、`setSessionArchived`、`setSessionPinned`。入参与返回 import 自 `@zcode/session-control/contracts` 的端口 schema（`appCreateSessionInputSchema` 等，与 `createSessionResultSchema`、`sendToSessionResultSchema`、`forkSessionResultSchema`、`mutationResultSchema`、`openSessionResultSchema`），不另写一份。`EXTENSION_API_VERSION` 为 `1.3.0`：在 `1.2.0`（P3b 的读与 P4 的宿主能力）之上加这八个写动作与 H10 的 `model`。
 - **请求身份**：端口 schema 的 `requestId` 必填；能力定义多一个 `requestIdentity: true` 标记（七个带 `requestId` 的动作，`openSession` 没有）。ctx 的类型对这些动作把 `requestId` 改成可选；扩展进程的通用包装在插件没传时补 `randomUUID()`，按标记处理，不按能力名分支。插件要靠幂等重试（Window Host 断开、结果不明）就自己传 `requestId`，重试时传同一个；回执里的 `requestId` 就是这次用的值。
 - **来源注入**：网关对写动作构造的客户端绑定带 `inputSource: { kind: "extension", pluginId }`（§17.2 的 `AppControlClientBinding.inputSource`）。app-control 对客户端类调用方的 `createSession` / `sendToSession`：绑定没有来源时报 `unavailable`；目标工作区的 CLI 没有 `extensionInputSource` 能力位时报 `unavailable`（不去掉来源后发送）；否则 `createSession.firstInput.source` / `sendText.source` 填这个来源。客户端类没有根会话，原先「派发前复验根会话」那一步改为复验授权 fence 与连接代际（`assertCurrent`）。

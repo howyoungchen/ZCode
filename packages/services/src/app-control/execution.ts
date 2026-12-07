@@ -126,6 +126,7 @@ export async function resolveAppForkBoundary(
 async function resolveModelSelection(
   models: AppControlServiceDependencies["models"],
   model: string | undefined,
+  reasoningLevel?: string,
 ) {
   const view = await models.getView();
   let selection = view.preferredSelection;
@@ -140,21 +141,27 @@ async function resolveModelSelection(
     );
     if (matches.length !== 1)
       throw new SessionControlError("invalid_input", "Model selection is missing or ambiguous");
-    selection = completeNewModelSelection(view, matches[0]!);
+    selection =
+      reasoningLevel === undefined ? completeNewModelSelection(view, matches[0]!) : matches[0];
   }
   const provider = view.providers.find((item) => item.providerId === selection?.providerId);
   const resolved = provider?.models.find((item) => item.modelId === selection?.modelId);
-  if (
-    !selection ||
-    !resolved ||
-    provider?.config.visibility === "hidden" ||
-    !validateModelSelectionOptions(resolved, selection).ok
-  )
+  if (!selection || !resolved || provider?.config.visibility === "hidden")
     throw new SessionControlError(
       "unavailable",
       "A complete executable model selection is required",
     );
-  return { ...selection, options: { ...selection.options } };
+  // 原先按模型自动补档位，调用方无法覆盖。显式档位用同一 Provider View 校验，避免无效请求创建会话。
+  const requested = { ...selection, options: { ...selection.options } };
+  if (reasoningLevel !== undefined) requested.options.reasoningLevel = reasoningLevel;
+  if (!validateModelSelectionOptions(resolved, requested).ok)
+    throw new SessionControlError(
+      reasoningLevel === undefined ? "unavailable" : "invalid_input",
+      reasoningLevel === undefined
+        ? "A complete executable model selection is required"
+        : "The selected model does not support the requested reasoning level",
+    );
+  return requested;
 }
 
 export function createAppExecutionPorts(
@@ -300,7 +307,7 @@ export function createAppExecutionPorts(
       if (input.mode && context.caller !== "client")
         throw new SessionControlError("invalid_input", "Only client callers can choose a mode");
       const submission = {
-        modelSelection: await resolveModelSelection(deps.models, input.model),
+        modelSelection: await resolveModelSelection(deps.models, input.model, input.reasoningLevel),
         mode: input.mode ?? ("build" as const),
         planEnabled: false,
       };

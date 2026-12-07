@@ -1,5 +1,7 @@
 # App 会话控制生产端口
 
+创建会话时，Host 按 Provider View 校验可选的 `reasoningLevel`，向 V4 会话配置和首发输入传递同一模型选择。显式无效档位在命令准入前返回输入错误。
+
 App 工具通过专用 appControl 反向 RPC 调用纯核心。Host 从活跃 CLI 连接和已有产品会话重建可信作用域：正文与控制的 `allowedScopes` 绑定所属 Host，项目仅作组织和筛选条件，不阻止跨项目读取、打开或原有会话操作。列表使用独立 `discoveryScopes`，默认发现当前 Host 及窗口已连接来源中已添加项目的元信息，不从 caller 归属推导搜索条件。远端 source、workspaceIdentity 与真实 cwd 必须匹配，不回落到本机路径。
 
 `discovery-directory.ts` 是现有项目目录的只读适配入口。每次 RPC 捕获来源句柄、成员代际、入口 ID 和 projectId，不保存跨调用目录。远端只取已经在线且支持项目快照的连接，不调用身份迁移、连接或 Agent 启动。来源读取完成后，批次 `prepareValidation` 读取一次自洽目录快照并返回同步校验函数。两类列表在最后一次 await 后验证该目录快照、同步验证全部连接代际并构造结果，中间不再 await。快照中已移除的入口或最终已失效的连接结果不纳入；快照后的目录变化下次生效，不承诺跨来源原子性。取消或 caller 换代终止整次调用。无稳定 projectId 的旧入口显式 unsupported。
