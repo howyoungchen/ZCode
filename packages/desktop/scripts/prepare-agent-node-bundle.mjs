@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { forkFeatures } from "../../shared/src/fork-edition/contract.ts";
 
 // 桌面打包态的 agent 运行时资产：把 agent 的 JS bundle（zcode.cjs）放进 bundled-agents/<platform>/glm，
 // 由 app 内置的 Electron Node runtime（ELECTRON_RUN_AS_NODE）执行，替代以前随包内置的独立 Node 二进制。
@@ -258,16 +259,20 @@ const officialPluginPackages = [
     requiresRuntime: false,
     stagedPath: "packages/zcode-guide-plugin",
   },
-  {
-    // ZCode Sites（默认开启）。漏 stage 会让生产桌面包里找不到它；Sites 面板的 MCP server 与页面由插件自己的
-    // build 脚本构建进 dist/。
-    packageName: "@zcode/zcode-site-plugin",
-    relativePath: "apps/zcode-cli/packages/zcode-site-plugin",
-    requiresRuntime: true,
-    requiredRuntimePaths: ["dist/server.mjs", "dist/ui/panel.html"],
-    runtimeBuildScript: "scripts/build.mjs",
-    stagedPath: "packages/zcode-site-plugin",
-  },
+  ...(forkFeatures.officialSitePlugin
+    ? [
+        {
+          // ZCode Sites（默认开启）。漏 stage 会让生产桌面包里找不到它；Sites 面板的 MCP server 与页面由插件自己的
+          // build 脚本构建进 dist/。
+          packageName: "@zcode/zcode-site-plugin",
+          relativePath: "apps/zcode-cli/packages/zcode-site-plugin",
+          requiresRuntime: true,
+          requiredRuntimePaths: ["dist/server.mjs", "dist/ui/panel.html"],
+          runtimeBuildScript: "scripts/build.mjs",
+          stagedPath: "packages/zcode-site-plugin",
+        },
+      ]
+    : []),
   {
     // node_repl 宿主：Browser Use 与 Computer Use 共用的 MCP runtime，本轮抽成独立包。
     // 它没有 listing（不进插件市场展示面），但生产包首启 seed 必须拿到它的 dist runtime，

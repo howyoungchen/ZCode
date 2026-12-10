@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { resolveSubagentSelection } from "../src/runtime/helpers/subagent-selection.js";
+import {
+
+  resolveSubagentSelection,
+
+} from "../src/runtime/helpers/subagent-selection.js";
 import { projectExecutionErrorPayload } from "../src/errors/error-payload.js";
 import { createErrorResult } from "../src/tool/executor/errors.js";
 import type { EffectiveModelSelectionResult } from "@zcode/shared/model-selection";
@@ -121,5 +125,21 @@ describe("显式 Subagent 选择使用注入的公共解析", () => {
         context: expect.objectContaining({ selectionIssue: "reasoning-level-not-supported" }),
       }),
     );
+  });
+});
+
+describe("通用版内置子代理模型选择", () => {
+  it("即使是历史套餐选择也沿用父模型和档位", () => {
+    const parent = {
+      providerId: "account:zai-team-coding-plan",
+      modelId: "GLM-5.4",
+      options: { reasoningLevel: "high" },
+    };
+    const resolveSelection = vi.fn();
+    expect(resolveSubagentSelection({ parentSelection: parent, resolveSelection })).toEqual({
+      hasConcreteModel: false,
+      selection: parent,
+    });
+    expect(resolveSelection).not.toHaveBeenCalled();
   });
 });

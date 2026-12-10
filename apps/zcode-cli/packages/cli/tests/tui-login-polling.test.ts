@@ -6,19 +6,24 @@ import { join, resolve } from "node:path";
 import type { HttpClientPort, HttpClientResponse, SessionEvent } from "@zcode/contracts";
 import {
   createCliOAuthClient,
+  createCodingPlanApiKeyResolver,
   createSharedZCodeCredentialStore,
   SHARED_ZCODE_CREDENTIAL_KEYS as keys,
 } from "@zcode/adapters/auth";
+import { AiSdkModelAdapter } from "@zcode/adapters/model";
+import { createSqliteSessionStore } from "@zcode/adapters/storage";
 import { NodePersonalProviderConfigRepository } from "@zcode/provider-node";
 import {
   loginZCodeCli,
   loginBigmodelCodingPlan,
   type LoginZCodeCliOptions,
 } from "../../bootstrap/src/auth-login.js";
+import { createZCodeApp } from "../../bootstrap/src/app/create-app.js";
 import { startProcessProviderRegistryRuntime } from "../../bootstrap/src/app/process-provider-registry-runtime.js";
 import { listRegistryBackedModels } from "../../bootstrap/src/app/provider-registry-selection.js";
 import {
   createStandaloneAccountIdentityFromSecret,
+  createStandaloneProviderRuntimeHeadersPort,
   resolveStandaloneCodingPlanProvider,
   standaloneAccountAuthSourceCredentialKey,
   standaloneAccountIdentityCredentialKey,
@@ -48,6 +53,7 @@ const TEST_PROJECT_MATERIAL = {
   organizationId: "test-org",
   projectId: "test-project",
 };
+
 function response(data: unknown, status = 200): HttpClientResponse {
   const body = new TextEncoder().encode(JSON.stringify({ code: 0, data }));
   return {
@@ -97,6 +103,14 @@ async function fixture(t: TestContext, providerId: "zai" | "bigmodel" = "bigmode
   const httpClient: HttpClientPort = {
     async request(request, options) {
       requests.push(request);
+      if (request.url.endsWith("/api/auth/z/login")) {
+        assert.equal(providerId, "zai");
+        assert.ok(options?.signal);
+        assert.deepEqual(JSON.parse(new TextDecoder().decode(request.body)), {
+          token: "test-oauth-token",
+        });
+        return response({ access_token: "test-business-token" });
+      }
       assert.equal(request.headers?.Authorization, `Bearer ${pollToken}`);
       assert.ok(options?.signal);
       if (request.method === "POST") {
@@ -130,10 +144,7 @@ async function fixture(t: TestContext, providerId: "zai" | "bigmodel" = "bigmode
     apiKeyResolver: {
       async resolveMaterial(input, options) {
         assert.equal(input.family, providerId);
-        assert.equal(
-          input.accessToken,
-          providerId === "zai" ? "test-oauth-token" : "test-business-token",
-        );
+        assert.equal(input.accessToken, "test-business-token");
         assert.ok(options?.signal);
         return TEST_PROJECT_MATERIAL;
       },
@@ -143,7 +154,7 @@ async function fixture(t: TestContext, providerId: "zai" | "bigmodel" = "bigmode
 }
 
 for (const providerId of ["zai", "bigmodel"] as const) {
-  test(`${providerId} browser polling persists credentials and refreshes the running Registry`, async (t) => {
+  test(`${providerId} browser polling helper persists credentials without populating the Generic Registry`, async (t) => {
     const f = await fixture(t, providerId);
     const runtime = await startProcessProviderRegistryRuntime(f.env, {
       standalone: { credentialStore: f.store },
@@ -194,7 +205,8 @@ for (const providerId of ["zai", "bigmodel"] as const) {
       ),
       null,
     );
-    assert.ok(runtime.runtime.registryService.getProvider(configured.providerId)?.models.length);
+    assert.equal(runtime.runtime.registryService.getProvider(configured.providerId), undefined);
+    assert.equal(runtime.providerRuntimeHeadersPort, undefined);
     assert.deepEqual(await runtime.modelSelectionConfigRepository.read(), {
       providerId: configured.providerId,
       modelId: configured.modelId,
@@ -328,150 +340,6 @@ test("browser failure keeps authorization URL available and polling completes", 
   assert.equal(shown, authorizeUrl);
   assert.equal(result.browser?.opened, false);
 });
-
-test(
-  "TUI renders the login URL in the current session and refreshes models after authorization",
-  { timeout: 5000 },
-  async (t) => {
-    const f = await fixture(t);
-    const runtime = await startProcessProviderRegistryRuntime(f.env, {
-      standalone: { credentialStore: f.store },
-    });
-    let authorize!: () => void;
-    const authorization = new Promise<void>((resolve) => {
-      authorize = resolve;
-    });
-    let urlShown!: () => void;
-    const authorizationShown = new Promise<void>((resolve) => {
-      urlShown = resolve;
-    });
-    f.poll = async () => {
-      await authorization;
-      return response(ready("bigmodel"));
-    };
-    const app = {
-      sessionId: "login-session",
-      traceId: "login-trace",
-      getModel: () => "",
-      getLocale: () => "en-US",
-      listModels: () => listRegistryBackedModels(runtime.runtime.registryService),
-      listThoughtLevels: () => [],
-    } as unknown as CommandCenterApp;
-    const handler = createTuiSubmitPrompt(
-      {
-        env: f.env,
-        cwd: () => process.cwd(),
-        skipUserConfig: true,
-        loadDotenv: () => ({ keys: [], loaded: false, path: "" }),
-        createZCodeApp: async () => app,
-        startProcessProviderRegistryRuntime: async () => runtime,
-        loginBigmodelCodingPlan: (options: Parameters<typeof loginBigmodelCodingPlan>[0]) =>
-          loginBigmodelCodingPlan({
-            ...f.options,
-            ...options,
-            onAuthorizeUrl: async (data) => {
-              await options?.onAuthorizeUrl?.(data);
-              urlShown();
-            },
-          }),
-      } as unknown as RunDependencies,
-      createCliModeState(),
-      "test",
-    );
-    t.after(() => handler.close?.());
-    const React = await import("react");
-    const { createTestRenderer } = await import("@mbears/opentui-core/testing");
-    const { createRoot } = await import("@mbears/opentui-react");
-    const { CodeRenderable } = await import("@mbears/opentui-core");
-    const { TuiApp } = await import("../../tui/src/app.js");
-    const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-    const previous = environment.IS_REACT_ACT_ENVIRONMENT;
-    environment.IS_REACT_ACT_ENVIRONMENT = true;
-    const terminal = await createTestRenderer({
-      width: 120,
-      height: 45,
-      screenMode: "alternate-screen",
-      useThread: false,
-    });
-    const root = createRoot(terminal.renderer);
-    let loginCompletion: ReturnType<typeof handler> | undefined;
-    const seenEvents: SessionEvent[] = [];
-    const options: TuiOptions = {
-      noColor: true,
-      stdin: process.stdin,
-      stdout: process.stdout,
-      stderr: process.stderr,
-      getMainSessionId: () => app.sessionId,
-      locale: "en-US",
-      submitPrompt: (input, options) => {
-        loginCompletion = handler(input, {
-          ...options,
-          onEvent: async (event) => {
-            seenEvents.push(event);
-            await options.onEvent?.(event);
-          },
-        });
-        return loginCompletion;
-      },
-      ...(await handler.getSessionMetadata!()),
-      listModelOptions: handler.listModelOptions,
-    };
-    const action = async (run: () => void | Promise<void>) => {
-      await React.act(async () => {
-        await run();
-      });
-      const waitForHighlights = async (node: typeof terminal.renderer.root): Promise<void> => {
-        if (node instanceof CodeRenderable) await node.highlightingDone;
-        await Promise.all(
-          node.getChildren().map((child) => waitForHighlights(child as typeof node)),
-        );
-      };
-      await React.act(async () => {
-        await terminal.renderOnce();
-        await waitForHighlights(terminal.renderer.root);
-        await terminal.renderOnce();
-      });
-    };
-    try {
-      await action(() =>
-        root.render(
-          React.createElement(TuiApp, {
-            options,
-            onExit() {},
-            hasCopyableSelection: () => false,
-            copySelection: async () => ({ kind: "empty" as const }),
-          }),
-        ),
-      );
-      await action(() => terminal.mockInput.typeText("/login bigmodel-coding-plan"));
-      await action(async () => {
-        terminal.mockInput.pressEnter();
-        await authorizationShown;
-      });
-      assert.equal(seenEvents.length, 1);
-      assert.equal(seenEvents[0]!.sessionId, app.sessionId);
-      assert.match(terminal.captureCharFrame(), /login\.example\.test\/authorize/);
-      assert.doesNotMatch(terminal.captureCharFrame(), /test-private-poll-token/);
-      // Waiting for the actual command completion also waits for credential and Registry barriers.
-      await action(async () => {
-        authorize();
-        await loginCompletion;
-      });
-      await action(() => terminal.mockInput.typeText("/model"));
-      assert.match(terminal.captureCharFrame(), /GLM-/);
-      assert.doesNotMatch(terminal.captureCharFrame(), /No available models/);
-    } finally {
-      await action(async () => {
-        authorize();
-        await loginCompletion;
-      });
-      await React.act(() => root.unmount());
-      terminal.renderer.destroy();
-      if (previous === undefined) delete environment.IS_REACT_ACT_ENVIRONMENT;
-      else environment.IS_REACT_ACT_ENVIRONMENT = previous;
-    }
-  },
-);
 
 test("standalone login accepts provider selection and keeps authorization URL out of JSON stdout", async () => {
   let stdout = "";

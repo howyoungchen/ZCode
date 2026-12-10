@@ -57,8 +57,9 @@ export function parseConversationShareRoute(pathname: string): string | null {
 
 /** 页面语言由路径前缀决定：/cn/share 中文，裸 /share 英文；非分享路径回退到浏览器语言。 */
 export function resolveConversationShareRouteLocale(pathname: string): "zh-CN" | "en-US" {
-  const parsed = parseConversationSharePathname(pathname);
-  if (parsed) return parsed.locale;
+  // 管理页和回调也跟随分享前缀，它们没有可供解析的分享码。
+  if (pathname === "/cn/share" || pathname.startsWith("/cn/share/")) return "zh-CN";
+  if (pathname === "/share" || pathname.startsWith("/share/")) return "en-US";
   return /^zh(?:-|$)/iu.test(navigator.language) ? "zh-CN" : "en-US";
 }
 

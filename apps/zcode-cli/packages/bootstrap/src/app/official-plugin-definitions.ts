@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE } from "@zcode/contracts";
 
 // 内置插件的商店信息 seed（原样写入官方 marketplace.json 的条目 raw，键名与 CDN 目录
@@ -142,7 +143,7 @@ export const OFFICIAL_DESIGN_REQUIRED_SEED_PATHS = [
   "hooks/design-rules",
 ] as const;
 
-export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = [
+const officialPluginDefinitions: readonly OfficialPluginDefinition[] = [
   {
     // 交互视图默认关闭，避免默认注入固定上下文；旧开关由配置迁移关闭一次。
     defaultEnabled: false,
@@ -254,7 +255,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     ],
     // 插件 package/manifest 升版时遗漏官方 seed 版本，会继续加载旧缓存目录。
     // package、manifest、definition 三处版本应保持一致，避免发布内容和安装版本再次分叉。
-    version: "0.5.2",
+    version: "0.5.3",
   },
   ...(
     [
@@ -549,6 +550,10 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     version: "0.5.1",
   },
 ];
+
+export const OFFICIAL_PLUGIN_DEFINITIONS = officialPluginDefinitions.filter(
+  (definition) => forkFeatures.officialSitePlugin || definition.name !== "zcode-site",
+);
 
 // 在 official plugin 定义里标了 defaultEnabled: true 的, 拼成 `<name>@<marketplace>` 形式,
 // 透传给 adapter 让它在用户没显式配置时默认开启 (内容型 plugin 才适用)。

@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { createNodePluginAdapter } from "@zcode/adapters/plugins";
 import { createOfficialPluginPreparation } from "./app/bundled-plugins.js";
 import { resolveZCodePlugins } from "./plugins.js";
@@ -8,7 +9,8 @@ import { credentialCipherReplySchema, zcodeProtocolMethods } from "@zcode/shared
 import { createConfig, resolvePath } from "@zcode/adapters/config";
 import type { McpElicitationPort, McpNotificationPort } from "@zcode/contracts";
 import { createNodeModelSelectionFacade } from "@zcode/provider-node";
-import { resolveInitialModelSelection } from "@zcode/provider";
+import { completeNewModelSelection, resolveInitialModelSelection } from "@zcode/provider";
+import type { EffectiveModelSelectionResolver } from "@zcode/shared/model-selection";
 import { createNodeLoggerFactory } from "@zcode/adapters/logging";
 import {
   createSkillCatalogSourceRegistry,
@@ -100,6 +102,39 @@ export function applyProtocolProviderRegistry(
     ...options,
     providerRegistry,
     ...(configuredDefaultModelSelection ? { configuredDefaultModelSelection } : {}),
+  };
+}
+
+/**
+ * 给 Agent 的模型解析能力，只读同进程已应用的 Registry 快照。
+ *
+ * 缺档位默认不补（用户已保存的显式选择缺档位要报出来）。调用方声明
+ * `completeMissingReasoningLevel` 时（系统替用户选的模型，如内置子智能体默认换 Flash），
+ * 用 `completeNewModelSelection` 补档位，与用户在界面上主动选这个模型时拿到的档位相同，
+ * 然后重新解析，保证补出来的档位仍经过同一套校验。
+ */
+export function createProtocolEffectiveModelSelectionResolver(
+  modelSelectionFacade: Pick<ReturnType<typeof createNodeModelSelectionFacade>, "getView">,
+): EffectiveModelSelectionResolver {
+  const resolve = (selection: ModelSelection) =>
+    modelSelectionFacade.getView(undefined, undefined, { selection });
+  return (selection, options) => {
+    let view = resolve(selection);
+    if (
+      options?.completeMissingReasoningLevel &&
+      view.selectionIssue === "reasoning-level-missing" &&
+      view.effectiveSelection
+    ) {
+      // 用解析后的 Provider 身份找档位表：账号套餐的 Provider 可能在解析时被换成当前生效的那个。
+      const completed = completeNewModelSelection(view, view.effectiveSelection);
+      if (completed) {
+        view = resolve(completed);
+      }
+    }
+    return {
+      effectiveSelection: view.effectiveSelection ?? null,
+      selectionIssue: view.selectionIssue,
+    };
   };
 }
 
@@ -302,7 +337,7 @@ export async function runZCodeProtocolAgent(
     // 官方插件命令进程的代理端点（技术方案 5.8）：CLI 不持有凭证，端点每个请求向 host 现取
     // 身份头后转发给 zcode-server。和官方 MCP 用同一个 origin 表达式与网络配置。
     const endpointEnv = options.env ?? process.env;
-    officialCommandEndpoint = createOfficialCommandEndpoint({
+    officialCommandEndpoint = forkFeatures.officialSitePlugin ? createOfficialCommandEndpoint({
       resolveHeaders: createOfficialCommandAuthHeadersPort({
         resolveContext: () => officialMcpAuthContext,
         logger,
@@ -311,7 +346,7 @@ export async function runZCodeProtocolAgent(
       appVersion: endpointEnv.ZCODE_APP_VERSION?.trim() || options.version,
       fetch: createMcpTransportFetch({ env: endpointEnv, network: configResult.config.network }),
       logger,
-    });
+    }) : undefined;
     const activeOfficialCommandEndpoint = officialCommandEndpoint;
     // MCP elicitation 归属到协议 server 的会话；pool 先于 server 创建，端口延迟绑定。
     let elicitationServer: {
@@ -373,13 +408,8 @@ export async function runZCodeProtocolAgent(
             activeProviderRegistryRuntime.configuredDefaultModelSelection,
           ),
           // 只读同进程已应用快照；不为子任务另发 Host RPC，也不在 ModelFactory 偷换模型。
-          resolveEffectiveModelSelection: (selection) => {
-            const view = modelSelectionFacade.getView(undefined, undefined, { selection });
-            return {
-              effectiveSelection: view.effectiveSelection ?? null,
-              selectionIssue: view.selectionIssue,
-            };
-          },
+          resolveEffectiveModelSelection:
+            createProtocolEffectiveModelSelectionResolver(modelSelectionFacade),
           env: {
             ...telemetryEnv,
             ...appOptions.env,
@@ -401,8 +431,10 @@ export async function runZCodeProtocolAgent(
           // 桌面交互入口：首个请求不等全部 MCP server，自动任务轮次仍由 runtime 改为等待。
           mcpStartupPolicy: "background",
           providerEndpointRoutingPort,
-          officialCommandEnv: (sessionId, workspace, observer) =>
-            activeOfficialCommandEndpoint.envForSession(sessionId, workspace, observer),
+          ...(activeOfficialCommandEndpoint
+            ? { officialCommandEnv: (sessionId, workspace, observer) =>
+                  activeOfficialCommandEndpoint.envForSession(sessionId, workspace, observer) }
+            : {}),
           sourceTitle: "electron",
           onToolExecResource: (params) =>
             connection.send({ method: zcodeProtocolNotifications.toolExecResource, params }),

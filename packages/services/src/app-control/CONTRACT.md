@@ -1,6 +1,6 @@
 # App 会话控制生产端口
 
-创建会话时，Host 按 Provider View 校验可选的 `reasoningLevel`，向 V4 会话配置和首发输入传递同一模型选择。显式无效档位在命令准入前返回输入错误。
+创建会话及发送使用 `model$level` 选择档位。Host 按 Provider View 解析模型和档位，完整模型名优先，歧义在准入前拒绝。向 V4 会话配置和首发输入传递同一选择。
 
 App 工具通过专用 appControl 反向 RPC 调用纯核心。Host 从活跃 CLI 连接和已有产品会话重建可信作用域：正文与控制的 `allowedScopes` 绑定所属 Host，项目仅作组织和筛选条件，不阻止跨项目读取、打开或原有会话操作。列表使用独立 `discoveryScopes`，默认发现当前 Host 及窗口已连接来源中已添加项目的元信息，不从 caller 归属推导搜索条件。远端 source、workspaceIdentity 与真实 cwd 必须匹配，不回落到本机路径。
 

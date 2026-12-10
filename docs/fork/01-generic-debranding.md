@@ -22,7 +22,7 @@ flowchart LR
 - 「添加供应商」右侧的「从配置导入供应商」支持 [单供应商 YAML](09-import-provider-yaml.md)。同名个人供应商在保留身份和排序的情况下整份替换。
 - `Root` 的启动状态只在 Registry 完成读取时决定引导。用户直接打开模型设置时，暂停首次工作区恢复，避免启动时的工作区激活覆盖设置。退出设置后按当前模型可用性进入工作区或回到引导。已有家庭设置和协议字段继续可读。
 - 职业问卷按需从设置打开，首次添加模型和进入设置使用各自的页面入口。
-- 通用版关闭 OAuth 恢复、过期重登、账号家族迁移。独立 Web 直连已有 Host 连接与 Provider 配置方式继续使用原服务。
+- 通用版关闭官方 OAuth 恢复、过期重登、账号家族迁移、独立 CLI `zcode login` 和自动账号装配。独立 Web 直连已有 Host 连接与 Provider 配置方式继续使用原服务。
 - 模型供应商设置的刷新始终更新 Provider Registry。官方账号或套餐关闭时，刷新不读取其资料、购买状态或权益。目录加载完成且没有可选供应商时，详情显示空态，顶部可添加供应商。删除最后一个供应商后回到同一空态。已连接的 ChatGPT 套餐属于同一份导航，只有套餐时直接打开管理。
 
 ## 远程工作区的模型来源
@@ -52,7 +52,7 @@ flowchart LR
 
 Coding Plan 模板使用 Anthropic Messages。适配器补齐 `/v1/messages`，用套餐 Key 做 Bearer 鉴权并直连配置的供应商。两家还提供 `/api/coding/paas/v4` 的套餐专用 Chat Completions 接口。[BigModel 套餐接入](https://docs.bigmodel.cn/cn/coding-plan/tool/claude) · [Z.ai 套餐接入](https://docs.z.ai/devpack/tool/claude) · [BigModel 套餐端点](https://docs.bigmodel.cn/cn/coding-plan/latest-model) · [Z.ai 套餐端点](https://docs.z.ai/devpack/latest-model)
 
-Z.ai Coding Plan 的随包目录依次预置并启用 `GLM-5.4`、`GLM-5.3` 和 `GLM-5.3-Flash`。`GLM-5.4` 采用 500000 token 的推荐上下文和 128000 token 的输出上限，思考档位为 `low`、`high`、`max`，通过 Messages 请求的 `output_config.effort` 传递。新建和已有的模板实例从 Host 的内置目录继承模型，个人显式配置优先。[ZCode 官方模板和推荐参数](https://zcode.z.ai/cn/docs/configuration) · [Z.ai 套餐模型与档位](https://docs.z.ai/devpack/latest-model)
+四个手动 Key 模板均优先提供并启用 `GLM-5.4`。推荐上下文为 500000 token，输出上限为 128000 token，思考档位为 `low`、`high`、`max`。协议适配器组装相应字段。推荐规则绑定模板身份，手填同名模型及其他聚合供应商沿用自身配置。模板实例从内置目录继承推荐，个人显式配置优先。官方个人、团队和 Start Plan 账号目录隔离。
 
 普通 API 模板使用标准 Key 做 Bearer 鉴权，发送到各自的 `/api/paas/v4/chat/completions`。[BigModel 对话补全](https://docs.bigmodel.cn/api-reference/模型-api/对话补全) · [Z.ai Chat Completion](https://docs.z.ai/api-reference/llm/chat-completion)
 
@@ -62,6 +62,12 @@ Z.ai Coding Plan 的随包目录依次预置并启用 `GLM-5.4`、`GLM-5.3` 和 
 模板选项 → Host 创建 Personal Provider → Registry 发布新供应商 → 进入详情
 Key 草稿 → 保存供应商 → Host 写入 Personal 配置 → Registry 更新可用模型
 ```
+
+## 腾讯 TokenHub 与 Google
+
+广州和新加坡 TokenHub 模板沿用各自站点的 API Key。`hy3-preview` 维持启用，上游下架的 `hy4-preview` 从模板移除。其他新增聚合成员及 GLM 别名默认关闭。用户可按所在站点和订阅权限开启。
+
+Google Gemini 与 OpenCode Google 模板通过普通供应商设置配置 `google-generative-ai` 或 `google-interactions`。YAML 使用单独的三协议白名单。
 
 ## 挂钩和配置
 
@@ -78,7 +84,7 @@ Key 草稿 → 保存供应商 → Host 写入 Personal 配置 → Registry 更�
 
 - GF-01 用全新数据目录打开欢迎页，分别覆盖 OpenAI 兼容和 Anthropic 兼容配置与进入设置。保存后在工作区选中相应模型，用回环兼容服务验证首个请求。`auth-config/login/manual-review/pending/generic-fork-welcome.test.ts` 验证无账号时的引导与配置落盘。
 - GF-01 在 Linux Electron 中验证无账号状态下的四种 GLM 模板可见性、协议和 Key 保存。浏览器用例 GLM-API-01 在 390px 中文浅色和 1200px 英文深色分别选择四个模板，核对各自的创建请求和详情端点。
-- 对正式和测试随包目录分别创建 Z.ai Coding Plan 供应商。保存 Key 前，设置页显示三个预置模型。保存 Key 后，对话模型视图在该供应商下提供 `GLM-5.4`，并解析出三个思考档位。
+- 检查正式与测试目录的四个手动模板、GLM-5.4 三档、自定义同名模型的规则隔离，以及 TokenHub 两站新增成员的默认状态。
 - CLI 离线回归核对 BigModel 与 Z.ai 手动套餐的最终 URL 和请求鉴权，以实际适配器的请求结果为准。
 - GF-02 重启含自定义配置但无账号和家族域的实例。检查欢迎页跳过，以及侧栏、设置搜索与导航、会话头部、对话配额和任务菜单。
 - 使用无云服务的用户数据启动，检查工作流模式切换、`/workflow` 入口，以及定时自动化保留。

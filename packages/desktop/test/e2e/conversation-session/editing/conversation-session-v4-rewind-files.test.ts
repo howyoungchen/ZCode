@@ -1,16 +1,22 @@
 // PV4-21/PV4-22：editUserQuery(workspaceMode=rewind) 的文件事务与冲突降级。
-// 证据层 L3：真实 Read/Write checkpoint + 行内三按钮 + Agent preview/apply +
+// 证据层 L3：真实 Read/Write checkpoint + 编辑态复选框与发送 + Agent preview/apply +
 // same-session branch cut。冲突路径还断言 blocked 期间文件/对话/provider request 均不变。
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { TID_V4_FEEDBACK_LIKE } from "@zcode/shared/test-ids";
+import {
+  TID_V4_EDIT_WORKSPACE_CONFLICT_DIALOG,
+  TID_V4_FEEDBACK_LIKE,
+} from "@zcode/shared/test-ids";
 import { clearAppData, DEFAULT_WORKSPACE } from "#e2e/helpers/desktop-app";
+import { captureOutboundReportRequests } from "#e2e/helpers/conversation-telemetry-parity-capture";
 import { countUpstreamRequestsContaining } from "#e2e/helpers/conversation-session-network";
 import {
   approveV4Permission,
   beginFirstV4UserQueryEdit,
   clickV4EditConflictConversationOnly,
-  clickV4EditWorkspaceReset,
+  v4EditWorkspaceCheckbox,
+  clickV4Send,
+  getLatestV4CommandAck,
   getV4PaneSnapshot,
   prepareV4ConversationE2E,
   sendV4Prompt,
@@ -54,7 +60,20 @@ describe("PV4-21/PV4-22 conversation + file rewind", () => {
 
     await waitForV4Edit();
     const rowId = await beginFirstV4UserQueryEdit("E2E_V4_REWIND_FILE_SAFE_EDITED 文件恢复后重发");
-    await clickV4EditWorkspaceReset(rowId);
+    const checkbox = v4EditWorkspaceCheckbox(rowId);
+    await expect(checkbox).toBeEnabled();
+    await expect(checkbox).toHaveAttribute("aria-checked", "false");
+    const ackBeforeSelection = await getLatestV4CommandAck("editUserQuery");
+    const label = checkbox.$("./ancestor::label[1]");
+    await label.click();
+    await expect(checkbox).toHaveAttribute("aria-checked", "true");
+    await label.click();
+    await expect(checkbox).toHaveAttribute("aria-checked", "false");
+    await checkbox.click();
+    await expect(checkbox).toHaveAttribute("aria-checked", "true");
+    expect(await readFile(SAFE_PATH, "utf8")).toBe("safe-after\n");
+    expect(await getLatestV4CommandAck("editUserQuery")).toEqual(ackBeforeSelection);
+    await clickV4Send();
 
     const rewindAck = await waitForLatestV4CommandAck("editUserQuery", 30000).catch(
       async (error) => {
@@ -80,6 +99,7 @@ describe("PV4-21/PV4-22 conversation + file rewind", () => {
 
   it("PV4-22 external modified 先 blocked，新 commandId 降级后只裁对话", async function () {
     this.timeout(150000);
+    const countReports = await captureOutboundReportRequests();
     await prepareFileCase(CONFLICT_PATH);
 
     await sendV4Prompt("E2E_V4_REWIND_FILE_CONFLICT 请更新 conflict.txt");
@@ -92,7 +112,8 @@ describe("PV4-21/PV4-22 conversation + file rewind", () => {
     const requestsBefore = await countUpstreamRequestsContaining(editedMarker);
     await waitForV4Edit();
     const rowId = await beginFirstV4UserQueryEdit(`${editedMarker} 只重置对话`);
-    await clickV4EditWorkspaceReset(rowId);
+    await v4EditWorkspaceCheckbox(rowId).click();
+    await clickV4Send();
     await waitForV4EditWorkspaceConflict(60000);
 
     expect(await readFile(CONFLICT_PATH, "utf8")).toBe("external-wins\n");
@@ -101,12 +122,25 @@ describe("PV4-21/PV4-22 conversation + file rewind", () => {
     );
     expect(await countUpstreamRequestsContaining(editedMarker)).toBe(requestsBefore);
 
+    // 关闭弹窗不是授权保留文件重发；用户仍能检查选项，并重新发起相同的文件预检。
+    await browser.keys("Escape");
+    await $(`[data-testid="${TID_V4_EDIT_WORKSPACE_CONFLICT_DIALOG}"]`).waitForExist({
+      reverse: true,
+    });
+    await expect(v4EditWorkspaceCheckbox(rowId)).toHaveAttribute("aria-checked", "true");
+    expect(await countUpstreamRequestsContaining(editedMarker)).toBe(requestsBefore);
+    await clickV4Send();
+    await waitForV4EditWorkspaceConflict(60000);
+
     await clickV4EditConflictConversationOnly();
     await waitForV4TimelineContaining("V4_REWIND_FILE_CONFLICT_EDITED_REPLY", 90000);
     expect(await readFile(CONFLICT_PATH, "utf8")).toBe("external-wins\n");
     const finalSnapshot = await getV4PaneSnapshot();
     expect(finalSnapshot.timelineText).not.toContain("V4_REWIND_FILE_CONFLICT_ORIGINAL_REPLY");
     expect(await countUpstreamRequestsContaining(editedMarker)).toBe(requestsBefore + 1);
+
+    // 文件预检和显式降级均沿用本地审核证据，发送前后的产品事件无外发。
+    expect(await countReports()).toBe(0);
   });
 });
 

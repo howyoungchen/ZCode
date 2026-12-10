@@ -4119,6 +4119,51 @@ describe("NodePluginAdapter", () => {
     }
   });
 
+  it("keeps legacy official Sites entries disabled while listing other plugins", async () => {
+    const storageRoot = await mkdtemp(join(tmpdir(), "zcode-generic-plugin-list-"));
+    const marketplace = "zcode-plugins-official";
+    const marketplacePath = join(storageRoot, "marketplaces", marketplace);
+    const names = ["zcode-site", "another-plugin"];
+    try {
+      await mkdir(marketplacePath, { recursive: true });
+      await writeFile(
+        join(marketplacePath, "marketplace.json"),
+        JSON.stringify({ name: marketplace, plugins: names.map((name) => ({ name, source: `./${name}` })) }),
+      );
+      await writeFile(
+        join(storageRoot, "installed_plugins.json"),
+        JSON.stringify({
+          version: 1,
+          plugins: names.map((name) => ({
+            id: `${name}@${marketplace}`,
+            name,
+            marketplace,
+            version: "1.0.0",
+            installPath: join(storageRoot, name),
+            installedAt: "2026-01-01T00:00:00.000Z",
+            scope: "user",
+          })),
+        }),
+      );
+
+      expect(loadMarketplaceManifestSync(storageRoot, marketplace)?.plugins.map(({ name }) => name))
+        .toEqual(["another-plugin"]);
+      expect(listInstalledPluginRecords(storageRoot).map(({ name }) => name)).toEqual(["another-plugin"]);
+      expect((await listInstalledPluginRecordsAsync(storageRoot)).map(({ name }) => name))
+        .toEqual(["another-plugin"]);
+      const request = { storageRoot, marketplace, name: "zcode-site" };
+      await expect(installMarketplacePlugin(request)).rejects.toThrow("disabled in this edition");
+      const diagnostic = { code: "plugin_not_found", pluginId: `${request.name}@${marketplace}` };
+      await expect(validateMarketplacePlugin(request)).resolves.toMatchObject([diagnostic]);
+      await expect(describeMarketplacePlugin(request)).resolves.toMatchObject({
+        components: [],
+        diagnostics: [diagnostic],
+      });
+    } finally {
+      await rm(storageRoot, { force: true, recursive: true });
+    }
+  });
+
   it("does not let a normal read recover an active directory transaction", async () => {
     const dir = await mkdtemp(join(tmpdir(), "zcode-plugin-atomic-active-read-"));
     const authorityPath = join(dir, "installed_plugins.json");

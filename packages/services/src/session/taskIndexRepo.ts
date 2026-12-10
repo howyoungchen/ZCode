@@ -1150,23 +1150,26 @@ export class TaskIndexRepo {
           typeof params.patch.unreadAt === "number"
             ? Math.max(params.patch.unreadAt, row.last_unread_at + 1, (row.unread_at ?? 0) + 1)
             : null;
-        // 自动归档只看旧 CLI 活动时会立即收走刚恢复的会话。恢复时间由 Host 单独记录，
-        // 与 archived 同事务提交，重复请求不延长保留期。
-        const unarchivedAt =
-          row.archived === 1 && params.patch.archived === false ? Date.now() : null;
         db.prepare(`UPDATE tasks SET pinned=coalesce(?,pinned),archived=coalesce(?,archived),
-          unarchived_at=coalesce(?,unarchived_at),
           unread_at=CASE WHEN ? THEN ? ELSE unread_at END,
           last_unread_at=max(last_unread_at,coalesce(?,0)) WHERE workspace_key=? AND task_id=?`).run(
           params.patch.pinned === undefined ? null : Number(params.patch.pinned),
           params.patch.archived === undefined ? null : Number(params.patch.archived),
-          unarchivedAt,
           Number(hasUnread),
           unread,
           hasUnread ? unread : null,
           workspaceKey(params),
           params.taskId,
         );
+        // Bug 根因：自动归档判据只看 CLI 最后活动时间，取消归档不改它（I6），超期任务被手动
+        // 取消归档后，下一轮扫描（5 分钟 / 设置补扫 / 重启）立刻又写回 archived=1。
+        // 修法：把真实的 1→0 取消归档记为一次用户活动，自动归档同时要求它早于保留期。
+        if (params.patch.archived === false && row.archived === 1)
+          db.prepare("UPDATE tasks SET unarchived_at=? WHERE workspace_key=? AND task_id=?").run(
+            Date.now(),
+            workspaceKey(params),
+            params.taskId,
+          );
         const result = rowToMeta(this.getTaskRow(params)!);
         // 归档是一次性暂停事件；重复请求不能覆盖用户在归档后手动开启的选择。
         if (params.patch.archived === true && row.archived !== 1)

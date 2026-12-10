@@ -1447,3 +1447,8 @@ describe("v4 原生 sendQueuedNow", () => {
     expect(app.removeQueueItem).not.toHaveBeenCalled();
   });
 });
+
+vi.mock("@zcode/shared/fork-edition", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@zcode/shared/fork-edition")>();
+  return { ...original, forkFeatures: { ...original.forkFeatures, highspeed: true } };
+});

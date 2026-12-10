@@ -9,7 +9,7 @@
 - 系统编辑框的默认值来自 `app-server --inspect fixed-system-prompt`，即 CLI 的身份开头和稳定主体。会话指引、记忆、上下文管理等动态段落由 CLI 按请求组装。
 - 保存按钮和 `Ctrl/Cmd+S` 提交系统正文。取消恢复已保存内容。配置可读时，「恢复默认」将内置正文填回草稿，保存后生效。系统正文须包含非空白内容，最多 100 KiB UTF-8。
 - 本地桌面沿用导航 ID `personalization`，入口设置归本机 Host，与当前项目无关。手机和 Web 显示桌面操作指引。手机远控发到本机 Host 的新会话使用该 Host 的同一份设置。
-- 本机 `ISettingService` 将唯一字段 `systemPrompt` 保存至 `~/.zcode/system-prompt.json`。指定桌面 home 时使用该隔离 home 下的同一路径。值为 `null` 时使用内置默认。服务按序获取文件锁，异步原子写入私有文件。项目及用户级 `AGENTS.md` 由 CLI 原有的指令发现、刷新和注入机制负责。
+- 本机 `ISettingService` 将唯一字段 `systemPrompt` 保存至活动数据目录的 `.zcode/v2/system-prompt.json`。升级兼容原 bootstrap home 的 `.zcode/system-prompt.json`。活动目录已有配置优先，包含显式的 `null`。值为 `null` 时使用内置默认。服务按序获取文件锁，异步原子写入私有文件。项目及用户级 `AGENTS.md` 由 CLI 原有的指令发现、刷新和注入机制负责。
 - 读取三字段旧配置或会话条目时保留系统正文并丢弃用户消息前后缀。旧追加正文与前一段用空行分隔，并持有静态系统块末尾的缓存断点。旧完全替换正文直接回显。旧格式的系统正文仍可用于冷恢复。
 
 ## 状态与事件
@@ -62,3 +62,7 @@ CLI 在新会话初始化时固定设置，写入既有 `runtime/app_system_prom
 `app-server --inspect fixed-system-prompt`（或 `agent-server`）返回固定正文字符串的 JSON。`--inspect system-prompt` 返回当前工作目录与指定 surface 下生成的 system 段落字符串数组，用于本机诊断。两者都是一次性只读命令，标准输出单独承载 JSON，完成后退出。
 
 默认身份在 `activeOutputStyle` 有值时包含输出风格引导。App 保存固定正文后，以该正文作为首段身份。运行时另行发送已启用的输出风格指令与变更公告，动态会话段也照常生成。显式 CLI 自定义系统提示词和工作流身份分别走自己的分支。
+
+## 数据目录迁移
+
+设置服务在同一串行切换流程中复制固定正文，失败时保留原目录和路径设置。旧格式及会话快照由已有读取合同处理。ChatGPT 套餐授权由 Electron `userData` 持有，见 [ChatGPT 套餐](chatgpt-plan.md)。

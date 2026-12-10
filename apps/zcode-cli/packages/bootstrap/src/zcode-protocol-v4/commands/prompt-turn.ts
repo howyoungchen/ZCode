@@ -1,4 +1,5 @@
-import { OFF_PEAK_EXECUTION_TOOL_DENYLIST } from "@zcode/shared";
+import { isHighspeedProviderId, OFF_PEAK_EXECUTION_TOOL_DENYLIST, OFF_PEAK_PROVIDER_IDS } from "@zcode/shared";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 // 原生 prompt turn 运行器。
 //
 // Core admission 只负责接受输入并建立 session-scoped reservation；本文件不再拥有
@@ -38,7 +39,9 @@ export function listAvailableModelSelections(
   record: ModelCatalogRecord,
 ): readonly Pick<ModelSelection, "providerId" | "modelId">[] | undefined {
   if (typeof record.app.listModels !== "function") return undefined;
-  return record.app.listModels().map((model) => model.ref);
+  return record.app.listModels().map((model) => model.ref).filter(
+    ({ providerId }) => isEnabledExecutionProvider(providerId),
+  );
 }
 
 export function isModelSelectionAvailable(
@@ -51,6 +54,11 @@ export function isModelSelectionAvailable(
       (model) => model.providerId === selection.providerId && model.modelId === selection.modelId,
     )
   );
+}
+
+function isEnabledExecutionProvider(providerId: string): boolean {
+  return (forkFeatures.highspeed || !isHighspeedProviderId(providerId)) &&
+    (forkFeatures.offPeak || !Object.values<string>(OFF_PEAK_PROVIDER_IDS).includes(providerId));
 }
 
 /**
@@ -68,6 +76,7 @@ export function resolveModelUnavailableMessage(
   selection: Pick<ModelSelection, "providerId" | "modelId"> | undefined,
 ): string | undefined {
   if (!selection) return undefined;
+  if (!isEnabledExecutionProvider(selection.providerId)) return "This provider is disabled in this edition.";
   const availableModels = listAvailableModelSelections(record);
   if (!availableModels || isModelSelectionAvailable(selection, availableModels)) return undefined;
   return `Provider Registry 中不存在 Model: ${selection.providerId}/${selection.modelId}`;
@@ -93,6 +102,8 @@ export function resolveTurnModelAdmissionMessage(
   input: TurnModelAdmissionInput,
 ): string | undefined {
   const { selection, modelExecution, requireQueue } = input;
+  if (selection && !isEnabledExecutionProvider(selection.providerId))
+    return "This provider is disabled in this edition.";
   const selectionFallback = modelExecution?.selectionFallback;
   const defersSelectionValidationToCore =
     modelExecution?.selectionScope === "execution" &&

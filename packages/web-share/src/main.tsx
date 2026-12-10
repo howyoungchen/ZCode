@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { LucideProvider } from "lucide-react";
@@ -167,6 +168,17 @@ async function renderShare(): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  if (!forkFeatures.conversationSharing) {
+    const locale = resolveConversationShareRouteLocale(window.location.pathname);
+    document.documentElement.lang = locale;
+    root.render(
+      <ConversationShareLandingStatus
+        state={{ kind: "error", error: "feature_disabled" }}
+        locale={locale}
+      />,
+    );
+    return;
+  }
   if (isOAuthCallback()) {
     renderCallback();
     return;

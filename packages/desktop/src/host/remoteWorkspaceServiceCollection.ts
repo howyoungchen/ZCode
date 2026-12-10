@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import {
   ServiceCollection,
   IFileService,
@@ -212,7 +213,7 @@ export function createServerRemoteWorkspaceServiceCollection(params: {
     // R3 的分享属于目标 Environment；不能恢复旧 SSH 的本机 JWT 混装。
     .register(
       IConversationShareService,
-      params.targetKind === "server"
+      !forkFeatures.conversationSharing || params.targetKind === "server"
         ? createUnsupportedRemoteConversationShareService()
         : params.connectionServices.conversationShareService,
     )

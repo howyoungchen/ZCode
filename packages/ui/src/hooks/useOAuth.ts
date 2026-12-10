@@ -4,6 +4,7 @@
  * 仅负责发起登录和 UI 状态管理。
  * OAuth 回调监听在 Root/App 常驻层，不在此 hook 中。
  */
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { OAuthProviderId, OAuthProviderMeta } from "@zcode/shared";
 import { isBuiltinOAuthProvider, resolveSafeTelemetryHostname } from "@zcode/shared";
@@ -36,6 +37,10 @@ export function useOAuth() {
   const setOAuthPollingActive = useZCodeStore((state) => state.setOAuthPollingActive);
 
   const refreshProviders = useCallback(async () => {
+    if (!forkFeatures.officialAccount) {
+      setLoadingProviders(false);
+      return;
+    }
     const refresh = ++providerRefreshRef.current;
     const isCurrent = () => providerRefreshRef.current === refresh;
     try {
@@ -79,6 +84,7 @@ export function useOAuth() {
 
   const startLogin = useCallback(
     async (provider: OAuthProviderId, options: { purpose?: LoginEntryPurpose } = {}) => {
+      if (!forkFeatures.officialAccount) return;
       const loginAttempt = ++loginAttemptRef.current;
       try {
         setStatus("waiting");

@@ -13,10 +13,10 @@ import type { ZCodeAppOptions } from "../src/app/types.js";
 import { createFakeApp } from "./helpers/fake-zcode-app.js";
 
 it.each([
-  { enabled: true, preference: false, expected: true },
-  { enabled: false, preference: true, expected: true },
-  { enabled: false, preference: false, expected: false },
-])("协议工厂保留闲时能力装配门禁：%j", async ({ enabled, preference, expected }) => {
+  { enabled: true, preference: false },
+  { enabled: false, preference: true },
+  { enabled: false, preference: false },
+])("通用版不装配闲时工具：%j", async ({ enabled, preference }) => {
   let appOptions: ZCodeAppOptions | undefined;
   const server = new ZCodeProtocolAgentServer({
     createZCodeApp: (options) => {
@@ -31,18 +31,7 @@ it.each([
     offPeakToolEnabled: enabled,
   });
   try {
-    expect(Boolean(appOptions?.offPeakPort)).toBe(expected);
-    if (expected) {
-      const requestClient = vi.spyOn(context, "requestClient").mockResolvedValue({ tasks: [] });
-      await expect(appOptions!.offPeakPort!.list({ sessionId: result.sessionId })).resolves.toEqual(
-        [],
-      );
-      expect(requestClient).toHaveBeenCalledWith(
-        zcodeProtocolMethods.offPeakList,
-        {},
-        expect.anything(),
-      );
-    }
+    expect(appOptions?.offPeakPort).toBeUndefined();
   } finally {
     await closeSession(context, { sessionId: result.sessionId });
   }

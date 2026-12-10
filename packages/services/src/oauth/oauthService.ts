@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 /* eslint-disable max-lines -- OAuthService 集中维护 OAuth 会话生命周期和 provider 切换边界，当前 review 修复只收窄后台迁移写入条件。 */
 import { randomBytes } from "node:crypto";
 import { Emitter } from "@zcode/rpc";
@@ -182,6 +183,7 @@ export class OAuthService implements IOAuthService {
   }
 
   async getProviders(): Promise<OAuthProviderMeta[]> {
+    if (!forkFeatures.officialAccount) return [];
     return [...this.adapters.values()]
       .map((adapter) => adapter.meta)
       .filter((meta) => meta.enabled)
@@ -189,6 +191,7 @@ export class OAuthService implements IOAuthService {
   }
 
   async getActiveProvider(): Promise<OAuthProviderId | null> {
+    if (!forkFeatures.officialAccount) return null;
     return this.repo.getActiveProvider();
   }
 
@@ -203,6 +206,7 @@ export class OAuthService implements IOAuthService {
   async refreshAccountProfile(
     expected?: Pick<OAuthAccountAvailability, "loginProvider" | "userId" | "sessionRevision">,
   ): Promise<OAuthAccountAvailability> {
+    if (!forkFeatures.officialAccount) throw new Error("official-account.disabled");
     const snapshot = await this.repo.loadSessionSnapshot();
     const provider = snapshot["oauth:active_provider"];
     const profile = provider ? this.repo.profileFromSnapshot(snapshot, provider) : null;
@@ -277,6 +281,7 @@ export class OAuthService implements IOAuthService {
   }
 
   async restoreCachedSessionState(): Promise<OAuthCachedSessionRestoreResult> {
+    if (!forkFeatures.officialAccount) return { status: "signed-out" };
     return this.withCurrentCredentialStore(() => this.restoreCachedSessionStateInternal());
   }
 
@@ -625,6 +630,7 @@ export class OAuthService implements IOAuthService {
   }
 
   async restoreSession(): Promise<UserInfo | null> {
+    if (!forkFeatures.officialAccount) return null;
     return this.withCurrentCredentialStore(() => this.restoreSessionInternal());
   }
 
@@ -732,11 +738,13 @@ export class OAuthService implements IOAuthService {
   }
 
   async startOAuth(provider: OAuthProviderId): Promise<OAuthStartResponse> {
+    if (!forkFeatures.officialAccount) throw new Error("official-account.disabled");
     if (provider === ZAI_CN_PROVIDER_ID) return this.startOAuthWithPolling(provider);
     return this.startOAuthInternal(provider);
   }
 
   async startOAuthWithPolling(provider: OAuthProviderId): Promise<OAuthStartResponse> {
+    if (!forkFeatures.officialAccount) throw new Error("official-account.disabled");
     if (!isBuiltinOAuthProvider(provider)) {
       return this.startOAuthInternal(provider);
     }
@@ -882,6 +890,7 @@ export class OAuthService implements IOAuthService {
   }
 
   async pollPendingOAuth(): Promise<OAuthCallbackResult | null> {
+    if (!forkFeatures.officialAccount) return null;
     const apiClient = this.apiClient;
     if (!apiClient) {
       return null;

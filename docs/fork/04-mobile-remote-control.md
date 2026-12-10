@@ -30,3 +30,9 @@ Desktop main 拥有 relay 接入状态，UI 读取 `WebRemoteControlFeatureProvi
 - 对照上游检查 Server、Server CLI、Web 目录改动与现有连接合同。
 
 本轮通过直接 Server RPC 的 `project.saveProject` 预置本地项目，然后由 Web 在该项目里新建任务。两个兼容模型端点均返回流式回复。独立 Server 和 Server CLI 构建通过。
+
+## 远端 Server 安装与修复
+
+桌面 SSH、WSL、Docker 设备管理保留显式安装、修复和运行任务确认。Desktop Host 将可校验的同发行资产交给既有连接器。通用版从开发 staging 或独立的 `remote-assets/source-server/generic/<源码版本>/` 目录读取随发行交付的清单和归档。缺少可验证资产时返回错误。连接用户已部署的兼容 Server 沿用握手与能力协商。
+
+手机只接收既有附件的 replayable 投影。关闭 relay 时同时省去 `canUpdateServer` 能力和 `updateHost` 动作端口，直接调用同样失败且无出站请求。

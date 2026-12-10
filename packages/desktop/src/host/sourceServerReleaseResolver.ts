@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { normalizeRemoteConnectionError } from "@zcode/shared";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
@@ -154,7 +155,14 @@ async function resolveRemoteDescriptor(
       releaseBases,
     };
   }
-  throw new Error("Unable to resolve Source Server release descriptor", { cause: lastError });
+  const error = new Error("Unable to resolve Source Server release descriptor", {
+    cause: lastError,
+  });
+  // Bug 原因：发布清单的 DNS 失败被通用错误归类当成 SSH 主机找不到，向导误指向 SSH 配置。
+  if (normalizeRemoteConnectionError(lastError).code === "remote-host-not-found") {
+    throw Object.assign(error, { code: "source-server-release-dns-failed" });
+  }
+  throw error;
 }
 
 /** 本机下载进度：消息格式与上传进度一致，最多每 500 毫秒写一次，下载结束补 100%。 */
@@ -300,16 +308,21 @@ async function resolveReleaseAsset(
       version: ZCODE_VERSION,
       sha256: local.archive.sha256,
       sizeBytes: local.archive.sizeBytes,
-      urls: local.archive.urls,
+      urls: forkFeatures.officialSourceServerDownloads ? local.archive.urls : [],
     };
   }
 
-  if (installMode === "local-download-upload") {
+  if (installMode === "local-download-upload" || !forkFeatures.officialSourceServerDownloads) {
     // Bug 原因：开发态曾直接信任 gitignore 的 dist-release；同版本源码变化后仍会部署旧包。
     // 现在只接受本轮 staging 写入 mock-cdn 且通过 descriptor SHA/size 校验的本地产物。
-    const localReleaseDirs = remoteAssets.mockCdnDir
-      ? [join(remoteAssets.mockCdnDir, "releases", ZCODE_VERSION)]
-      : [];
+    const localReleaseDirs = [
+      ...(remoteAssets.mockCdnDir
+        ? [join(remoteAssets.mockCdnDir, "releases", ZCODE_VERSION)]
+        : []),
+      ...(!forkFeatures.officialSourceServerDownloads && remoteAssets.remoteCacheDir
+        ? [join(remoteAssets.remoteCacheDir, "source-server", "generic", ZCODE_VERSION)]
+        : []),
+    ];
     for (const releaseDir of localReleaseDirs) {
       const local = await resolveLocalDescriptor(releaseDir, target);
       if (!local) continue;
@@ -319,11 +332,14 @@ async function resolveReleaseAsset(
         version: ZCODE_VERSION,
         sha256: local.archive.sha256,
         sizeBytes: local.archive.sizeBytes,
-        urls: local.archive.urls,
+        urls: forkFeatures.officialSourceServerDownloads ? local.archive.urls : [],
       };
     }
   }
 
+  if (!forkFeatures.officialSourceServerDownloads) {
+    throw new Error("Verified Generic Source Server release assets are required for installation.");
+  }
   const resolvedDescriptor = await resolveRemoteDescriptor(
     remoteAssets,
     cacheRoot,

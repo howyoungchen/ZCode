@@ -28,6 +28,7 @@ import { loadBootstrapModule } from "./bootstrap-loader.js";
 import { runEmbeddedSearchCli } from "./internal-search/embedded-search-cli.js";
 import { runCommandsCommand } from "./commands-command.js";
 import { resolveCliCwd } from "./cwd.js";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { runLoginCommand, runLogoutCommand } from "./login-command.js";
 import { CLI_COMMAND_NAME, CLI_PROCESS_NAME } from "./process-name.js";
 import { isPluginHostInvocation, runPluginHostCommand } from "./plugin-host-command.js";
@@ -721,6 +722,10 @@ export const run = async (ctx: RunContext, deps: RunDependencies = {}): Promise<
     case "doctor":
       return runDoctor(ctx, options, workingDirectory);
     case "login":
+      if (!forkFeatures.officialAccount) {
+        ctx.stderr.write("Official account login is disabled. Configure a provider with your API key.\n");
+        return 1;
+      }
       return await runLoginCommand(
         ctx,
         options,

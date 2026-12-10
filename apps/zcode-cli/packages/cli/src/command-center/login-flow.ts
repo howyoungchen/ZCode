@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import type { TuiSelection, TuiSubmitPrompt } from "@zcode/tui";
 import { getZCodeCopy } from "@zcode/i18n";
 import type { CommandCenterApp, CommandCenterLoginResult } from "./types.js";
@@ -10,6 +11,7 @@ export function buildLoginSelection(locale?: string): TuiSelection {
     filterable: false,
     help: copy.help,
     items: [
+      ...(forkFeatures.officialAccount ? [
       {
         command: "/login zai-coding-plan",
         id: "zai-coding-plan",
@@ -38,6 +40,7 @@ export function buildLoginSelection(locale?: string): TuiSelection {
         primary: copy.options.bigmodelOauth.primary,
         secondary: copy.options.bigmodelOauth.secondary,
       },
+      ] : []),
       {
         command: "/login zai-coding-plan-api-key",
         id: "zai-coding-plan-api-key",

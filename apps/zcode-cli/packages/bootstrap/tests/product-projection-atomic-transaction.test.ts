@@ -866,7 +866,8 @@ describe("Activity 完整历史事务", () => {
       );
       for (const event of log.events.slice(1)) publisher.ingest(event);
       const subscriber = publisher.subscribe({ connectionId: "live", deliveryProfile });
-      expect(projection.getSnapshot().completedActivityCount).toBe(4);
+      // 新一轮启动 child 后，头像只统计当前批次。旧 child 仍保留在会话目录中。
+      expect(projection.getSnapshot().completedActivityCount).toBe(1);
       log.push(SessionEventType.RewindTriggered, {
         targetMessageId: "new-user",
         scope: "conversation",
@@ -894,13 +895,15 @@ describe("Activity 完整历史事务", () => {
       expect(frame.payload.deltas).toContainEqual(
         expect.objectContaining({
           op: "state.updated",
-          patch: expect.objectContaining({ completedActivityCount: 2 }),
+          patch: expect.objectContaining({ completedActivityCount: 0 }),
         }),
       );
       const reconnect = publisher.subscribe({ connectionId: "reconnect", deliveryProfile }).frame;
       if (reconnect?.payload.kind !== "snapshot") throw new Error("expected snapshot");
-      expect(reconnect.payload.snapshot.completedActivityCount).toBe(2);
+      expect(reconnect.payload.snapshot.completedActivityCount).toBe(0);
       const cold = new ProductProjection("session-1", "cold");
+      // 冷恢复先回放输入和活动批次，再用持久化目录补齐没有行的历史 child。
+      for (const event of log.events) cold.applyEvent(event);
       cold.seedSubagents({
         revision: 1,
         childSessionIds: ["old-seed", "shared-seed"],

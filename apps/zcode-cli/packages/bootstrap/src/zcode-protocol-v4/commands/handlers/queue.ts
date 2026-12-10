@@ -3,6 +3,7 @@
 // 决策逻辑直驱 core（app 层 queue API，批1 已搬运）；queueItemId ≡ core 的
 // pendingInputId（同一 id 空间，无需翻译）。queue 变更的事件由 core runtime 自发，
 // 经 gateway ingest 推进 v4 投影——本组不需要 legacy 广播钩子。
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import type {
   CommandEnvelope,
   CommandPayloadMap,
@@ -444,6 +445,7 @@ async function sendQueuedNow(
       const intent = inputIntentMetadataFromQueueItem(queueItem, queueItem.text, locallyActivated);
       // 手动提升允许 Renderer 为同一张卡补一份新执行材料；卡不同一律忽略，避免跨卡换凭据。
       const refreshedHighspeedMatchesQueue =
+        forkFeatures.highspeed &&
         payload.highspeedMeta !== undefined &&
         queueItem.highspeed !== undefined &&
         payload.highspeedMeta.cardId === queueItem.highspeed.cardId &&
@@ -468,6 +470,7 @@ async function sendQueuedNow(
       // Bug 根因：QueueItem.modelSelection 同时承担普通模型和临时加速模型，导致编辑恢复与
       // 降级目标互相污染。提升边界才临时应用 bundle；失败时保留队列项自己的普通 Selection。
       const highspeedStillValid =
+        forkFeatures.highspeed &&
         intent.highspeed !== undefined &&
         intent.highspeed.expiresAt > Date.now() &&
         stagedExecution !== undefined &&

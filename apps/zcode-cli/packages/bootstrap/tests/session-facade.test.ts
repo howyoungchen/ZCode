@@ -1,4 +1,3 @@
-import { deferred } from "./session-facade-fixture.js";
 import { describe, expect, it, vi } from "vitest";
 import {
   DefaultRuntimeConfig,
@@ -7,6 +6,7 @@ import {
   type ModelSelection,
 } from "@zcode/contracts";
 import type { AgentRuntime } from "@zcode/core";
+
 import { createSessionFacade } from "../src/app/session-facade.js";
 
 describe("session facade shutdown", () => {
@@ -399,9 +399,55 @@ describe("session facade model selection", () => {
   });
 });
 
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  const promise = new Promise<T>((settle) => {
+    resolve = settle;
+  });
+  return { promise, resolve };
+}
+
 async function nextTask(): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
 }
+
+it("keeps its close pending and retains the store until the actual owner drains", async () => {
+  vi.useFakeTimers();
+  const drain = deferred<void>();
+  const closeStore = vi.fn();
+  const closeExecution = vi.fn(async () => {});
+  const facade = createSessionFacade({
+    configResult: { config: DefaultRuntimeConfig },
+    runtime: {
+      beginShutdown() {},
+      closeOwnedWork: () => drain.promise,
+      closeBrowserSession: async () => {},
+    },
+    logger: { warn: vi.fn() },
+    ownsSessionStore: true,
+    sessionStore: { close: closeStore },
+    ownsExecutionPort: true,
+    executionPort: { close: closeExecution },
+  } as never);
+  try {
+    const closing = facade.close!();
+    const settled = vi.fn();
+    void closing.then(settled, settled);
+    await vi.advanceTimersByTimeAsync(6001);
+    expect(settled).not.toHaveBeenCalled();
+    expect(closeStore).not.toHaveBeenCalled();
+    expect(closeExecution).not.toHaveBeenCalled();
+    drain.resolve();
+    await closing;
+    expect(closeStore).toHaveBeenCalledOnce();
+    expect(closeExecution).toHaveBeenCalledOnce();
+    await facade.close!();
+    expect(closeStore).toHaveBeenCalledOnce();
+  } finally {
+    drain.resolve();
+    vi.useRealTimers();
+  }
+});
 
 it("lists and connects the current MCP configuration instead of the initial map", async () => {
   let configured: Record<string, { type: string; command: string }> = {

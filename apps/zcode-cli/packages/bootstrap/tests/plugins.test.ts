@@ -101,7 +101,7 @@ const OFFICIAL_ANDROID_PLUGIN_CACHE_PATH = join(
   "cache",
   "zcode-plugins-official",
   "android-emulator",
-  "0.1.3",
+  "0.1.4",
 );
 const OFFICIAL_RESTORE_LEGACY_SESSIONS_PLUGIN_CACHE_PATH = join(
   "cache",
@@ -765,7 +765,7 @@ describe("ZCode plugins", () => {
             id: "zcode-plugins-official",
             isOfficial: true,
             name: "zcode-plugins-official",
-            pluginCount: 16,
+            pluginCount: 15,
             source: {
               source: "url",
               url: "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json",
@@ -2139,15 +2139,7 @@ describe("ZCode plugins", () => {
       }
       expect(server?.args?.at(-2)).toBe(ZCODE_PLUGIN_HOST_COMMAND);
       expect(server?.args?.at(-1)).toContain(
-        join(
-          "cache",
-          "zcode-plugins-official",
-          "android-emulator",
-          "0.1.3",
-          "dist",
-          "mcp",
-          "server.js",
-        ),
+        join(OFFICIAL_ANDROID_PLUGIN_CACHE_PATH, "dist", "mcp", "server.js"),
       );
       expect(existsSync(join(expectedRoot, ".zcode-plugin-seed.json"))).toBe(true);
       expect(existsSync(join(expectedRoot, "dist", "mcp", "server.js"))).toBe(
@@ -2711,7 +2703,7 @@ describe("ZCode plugins", () => {
       expect(
         overview.marketplaces.find((marketplace) => marketplace.id === "zcode-plugins-official"),
       ).toMatchObject({
-        pluginCount: 16,
+        pluginCount: 15,
         source: {
           source: "url",
           url: "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json",

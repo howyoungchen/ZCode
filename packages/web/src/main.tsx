@@ -7,6 +7,7 @@
 import "core-js/stable/array/to-sorted";
 import "core-js/stable/array/to-reversed";
 import "core-js/stable/object/group-by";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { createWebPlatform } from "#src/platform/index.js";
 import {
   WEB_REMOTE_CONTROL_WORKSPACE_RECONNECT_TIMEOUT_MS,
@@ -1811,21 +1812,38 @@ async function bootstrapExternalRelayWebRemoteControl(
 
 async function bootstrapWebApp() {
   const params = new URLSearchParams(window.location.search);
+  const pathname = window.location.pathname;
   if (isWebRemoteControlRoute() || isWebRemoteControlOAuthCallback(new URL(window.location.href))) {
     document.documentElement.lang = resolveWebRemoteControlScreenLocale(navigator.language);
   }
-  if (isWebOAuthCallback(params)) {
+  if (!forkFeatures.conversationSharing && isConversationSharePath(pathname)) {
+    // 分享回调也属于分享路由，先于 OAuth 处理入口拦截。
+    const locale = resolveConversationShareRouteLocale(pathname);
+    document.documentElement.lang = locale;
+    root.render(
+      <ConversationShareLandingStatus
+        state={{ kind: "error", error: "feature_disabled" }}
+        locale={locale}
+      />,
+    );
+    return;
+  }
+  if (forkFeatures.officialAccount && isWebOAuthCallback(params)) {
     renderWebAuthCallbackPage();
     return;
   }
-
-  if (isConversationSharePath(window.location.pathname)) {
+  if (isConversationSharePath(pathname)) {
     await renderConversationSharePage();
     return;
   }
 
   if (isWebRemoteControlRoute()) {
-    await remoteEntry.start();
+    if (forkFeatures.relayRemoteControl) await remoteEntry.start();
+    else
+      renderWebRemoteControlFailure(
+        toWebRemoteControlFailure("unexpected-error", "Remote relay is disabled."),
+      );
+
     return;
   }
 

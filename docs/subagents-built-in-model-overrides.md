@@ -76,11 +76,15 @@ Settings 允许用户为内置 `general-purpose`、`Explore`、custom subagent �
 
 ## 默认行为
 
-- `general-purpose` 没有覆盖时继承父会话 main model。
-- `Explore` 没有覆盖时与 `general-purpose` 一样继承父会话 main model。
-- 清空覆盖后恢复上述默认行为。
-- 显式模型未配置 `thoughtLevel` 时，使用目标模型在当前 catalog 中的默认 reasoning 档位。
-- 未显式配置模型时不单独应用 `thoughtLevel`，继续继承父 runtime 的 provider options。
+内置 `general-purpose` 与 `Explore` 各有三种状态，由用户在设置页选择：
+
+| 设置页选项 | 存储                                               | 子任务使用的模型                                                      |
+| ---------- | -------------------------------------------------- | --------------------------------------------------------------------- |
+| 默认       | 两处都没有该 agent                                 | 继承当前主模型                                                        |
+| 跟随主模型 | `builtInModelInheritParent` 含该 agent，无模型覆盖 | 父会话主模型，含 provider options（与引入默认规则之前的继承行为一致） |
+| 具体模型   | `builtInModelSelectionOverrides` 有该 agent        | 所选模型                                                              |
+
+通用版的默认与显式「跟随主模型」均继承父会话当前实际模型及档位。具体模型覆盖通过共用模型解析器校验，缺少档位或模型不可用时返回可操作的原因。
 
 ## 存储格式
 
@@ -111,9 +115,13 @@ Builtin subagent 在现有 state 文件中保存完整的结构化 Model Selecti
 }
 ```
 
-键不存在表示没有对应覆盖。Builtin 的 model 与 reasoning level 必须通过一次 service 调用组合写入；清除 model 时删除整条 Selection。已发布旧双 map 只在共享 Node 迁移入口导入并落盘，正式 reader 只读新 map；新 map 为空或损坏不得回读旧 map。
+键不存在表示没有对应覆盖。`builtInModelInheritParent` 是 `BuiltInSubagentName[]`，列出选了「跟随主模型」的内置 agent，与 `builtInModelSelectionOverrides` 互斥：写入具体模型时把该 agent 从列表移除；选「跟随主模型」时删除覆盖并加入列表；选「默认」时两处都清。三种状态通过 `setBuiltInModelOverride` 一次调用写入（参数 `modelSelection` 与 `inheritParentModel` 二选一），不拆成两次写。Host 经 `subagents/readRuntimeConfig` 下发给 CLI 时，这个字段在协议里可以缺省：缺省按空列表处理，列表为空时 Host 不写这个字段（`toSubagentRuntimeSnapshot`）。原因是快照 schema 是 strict 的，Host 与 CLI 版本不一致时，必填的新字段会让快照解析失败、会话起不来。Builtin 的 model 与 reasoning level 必须通过一次 service 调用组合写入；清除 model 时删除整条 Selection。已发布旧双 map 只在共享 Node 迁移入口导入并落盘，正式 reader 只读新 map；新 map 为空或损坏不得回读旧 map。
 
 state 文件按设备存放：远端设备读取远端存储根下的 `v2/agents-state.json`，与本机互不影响。本机的 Builtin 覆盖可以用数据同步推送到远端（只推送有覆盖的项，不清除远端覆盖），规则见 [数据同步](remote/data-sync.md)「子智能体」。插件 subagent 的覆盖不同步。
+
+### 已有覆盖升级
+
+旧选择由 `importSubagentStateSelections` 解析并原样保留其模型和档位。通用版取消清空内置覆盖的修订迁移。新版的显式继承字段可与原数据共同读取，已有具体模型优先。
 
 ### Todo97：用户 Markdown 原地迁移
 
@@ -141,8 +149,8 @@ bootstrap 启动时读取 state；本地集成入口在新父上下文使用 Hos
 
 `Agent` tool 的 provider-visible input 不提供 `model` 或 `thoughtLevel` 参数，也不存在 invocation 级覆盖。普通会话的 child runtime 读取最终解析出的 `AgentProfile`：
 
-- profile 未配置模型时继承父会话 main model 及 provider options。
-- profile 配置具体模型、未配置 thought level 时，按该目标模型的 catalog 默认档位生成 provider options。
+- 内置 profile 缺少具体模型时继承父会话模型和 provider options。
+- profile 配置具体模型、未配置 thought level 时，解析报 `reasoning-level-missing`，不生成 provider options，也不回落到默认档位。
 - profile 同时配置 thought level 时，必须先确认该档位属于目标模型，再复用 main runtime 的 reasoning resolver 生成 provider options；非法值直接拒绝，不能回落到默认或邻近档位。
 
 闲时任务为本轮前台 child 提供 `turnExecutionModel` 时，该快照覆盖 profile 的 model、thought level、provider options 与模型限制；此时不校验或应用 profile thought level。快照只在当前 turn 生效且不持久化，后续普通调用恢复上述 profile 语义；后台 child 继续由闲时任务边界拒绝。
@@ -170,7 +178,7 @@ cache/zcode-plugins-official/<name>/<ver> ┘        │
 
 ## Explore 工具面
 
-`Explore` 的 allowed tools 必须使用最终 effective child model 判断 embedded-search 分支。没有覆盖时不能继续按旧 `lite` 默认值计算工具面。
+`Explore` 的 allowed tools 必须使用最终 effective child model 判断 embedded-search 分支。没有覆盖时不能继续按旧 `lite` 默认值计算工具面。默认规则把 child 模型换成 `GLM-5.3-Flash` 后，工具面仍按最终 child 模型判断；当前 `resolveEmbeddedSearchBranchCapability` 只取决于 Bash 可用性，与模型无关，因此 Flash 与父模型的工具面相同，由测试固定。
 
 ## UI 语义
 
@@ -203,8 +211,9 @@ Subagent 设置页从选定 Environment 读取 Model Selection View。远端 Wor
 - 历史 effort 不属于当前模型时显示原始值和错误并阻止 custom 保存，不自动映射到第一档；builtin 可通过选择合法档位或切换模型修正。
 - 已保存的具体模型从当前候选中删除后，打开菜单只展示当前候选，不把历史模型补回菜单；由于目标模型能力已不可用，effort 控件隐藏。Builtin 触发器显示“选择模型”提示；Custom 列表徽标保留原模型名，编辑表单触发器显示“选择模型”提示。Custom 表单继续保留原始 model / `thoughtLevel` 作为未提交状态并阻止保存，直到用户重新选择可用模型；仅打开编辑页不能改写原 Markdown。该规则只改变模型触发器的展示，不改变候选来源、校验、保存或 runtime 语义。
 - 内置 agent 与插件 agent 不显示 edit、delete、enabled switch、prompt editor 或 tools editor；插件行不可点击进入表单。
-- `general-purpose` 的默认项文案表达“继承默认”。
-- `Explore` 的默认项文案表达“继承默认”。
+- 内置 agent 的下拉有三类选项：「默认」、「跟随主模型」和具体模型。选「跟随主模型」后关闭再打开设置仍显示「跟随主模型」；选「默认」后两者都清。
+- 设置页不在任何会话里，不知道子任务启动时会话用的是哪个模型，所以「默认」和「跟随主模型」都只显示这两个短名字，不带具体模型名，也不在界面上展开规则；默认规则只作为「默认」选项的悬停气泡保留一句（悬停或键盘聚焦到该项时显示）。恢复默认就是在下拉里选「默认」。
+- 插件 agent 的下拉文案与选项不变，只有「继承默认」和具体模型。
 - Builtin / plugin model / effort 通过一次调用原子保存，写入期间禁用两个控件；写入失败恢复上一组合并弹 toast。写入成功是提交点，后续列表刷新失败不能回滚已持久化组合。
 - Custom 保存直接用当前 `{ model, thoughtLevel }` 覆写 Markdown；`thoughtLevel` 为 `undefined` 时删除旧字段。
 
@@ -242,8 +251,15 @@ Settings CRUD 使用独立的无 provider-request E2E 验证保存产物，不�
 
 Settings 保存与清空覆盖由 UI/service 单测覆盖。SHR01-SHR03 的真实 Desktop E2E 验证已有 session 的下一轮 spawn、失败 child 恢复及同轮保持旧配置，见 [配置刷新验收](./subagent-runtime-refresh.md)。
 
+## 默认规则的 E2E
+
+- SE-INH：设置页内置 agent 选「跟随主模型」，关闭再打开仍显示该项；`agents-state.json` 含 `builtInModelInheritParent` 且无该 agent 覆盖；再选「默认」，两者都清。
+- SE-REV：无修订标记的旧文件仍回显原模型和档位，重启后也保留。
+
 ## 验收
 
+- 三方 API、Start Plan、自定义 Provider、其他 GLM 模型：继承主模型。
+- 「跟随主模型」：子任务用主模型及 provider options。
 - Settings 中内置 agent 有模型控件。
 - Settings 中内置 agent 仍无编辑、删除、禁用入口。
 - Settings 中内置官方插件（如 `document-skills:judge`）与 marketplace 插件的 subagent 都可见，并有模型控件；插件 agent 仍无编辑、删除、禁用入口。

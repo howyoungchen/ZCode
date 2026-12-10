@@ -2,6 +2,8 @@
 
 自动归档在 owner Host 的同一索引中检查 CLI 活动镜像和可空的 `tasks.unarchived_at`。任务索引只在归档转未归档时记录恢复时间。旧行保留原有活动时间判定，身份合并保留有效恢复时间。
 
+通用版保留 `tasks_schema_migration` 账本和 `0008_task_unarchive_retention` 历史校验和。4.2 的 `0011_task_unarchived_at` 在已有同列时只记录新账本，其他库正常补列。验收覆盖四种库、重复启动及恢复时间最大值。
+
 Host 项目组织态的持久化升级。调用者持有 app SQLite 连接，CLI 通过协议交接事实，不导入此模块。
 
 `hasProjectWorkspace` 只读取当前 Host 的未删除项目 roots 与 task 项目关联，供 Host 首次分配 CLI 使用；软删除项目的保留任务归属仍算项目工作区。默认任务迁移已清空任务归属，其软删容器的残留 roots 不参与分配。该查询不建立或持久化运行归属，不改 task.cwd，也不在移动任务时触发进程迁移。运行归属由 ProcessManager 保持到原进程退出。
@@ -39,6 +41,8 @@ App 控制创建与普通创建共用 `reserveCreatedTask` 的创建回执：会
 本地仍允许 0..n roots；可信 ownerHostId 非 local 的持库宿主只允许恰好一个固定 root。远程创建必须有项目，prepareSession、reserveCreatedTask 与 moveTask 不得产生无归属或附加目录；根路径更新和缺 root 拖动在写事务中拒绝。客户端 hostId 不能改变持库身份。历史迁移数据不被裁剪，失败不得部分写入。
 
 启动入口复用 session 模块公开的旧 Repo 与迁移适配器：先 SQL 迁移并提交，再逐一 ensureReady/close，最后标记 prepared。Worker 必须注入旧 settings 以完成首次项目导入；进度复制迁移事实，失败不撤回已提交计数。storage-startup 子路径保持不变。
+
+桌面启动 Worker 可在有核验线索时对生效任务库执行完整性检查及原位索引修复。只为已知二级索引的可验证不一致执行 `REINDEX`；写锁内复核通过才单独提交，不重写业务表、迁移账本或 SQLite 主文件，不替换/删除 WAL。未知问题不得采用该写入路径。普通无核验线索的启动不遍历全库；迁移目标检查与远端持库服务不获得启动修复权限。
 
 显式本地打开目录使用 saveProject 的 reuseExistingRoot 选项：仅接受无 ID、无编辑字段的单 root 请求。目录异步校验与 normalize 后，由同一 Host 写事务复用包含该 root 的未删除项目或创建单 root 项目；主要目录匹配优先，其后按 position、ID 稳定选择。复用不改项目元数据，不恢复已删除项目。普通保存、全局新任务和远程入口不启用此选项。
 

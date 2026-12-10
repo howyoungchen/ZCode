@@ -642,8 +642,8 @@ propose it and ask before the call (SKILL.md §2).
 ```ts
 // Every model the run can use, declared once; names come from ListModels.
 const MODELS = {
-  light: model("GLM-5.3-Flash"),
-  strong: model("GLM-5.3$high"),
+  light: model("provider-id/light-model"),
+  strong: model("provider-id/strong-model$high"),
 };
 
 interface Route {
@@ -671,7 +671,7 @@ const replies = await Promise.all(
 return replies.map((reply) => reply.answer);
 ```
 
-A fixed choice needs no table: `agent("评审员", { model: "GLM-5.3-Flash" })`. Keep the table at
+A fixed choice needs no table: `agent("评审员", { model: "provider-id/light-model" })`. Keep the table at
 the top of the script: an amend changes a model in one place, and the finished work of a
 subagent whose model changed is still reused — its next live ask runs on the new model.
 

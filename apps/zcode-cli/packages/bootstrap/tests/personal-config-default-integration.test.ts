@@ -55,9 +55,15 @@ describe("Todo104 CLI 同文件默认选择", () => {
       });
       expect(result.configPath).toBe(personalPath);
       const stored = await repository.read();
-      expect(stored.defaultModelSelection?.providerId).toBe(
-        "account:bigmodel-individual-coding-plan",
-      );
+      const providerId = stored.defaultModelSelection!.providerId;
+      expect(providerId.startsWith("account:")).toBe(false);
+      expect(stored.providers.getRule(providerId)?.templateId).toBe("bigmodel-api");
+      expect(stored.providers.get(providerId)?.access?.toJSON()).toMatchObject({
+        type: "zhipu-coding-plan-api-key",
+        apiKey: "fixture-key",
+      });
+      expect(stored.defaultModelSelection?.modelId).toBe("GLM-5.4");
+      expect(result.model).toBe(`${providerId}/GLM-5.4`);
       expect(stored.providers.getRule("custom")?.providerName).toBe("Keep Me");
       expect(stored.providers.get("custom")?.personalModelIds).toEqual(["model-a"]);
     } finally {

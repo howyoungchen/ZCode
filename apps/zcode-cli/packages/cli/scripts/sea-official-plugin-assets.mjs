@@ -1,3 +1,4 @@
+import { forkFeatures } from "../../../../../packages/shared/src/fork-edition/contract.ts";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -172,7 +173,7 @@ export const officialSeaPlugins = [
     rootPath: join("packages", "browser-use-plugin"),
     // SEA 清单仍指向旧版时，runtime 会与官方 definition 精确匹配失败，
     // 导致发布产物不 seed browser-use，进而无法装配宿主 node_repl MCP。
-    version: "0.5.2",
+    version: "0.5.3",
   },
   {
     marketplace: "zcode-plugins-official",
@@ -221,6 +222,7 @@ export const officialSeaPlugins = [
     rootPath: join("packages", "zcode-guide-plugin"),
     version: "0.3.0",
   },
+  ...(forkFeatures.officialSitePlugin ? [
   {
     // skill + start.sh 模板 + 零依赖的 zcode-site CLI，加上 Sites 面板（dist/ 下的 MCP server 与页面，
     // 由插件自己的 build 脚本构建）。版本与 package.json / plugin.json / official-plugin-definitions.ts 同步 bump。
@@ -238,7 +240,8 @@ export const officialSeaPlugins = [
     rootPath: join("packages", "zcode-site-plugin"),
     // package/manifest 已升到 0.5.1；SEA 仍用旧版本会使打包校验失败并沿用旧缓存身份。
     version: "0.5.1",
-  },
+  }
+  ] : []),
   {
     // design：纯内容型（技能 + 设计资源 + SessionStart hook），requiresRuntime:false。
     // requiredSeedPaths 与 official-plugin-definitions.ts 的 OFFICIAL_DESIGN_REQUIRED_SEED_PATHS 一致；

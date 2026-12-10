@@ -25,6 +25,7 @@ import {
   SESSION_CREATION_COMMANDS_SQL,
   TASK_PROJECT_COLUMNS,
   TASK_WORKTREE_ROOT_SQL,
+  TASK_UNARCHIVED_AT_SQL,
 } from "#src/project-storage/schema.js";
 
 export type {
@@ -98,6 +99,19 @@ export const projectStorage: ProjectStorageContract = {
           appVersion: "3.18.0",
           touchedTables: ["tasks"],
           sql: TASK_WORKTREE_ROOT_SQL,
+        },
+        {
+          id: "0011_task_unarchived_at",
+          appVersion: "4.0.1",
+          touchedTables: ["tasks"],
+          sql: TASK_UNARCHIVED_AT_SQL,
+          apply: (database) => {
+            // p12 在 tasks_schema_migration 的 0008 已落列。在当前事务核对实际 schema，
+            // 保留两个迁移的原始校验和，兼容从两个发行分支升级的数据库。
+            const columns = database.prepare("PRAGMA table_info(tasks)").all();
+            if (!columns.some((column) => column.name === "unarchived_at"))
+              database.exec(TASK_UNARCHIVED_AT_SQL);
+          },
         },
       ],
       {

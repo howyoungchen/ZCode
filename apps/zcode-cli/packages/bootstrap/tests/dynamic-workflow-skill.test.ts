@@ -334,7 +334,7 @@ describe("bundled dynamic-workflows skill", () => {
   it("teaches the per-subagent model: a literal, a model() table, and routing by a typed key", async () => {
     const skill = await readSkillFile("SKILL.md");
     expect(skill).toContain("**Per-subagent model**");
-    expect(skill).toContain('agent("judge", { model: "GLM-5.3-Flash" })');
+    expect(skill).toContain('agent("judge", { model: "provider-id/light-model" })');
     expect(skill).toContain("`ListModels`");
     expect(skill).toContain("(`patterns.md` #13)");
     const patterns = await readSkillFile("patterns.md");

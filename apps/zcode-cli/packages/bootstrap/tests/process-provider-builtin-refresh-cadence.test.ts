@@ -21,6 +21,9 @@ vi.mock("@zcode/shared/fork-edition", async (importOriginal) => {
     ...original,
     forkFeatures: {
       ...original.forkFeatures,
+      get officialAccount() {
+        return edition.remoteFeatureRollouts;
+      },
       get remoteFeatureRollouts() {
         return edition.remoteFeatureRollouts;
       },

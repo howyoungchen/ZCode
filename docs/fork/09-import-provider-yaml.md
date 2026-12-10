@@ -48,6 +48,8 @@ models:
 - 字符串简写和未提供 `properties`、`optionSpecs` 的对象默认跟随推荐。对象提供这些字段且省略 `useRecommendedConfig` 时，按 `modelConfigDataSchema` 保存稀疏覆盖，未指定项继续跟随推荐。显式 `true` 也使用此规则。
 - 显式 `false` 固定 `manualModelConfigSchema` 定义的可编辑字段。Provider 用导入的 API 类型和端点解析 Built-in 推荐规则，将文件提供的可编辑值叠加到推荐值，再保存完整的手动配置。系统字段继续由推荐规则提供。显式手动配置包含系统字段或合成结果缺少手动必填项时拒绝整份导入。
 
+Google 原生 `google-generative-ai` 与 `google-interactions` 通过常规模型设置及模板配置。导入读取固定的三协议白名单，拒绝 Google 类型后保持现有配置。
+
 ## 所有权和事务
 
 UI 只有文件选择、进行中状态和导航选择。Desktop、Web 和手机 Web 使用当前设置 Environment 的 `IProviderSettingsService.importPersonalProviderFromYaml`。Services 中的 `provider-config-import` 模块负责纯解析和内容校验，复用 `@zcode/provider` 与 `@zcode/shared/model-config` 的 Schema。Provider 通过现有 Personal Repository 管理身份、顺序、访问配置和模型规则。

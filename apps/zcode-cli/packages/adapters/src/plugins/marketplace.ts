@@ -1,3 +1,4 @@
+import { forkFeatures, OFFICIAL_SITE_PLUGIN_ID } from "@zcode/shared/fork-edition";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -761,6 +762,19 @@ export async function removeMarketplace(input: {
   await writeKnownMarketplaces(input.storageRoot, known);
 }
 
+function isMarketplacePluginAvailable(id: string): boolean {
+  return forkFeatures.officialSitePlugin || id !== OFFICIAL_SITE_PLUGIN_ID;
+}
+
+function unavailableMarketplacePlugin(id: string): PluginValidationDiagnostic {
+  return {
+    code: "plugin_not_found",
+    message: `Plugin is disabled in this edition: ${id}`,
+    pluginId: id,
+    severity: "error",
+  };
+}
+
 export function loadMarketplaceManifestSync(
   storageRoot: string,
   marketplace: string,
@@ -770,7 +784,15 @@ export function loadMarketplaceManifestSync(
   // 落盘后读新 target，避免 overview 看见跨代 manifest/summary。
   const readableDirectory = recoverAtomicTargetSync(dirname(manifestPath));
   const parsed = readJsonFileSync(join(readableDirectory, basename(manifestPath)));
-  return parseMarketplaceManifest(parsed);
+  const manifest = parseMarketplaceManifest(parsed);
+  return manifest && !forkFeatures.officialSitePlugin
+    ? {
+        ...manifest,
+        plugins: manifest.plugins.filter(
+          ({ name }) => isMarketplacePluginAvailable(`${name}@${marketplace}`),
+        ),
+      }
+    : manifest;
 }
 
 export function loadInstalledPluginsSync(storageRoot: string): InstalledPluginsState {
@@ -786,7 +808,7 @@ export async function saveInstalledPlugins(
 }
 
 export function listInstalledPluginRecords(storageRoot: string): InstalledPluginRecord[] {
-  return loadInstalledPluginsSync(storageRoot).plugins;
+  return loadInstalledPluginsSync(storageRoot).plugins.filter(({ id }) => isMarketplacePluginAvailable(id));
 }
 
 /** 安装记录对应的插件根目录：记录没有 installPath 时按缓存目录规则推出。启动与实时清单共用。 */
@@ -819,6 +841,10 @@ export async function installMarketplacePlugin(input: {
   scope?: "user" | "workspace";
   allowCrossMarketplaces?: ReadonlySet<string>;
 }): Promise<MarketplaceInstallResult> {
+  const pluginId = `${input.name}@${input.marketplace}`;
+  if (!isMarketplacePluginAvailable(pluginId)) {
+    throw new Error(unavailableMarketplacePlugin(pluginId).message);
+  }
   await ensureMarketplaceManifestAvailable({
     marketplace: input.marketplace,
     pluginName: input.name,
@@ -902,6 +928,8 @@ export async function validateMarketplacePlugin(input: {
   name: string;
   storageRoot: string;
 }): Promise<PluginValidationDiagnostic[]> {
+  const pluginId = `${input.name}@${input.marketplace}`;
+  if (!isMarketplacePluginAvailable(pluginId)) return [unavailableMarketplacePlugin(pluginId)];
   const diagnostics: PluginValidationDiagnostic[] = [];
   try {
     await ensureMarketplaceManifestAvailable({
@@ -980,6 +1008,9 @@ export async function describeMarketplacePlugin(input: {
 }): Promise<DescribeMarketplacePluginResult> {
   const diagnostics: PluginValidationDiagnostic[] = [];
   const pluginId = `${input.name}@${input.marketplace}`;
+  if (!isMarketplacePluginAvailable(pluginId)) {
+    return { components: [], diagnostics: [unavailableMarketplacePlugin(pluginId)] };
+  }
 
   // 已安装优先：本地目录无需 clone，速度快且离线可用。
   const installedRecord = loadInstalledPluginsSync(input.storageRoot).plugins.find(
@@ -3006,5 +3037,5 @@ export async function listInstalledPluginRecordsAsync(
   } catch {
     parsed = undefined;
   }
-  return normalizeInstalledPluginsState(parsed).plugins;
+  return normalizeInstalledPluginsState(parsed).plugins.filter(({ id }) => isMarketplacePluginAvailable(id));
 }

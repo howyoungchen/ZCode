@@ -33,6 +33,7 @@ import {
   loginSetupResponse,
   parseApiKeyLoginArgs,
 } from "./login-flow.js";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { loginRequiredResponse } from "../tui-login-state.js";
 import type { CommandCenterDeps } from "./types.js";
 
@@ -93,7 +94,7 @@ export function createCommandCenter(deps: CommandCenterDeps): TuiSubmitPrompt {
           };
         }
         if (command.args === "zai-coding-plan") {
-          if (!deps.login) {
+          if (!forkFeatures.officialAccount || !deps.login) {
             return {
               mode: deps.getMode?.(),
               response: "Z.AI Coding Plan login is not available in this client.",
@@ -119,7 +120,7 @@ export function createCommandCenter(deps: CommandCenterDeps): TuiSubmitPrompt {
           };
         }
         if (command.args === "bigmodel-coding-plan") {
-          if (!deps.loginBigmodel) {
+          if (!forkFeatures.officialAccount || !deps.loginBigmodel) {
             return {
               mode: deps.getMode?.(),
               response: "BigModel Coding Plan login is not available in this client.",
@@ -174,8 +175,9 @@ export function createCommandCenter(deps: CommandCenterDeps): TuiSubmitPrompt {
 
         return {
           mode: deps.getMode?.(),
-          response:
-            "Usage: /login [zai-coding-plan|bigmodel-coding-plan|zai-coding-plan-api-key <api-key>|bigmodel-coding-plan-api-key <api-key>]",
+          response: forkFeatures.officialAccount
+            ? "Usage: /login [zai-coding-plan|bigmodel-coding-plan|zai-coding-plan-api-key <api-key>|bigmodel-coding-plan-api-key <api-key>]"
+            : "Usage: /login [zai-coding-plan-api-key <api-key>|bigmodel-coding-plan-api-key <api-key>]",
         };
       }
 

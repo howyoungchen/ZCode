@@ -1,3 +1,5 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
+import { ApiKeyAccessConfig, ProviderConfig, ProviderConfigService } from "@zcode/provider";
 export { ZCodeCliLoginError } from "./auth-login-contract.js";
 export type {
   CodingPlanProviderId,
@@ -29,9 +31,9 @@ import {
   createSharedZCodeCredentialStore,
   createCliOAuthClient,
   createCliOAuthPollToken,
+  exchangeZaiBusinessToken,
   openUrlInBrowser,
   SHARED_ZCODE_CREDENTIAL_KEYS,
-  type CliOAuthClient,
   type SharedZCodeCredentialStore,
 } from "@zcode/adapters";
 import { createConfig } from "@zcode/adapters/config";
@@ -51,6 +53,9 @@ import {
 import {
   NodeModelSelectionConfigRepository,
   NodePersonalProviderConfigRepository,
+  NodeZCodeBuiltinProviderConfigSource,
+  ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE_ENV,
+  ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
   PERSONAL_PROVIDER_CONFIG_FILE_NAME,
   ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV,
 } from "@zcode/provider-node";
@@ -63,8 +68,8 @@ const DEFAULT_LOGIN_TIMEOUT_MS = 5 * 60 * 1_000;
 
 /**
  * Z.ai 与 BigModel 共用服务端轮询登录：init 拿授权地址，浏览器授权后轮询到 ready，
- * 再解析项目访问材料并写入凭据与默认模型。OAuth 登录不落盘派生 API Key，
- * 运行时按 `authSource: "oauth"` 用访问令牌换取请求凭据。
+ * 再校验项目访问权限并写入凭据与默认模型。Z.ai 在登录时用 OAuth token 换取并保存业务 token。
+ * 运行时直接用已保存的业务 token 申请项目访问令牌（PAT）。业务接口返回 401 时提示重新登录。
  */
 export async function loginZCodeCli(
   options: LoginZCodeCliOptions = {},
@@ -91,13 +96,19 @@ export async function loginZCodeCli(
     // Bug 原因：空库快照不访问系统库，库不可用要等用户完成授权、写入凭据时才暴露。
     // 授权前先确认写入能力，原始安全存储错误直接上抛，与已有会话时快照解密失败一致。
     await waitWithAbort(credentialStore.assertWritable(), signal);
-    const oauthClient = createOAuthClient(options, env);
+    const httpClient = options.httpClient ?? createDefaultHttpClient(env);
+    const oauthClient = createCliOAuthClient({
+      baseUrl:
+        options.baseUrl ??
+        buildZCodeEndpointUrls(resolveRuntimeZCodeEndpointOrigin(env)).apiBaseUrl,
+      providerId,
+      httpClient,
+    });
     const initData = await waitWithAbort(oauthClient.init({ pollToken }, { signal }), signal);
     // Bug 原因：旧逻辑用本机时间减服务端 expires_at，本机时钟偏快 X 秒时 300 秒的 flow 只剩
     // 300 − X 秒，偏快约 5 分钟以上就每次登录都超时。expires_at 与同一响应的 server_time 同属服务端
     // 时钟，相减得到与本机时钟无关的剩余寿命；服务端未返回 server_time 时退回本机时间。
-    const serverNowMs =
-      initData.server_time === undefined ? now() : initData.server_time * 1_000;
+    const serverNowMs = initData.server_time === undefined ? now() : initData.server_time * 1_000;
     const flowLifetimeMs = initData.expires_at * 1_000 - serverNowMs;
     const remainingMs = Math.min(deadlineMs - now(), flowLifetimeMs);
     if (remainingMs <= 0) throw timeoutError();
@@ -133,11 +144,18 @@ export async function loginZCodeCli(
         throw timeoutError();
       throw error;
     });
+    // 旧 CLI 落盘原始 OAuth token，新进程在它过期后无法换证。登录时换好业务 token，与桌面共用其存储语义。
+    const accessToken =
+      providerId === "zai"
+        ? await waitWithAbort(
+            exchangeZaiBusinessToken(httpClient, readyData.accessToken, signal),
+            signal,
+          )
+        : readyData.accessToken;
     const material = await waitWithAbort(
       resolveCodingPlanMaterial({
-        accessToken: readyData.accessToken,
-        env,
-        httpClient: options.httpClient,
+        accessToken,
+        httpClient,
         family: providerId,
         resolver: options.apiKeyResolver,
         signal,
@@ -159,7 +177,7 @@ export async function loginZCodeCli(
         if (providerId === "zai") {
           await credentialStore.saveZaiLoginCredentials(
             {
-              accessToken: readyData.accessToken,
+              accessToken,
               jwtToken: readyData.token,
               user: readyData.user,
             },
@@ -248,6 +266,7 @@ export async function configureCodingPlanApiKey(
   if (!apiKey) {
     throw new ZCodeCliLoginError("config_update_failed", "API key must not be empty.");
   }
+  if (!forkFeatures.officialAccount) return configurePersonalCodingPlanApiKey(options, apiKey);
   const credentialStore =
     options.credentialStore ?? createSharedZCodeCredentialStore({ env: options.env });
   // 手填 Key 也可能等待配置锁；必须沿用入口代次，避免恢复后仍提交旧默认模型。
@@ -270,17 +289,49 @@ export async function configureCodingPlanApiKey(
   };
 }
 
-function createOAuthClient(options: LoginZCodeCliOptions, env: EnvRecord): CliOAuthClient {
-  return createCliOAuthClient({
-    baseUrl:
-      options.baseUrl ?? buildZCodeEndpointUrls(resolveCliZCodeEndpointOrigin(env)).apiBaseUrl,
-    providerId: options.providerId ?? "zai",
-    httpClient: options.httpClient ?? createDefaultHttpClient(env),
+async function configurePersonalCodingPlanApiKey(
+  options: ConfigureCodingPlanApiKeyOptions,
+  apiKey: string,
+): Promise<ConfigureCodingPlanApiKeyResult> {
+  const env = options.env ?? process.env;
+  const builtinFile =
+    env[ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE_ENV]?.trim() ||
+    env[ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV]?.trim();
+  const configPath =
+    options.personalProviderConfigPath ?? env[ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]?.trim();
+  if (!builtinFile || !configPath) {
+    throw new ZCodeCliLoginError("config_update_failed", "Provider configuration paths are missing.");
+  }
+  const builtinSource = new NodeZCodeBuiltinProviderConfigSource({
+    bundledFilePath: builtinFile,
+    watch: false,
   });
-}
-
-function resolveCliZCodeEndpointOrigin(env: EnvRecord): string {
-  return resolveRuntimeZCodeEndpointOrigin(env);
+  const personalRepository = new NodePersonalProviderConfigRepository({
+    filePath: configPath,
+    importLegacy: () => readLegacyCliPersonalProviderConfig({}),
+    pollingIntervalMs: false,
+  });
+  const selections = new NodeModelSelectionConfigRepository({ personalRepository });
+  try {
+    const configService = new ProviderConfigService({ zcodeBuiltinSource: builtinSource, personalRepository });
+    const templateId = `${options.providerId}-api`;
+    const builtin = await builtinSource.read();
+    const modelId = builtin.providerTemplates?.get(templateId)?.config.builtinModelIds?.[0];
+    if (!modelId) throw new ZCodeCliLoginError("config_update_failed", "API Key template is missing.");
+    // 手动 Key 的旧入口会写账号投影；关闭账号装配后改用与设置页相同的 Personal 模板。
+    const { providerId } = await configService.createPersonalProvider({
+      templateId,
+      initialConfig: new ProviderConfig({
+        access: new ApiKeyAccessConfig({ type: "zhipu-coding-plan-api-key", apiKey }),
+      }),
+    });
+    await selections.saveConfiguredDefault({ providerId, modelId });
+    return { configPath, model: `${providerId}/${modelId}`, providerId: options.providerId };
+  } finally {
+    selections.dispose();
+    personalRepository.dispose();
+    builtinSource.dispose();
+  }
 }
 
 function createDefaultHttpClient(env: EnvRecord) {
@@ -296,17 +347,13 @@ function createDefaultHttpClient(env: EnvRecord) {
 
 async function resolveCodingPlanMaterial(input: {
   accessToken: string;
-  env: EnvRecord;
-  httpClient?: Parameters<typeof createCodingPlanApiKeyResolver>[0]["httpClient"];
+  httpClient: Parameters<typeof createCodingPlanApiKeyResolver>[0]["httpClient"];
   family: CodingPlanProviderId;
   signal?: AbortSignal;
   resolver?: ReturnType<typeof createCodingPlanApiKeyResolver>;
 }) {
   const resolver =
-    input.resolver ??
-    createCodingPlanApiKeyResolver({
-      httpClient: input.httpClient ?? createDefaultHttpClient(input.env),
-    });
+    input.resolver ?? createCodingPlanApiKeyResolver({ httpClient: input.httpClient });
   return resolver.resolveMaterial(
     {
       accessToken: input.accessToken,

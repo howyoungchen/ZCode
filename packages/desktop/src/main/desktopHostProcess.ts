@@ -1,4 +1,4 @@
-import type { HostQuitBlocker } from "@zcode/shared";
+import type { BrowserBackendDescriptor, HostQuitBlocker } from "@zcode/shared";
 import {
   createSystemCredentialCipher,
   executeCredentialCipherRequest,
@@ -17,6 +17,7 @@ import {
   type HostAgentProcessReadyResponse,
   type HostAgentProcessSpawnedResponse,
   type HostCuaOperationStateResponse,
+  type HostDataBaseDirUpdateResult,
   type ProviderProvisioningLaneStatus,
   type RemoteTarget,
   type TaskRealtimeHostDeliveryKind,
@@ -82,6 +83,7 @@ export interface WindowBootstrapOptions {
 
 export interface HostInitMessage {
   browserBackendIdentity?: { id: string; generation: number };
+  browserExtensionBackends?: BrowserBackendDescriptor[];
   type: typeof HostMessageTypes.InitLocal;
   hostId?: string;
   databaseStartupId?: string;
@@ -187,6 +189,10 @@ export function spawnHostProcess(
     hostRunningTaskCountMap: Map<ElectronUtilityProcess, number>;
     /** 每个 Host 当前阻止退出的事项（docs/git/worktree.md §6.4）；空集合时删除条目。 */
     hostQuitBlockersMap: Map<ElectronUtilityProcess, HostQuitBlocker[]>;
+    onDataBaseDirUpdateResult?: (
+      child: ElectronUtilityProcess,
+      result: HostDataBaseDirUpdateResult,
+    ) => void;
     onWorkspaceRunningTaskCountChanged?: (
       child: ElectronUtilityProcess,
       event: {
@@ -326,6 +332,11 @@ export function spawnHostProcess(
   child.on("message", (message: unknown) => {
     const result = hostResponseMessageSchema.safeParse(message);
     if (!result.success) {
+      return;
+    }
+
+    if (result.data.type === HostResponseTypes.DataBaseDirUpdateResult) {
+      dependencies.onDataBaseDirUpdateResult?.(child, result.data);
       return;
     }
 

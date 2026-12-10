@@ -1,3 +1,4 @@
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { basename, join } from "node:path";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 
@@ -97,6 +98,7 @@ export function createFeedbackService(options: CreateFeedbackServiceOptions): IF
   // 已登录只带 JWT，未登录只带 access token。两者都没有时调用方不能发请求：
   // 服务端会把不带凭证的请求按通参里的 X-Device-Mid 当成旧版身份。
   async function loadRequestAuth(): Promise<FeedbackRequestAuth | undefined> {
+    if (!forkFeatures.cloudFeedback) return undefined;
     const jwtToken = await loadCredential(ZCODE_JWT_TOKEN_KEY);
     if (jwtToken) {
       return userRequestAuth(jwtToken);
@@ -183,6 +185,7 @@ export function createFeedbackService(options: CreateFeedbackServiceOptions): IF
 
   return {
     create: async (input, createOptions) => {
+      if (!forkFeatures.cloudFeedback) throw new Error("cloud-feedback.disabled");
       const device = input.device ?? buildDeviceSnapshot();
       const operationId = createOptions?.operationId?.trim();
       const controller = new AbortController();

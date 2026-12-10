@@ -1,3 +1,5 @@
+export const OFFICIAL_SITE_PLUGIN_ID = "zcode-site@zcode-plugins-official";
+
 export interface ForkFeatures {
   readonly officialAccount: boolean;
   readonly codingPlan: boolean;
@@ -12,6 +14,8 @@ export interface ForkFeatures {
   readonly relayRemoteControl: boolean;
   readonly forceUpdate: boolean;
   readonly officialAutoUpdate: boolean;
+  readonly officialSourceServerDownloads: boolean;
+  readonly officialSitePlugin: boolean;
   readonly remoteFeatureRollouts: boolean;
   readonly windowsComputerUse: boolean;
   readonly dynamicWorkflowDefaultMode: "disabled" | "onDemand" | "alwaysOn";
@@ -32,6 +36,8 @@ export const forkFeatures: ForkFeatures = Object.freeze({
   relayRemoteControl: false,
   forceUpdate: false,
   officialAutoUpdate: false,
+  officialSourceServerDownloads: false,
+  officialSitePlugin: false,
   remoteFeatureRollouts: false,
   windowsComputerUse: true,
   dynamicWorkflowDefaultMode: "onDemand",

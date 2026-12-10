@@ -21,11 +21,15 @@ import {
   IMemoryService,
   IOutputStyleService,
   ISettingsSyncService,
+  IManagedWorktreeInventoryService,
   type IServiceAccessor,
   type ModelSelectionView,
   type ServiceDescriptor,
 } from "@zcode/services";
-import type { SourceServerConnectionState } from "@zcode/shared";
+import {
+  MANAGED_WORKTREE_UNSUPPORTED_DEVICE_ERROR,
+  type SourceServerConnectionState,
+} from "@zcode/shared";
 
 export function shouldDetachSourceSettingsAttachment(state: SourceServerConnectionState): boolean {
   // 只有 online generation 可继续服务设置，updating 也可能已经 dispose 旧连接。
@@ -58,8 +62,31 @@ function projectSourceSettingsModelCatalog(view: ModelSelectionView): ModelSelec
 }
 
 /** 发布目标设备的用户设置服务和子智能体模型目录。 */
+const rejectUnsupportedDevice = async (): Promise<never> => {
+  throw new Error(MANAGED_WORKTREE_UNSUPPORTED_DEVICE_ERROR);
+};
+
+/** 远端没有声明 managedWorktrees 能力（旧版本 Core）时的 inventory：读写一律报"设备不支持"。 */
+const UNSUPPORTED_DEVICE_INVENTORY: IManagedWorktreeInventoryService = {
+  listWorktrees: rejectUnsupportedDevice,
+  measureWorktree: rejectUnsupportedDevice,
+  removeWorktree: rejectUnsupportedDevice,
+  pruneWorktrees: rejectUnsupportedDevice,
+  onDidChangeWorktrees: Event.None,
+};
+
+/**
+ * Source settings attachment 只暴露 skills/MCP/plugins/hooks/settings-sync 等远端配置面。
+ * 模型 Provider 设置永远绑定本地 Environment，远端 Provider 事实只经 Provisioning 单向下发，
+ * model-selection 只投影目标目录，凭据与 Provider 写入仍由各自服务持有。
+ *
+ * managedWorktreeInventory 是该设备物理连接上的 inventory 代理，只在握手声明 managedWorktrees 时存在。
+ * 设置页 Worktrees 总是经这个频道读取（docs/git/worktree.md §6.1）：renderer 从端口得不到设备能力，
+ * 向未注册的频道发请求要等超时才失败，所以没有能力时注册"设备不支持"的实现。
+ */
 export function createSourceSettingsServiceCollection(
   services: IServiceAccessor | ServiceCollection,
+  managedWorktreeInventory?: IManagedWorktreeInventoryService,
 ): ServiceCollection {
   const read = <T>(descriptor: ServiceDescriptor<T>, get: (accessor: IServiceAccessor) => T): T =>
     services instanceof ServiceCollection ? services.get(descriptor) : get(services);
@@ -145,5 +172,9 @@ export function createSourceSettingsServiceCollection(
     .register(
       ISettingsSyncService,
       read(ISettingsSyncService, (accessor) => accessor.settingsSyncService),
+    )
+    .register(
+      IManagedWorktreeInventoryService,
+      managedWorktreeInventory ?? UNSUPPORTED_DEVICE_INVENTORY,
     );
 }

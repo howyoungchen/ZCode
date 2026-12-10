@@ -14,8 +14,8 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu.js";
 import { FileApplicationIcon } from "@/file-menu/FileApplicationIcon.js";
-import { DefaultFileApplicationLabel } from "@/file-menu/DefaultFileApplicationLabel.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import { getEditorDisplayName } from "@/lib/openWithEditors.js";
 
 interface ApplicationItem {
   id: string;
@@ -38,8 +38,6 @@ export function FileApplicationSubmenu<T extends ApplicationItem>({
   loading = false,
   disabled = false,
   variant = "dropdown",
-  keepTrigger = false,
-  onOpenDefault,
   onSelect,
   label,
 }: {
@@ -47,8 +45,6 @@ export function FileApplicationSubmenu<T extends ApplicationItem>({
   loading?: boolean;
   disabled?: boolean;
   variant?: "dropdown" | "context";
-  keepTrigger?: boolean;
-  onOpenDefault?: () => void;
   onSelect: (application: T) => void;
   label?: string;
 }) {
@@ -60,8 +56,7 @@ export function FileApplicationSubmenu<T extends ApplicationItem>({
       ),
     [applications],
   );
-  const unavailable = !loading && sorted.length === 0 && !onOpenDefault;
-  if (!keepTrigger && unavailable) return null;
+  if (!loading && sorted.length === 0) return null;
   const Sub = variant === "context" ? ContextMenuSub : DropdownMenuSub;
   const Trigger = variant === "context" ? ContextMenuSubTrigger : DropdownMenuSubTrigger;
   const Content = variant === "context" ? ContextMenuSubContent : DropdownMenuSubContent;
@@ -71,11 +66,7 @@ export function FileApplicationSubmenu<T extends ApplicationItem>({
     2 * (CONTENT_PADDING + CONTENT_BORDER) + (scrollable ? SCROLL_HINT_HEIGHT + ROW_GAP : 0);
   return (
     <Sub>
-      <Trigger
-        className="file-application-more-trigger"
-        data-file-application-context-trigger={keepTrigger ? "" : undefined}
-        disabled={disabled || unavailable}
-      >
+      <Trigger className="file-application-more-trigger" disabled={disabled}>
         <AppWindow aria-hidden="true" className="size-4" />
         {label ?? intl.formatMessage({ id: "chat.previewCards.openWith" })}
       </Trigger>
@@ -108,8 +99,11 @@ export function FileApplicationSubmenu<T extends ApplicationItem>({
                   applicationId={application.id}
                   iconDataUrl={application.iconDataUrl}
                 />
-                <span className="min-w-0 flex-1 truncate" title={application.name}>
-                  {application.name}
+                <span
+                  className="min-w-0 flex-1 truncate"
+                  title={getEditorDisplayName(application, intl)}
+                >
+                  {getEditorDisplayName(application, intl)}
                 </span>
                 {application.isDefault && (
                   <span className="shrink-0 text-ui-sm text-foreground-subtlest">
@@ -119,16 +113,8 @@ export function FileApplicationSubmenu<T extends ApplicationItem>({
               </Item>
             ))
           ) : (
-            <Item
-              disabled={loading || !onOpenDefault}
-              className="h-7 min-h-7"
-              onSelect={onOpenDefault}
-            >
-              {loading ? (
-                intl.formatMessage({ id: "common.loading" })
-              ) : (
-                <DefaultFileApplicationLabel />
-              )}
+            <Item disabled className="h-7 min-h-7">
+              {intl.formatMessage({ id: "common.loading" })}
             </Item>
           )}
         </div>

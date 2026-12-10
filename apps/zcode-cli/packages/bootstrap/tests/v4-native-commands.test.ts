@@ -2107,3 +2107,8 @@ describe("supports 分流", () => {
     expect(executor.supports("unknownCommand" as never)).toBe(false);
   });
 });
+
+vi.mock("@zcode/shared/fork-edition", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@zcode/shared/fork-edition")>();
+  return { ...original, forkFeatures: { ...original.forkFeatures, highspeed: true, offPeak: true } };
+});

@@ -28,7 +28,9 @@ import {
   buildSshRemoteHostKey,
   createUuid,
   parseRemoteWorkspaceIdentity,
+  REMOTE_WORKSPACE_BIND_SESSION_MISSING_ERROR_CODE,
   stripRemoteTargetSecrets,
+  type PublicZCodeErrorCode,
 } from "@zcode/shared";
 import type { IServiceAccessor } from "@zcode/services";
 import {
@@ -80,6 +82,22 @@ import { loadConnectionProfileCredentials } from "@/root/reconnectRemoteWorkspac
 import type { WorkspacePersistenceGate } from "@/hooks/useTabPersistence.js";
 
 export { reconnectRemoteWorkspaceHistoryEntry };
+
+/**
+ * 远程 workspace 链路的失败：`code` 是公开错误码，给用户看的文字由显示层按码翻译
+ * （formatRemoteWorkspaceActionError / formatRemoteConnectionError）；message 只是排查用的技术描述，
+ * 会出现在连接向导的「详情」和日志里。
+ *
+ * Bug 原因：这里原来直接 `throw new Error("远程 workspace session 不存在: …")` 等中文，连接向导
+ * 和新建任务的 toast 把 message 原样显示，英文等界面也看到中文。
+ */
+function remoteWorkspaceError(
+  code: PublicZCodeErrorCode,
+  message: string,
+  retryable: boolean,
+): Error & { code: PublicZCodeErrorCode; retryable: boolean } {
+  return Object.assign(new Error(message), { code, retryable });
+}
 
 export function updateRemoteWorkspaceRecoveringKeys(
   currentKeys: string[],
@@ -161,7 +179,11 @@ export async function bindRemoteWorkspaceContextAndGetSession(params: {
   workspacePurpose?: "project" | "conversation";
 }): Promise<RemoteWorkspaceSession> {
   if (!getRemoteWorkspaceSession(params.sessionId)) {
-    throw new Error(`远程 workspace session 不存在: ${params.sessionId}`);
+    throw remoteWorkspaceError(
+      REMOTE_WORKSPACE_BIND_SESSION_MISSING_ERROR_CODE,
+      `Remote workspace session not found: ${params.sessionId}`,
+      true,
+    );
   }
   const binding = await params.platform.bindRemoteWorkspaceSessionContext?.({
     remoteSessionId: params.sessionId,
@@ -173,14 +195,22 @@ export async function bindRemoteWorkspaceContextAndGetSession(params: {
   // bind 前捕获的对象仍指向 A，因此必须在 ready ACK 后按 sessionId 重新读取当前 services。
   const currentSession = getRemoteWorkspaceSession(params.sessionId);
   if (!currentSession) {
-    throw new Error(`远程 workspace session 不存在: ${params.sessionId}`);
+    throw remoteWorkspaceError(
+      REMOTE_WORKSPACE_BIND_SESSION_MISSING_ERROR_CODE,
+      `Remote workspace session not found: ${params.sessionId}`,
+      true,
+    );
   }
   const workspaceIdentity =
     binding?.workspaceIdentity?.trim() ||
     currentSession.workspaceIdentity?.trim() ||
     params.workspaceIdentity?.trim();
   if (!workspaceIdentity) {
-    throw new Error(`远程 workspace bind 未返回权威 identity: ${params.sessionId}`);
+    throw remoteWorkspaceError(
+      REMOTE_WORKSPACE_BIND_SESSION_MISSING_ERROR_CODE,
+      `Remote workspace bind returned no authoritative identity: ${params.sessionId}`,
+      true,
+    );
   }
   return {
     ...currentSession,
@@ -293,7 +323,11 @@ export async function reconnectRemoteWorkspaceByKey({
     (entry) => buildWorkspaceSessionKey(entry) === workspaceKey,
   );
   if (!sessionEntry) {
-    throw new Error(`远程 workspace 不在当前窗口中，无法重连: ${workspaceKey}`);
+    throw remoteWorkspaceError(
+      "remote-connection-unknown",
+      `Remote workspace is not open in this window and cannot be reconnected: ${workspaceKey}`,
+      false,
+    );
   }
 
   await runReconnectRemoteWorkspace(sessionEntry, options);
@@ -806,7 +840,11 @@ export async function selectRemoteWorkspaceProjectFromDialog({
   if (!remoteTarget) {
     // 手机 web relay 复用 remote session store 只做服务路由，没有本地可重连 target。
     // 远程历史的选目录/持久化流程必须有 target，缺失时直接阻断，避免把无 target 的桥接 session 写进历史。
-    throw new Error(`远程 workspace session 缺少连接目标: ${sessionId}`);
+    throw remoteWorkspaceError(
+      "remote-connection-unknown",
+      `Remote workspace session has no connection target: ${sessionId}`,
+      false,
+    );
   }
 
   // Bug 原因：项目已经给出 Host 的 cwd/identity，再 realpath 会将路径别名拆成两个 scope。
@@ -1144,21 +1182,16 @@ export function useRemoteWorkspaceHistory({
   // R3 只允许每个 stable workspace 在本次 Renderer 生命周期尝试一次；同时复用旧 ref hook slot，
   // 避免 Fast Refresh 把后续 useState 落到历史 useRef 位置。不能按 Source 去重，否则 active-first
   // 首帧只恢复一个 tab 时，会永久漏掉稍后进入 TabStore 的同 Source sibling。
-  const remoteStartupReconnectRefreshCompatibilityRef = useRef<
-    Set<string> | RemoteWorkspaceReconnectRendererState
-  >(new Set());
-  const remoteWorkspaceReconnectRendererState =
-    remoteStartupReconnectRefreshCompatibilityRef.current instanceof Set
-      ? {
-          attemptedWorkspaceKeys: remoteStartupReconnectRefreshCompatibilityRef.current,
-          currentRendererDisconnectedSourceServerIds: new Set<string>(),
-          pendingTerminallyDisconnectedSourceServerIds: new Set<string>(),
-          observedOnlineSourceServerIds: new Set<string>(),
-        }
-      : remoteStartupReconnectRefreshCompatibilityRef.current;
-  // 复用历史 ref hook slot，避免新增 useRef 破坏 Fast Refresh 的 Hook 顺序；扩展出的状态
-  // 只属于当前 Renderer 生命周期，不会把 failed history 持久化成自动恢复资格。
-  remoteStartupReconnectRefreshCompatibilityRef.current = remoteWorkspaceReconnectRendererState;
+  const reconnectRendererStateRef = useRef<RemoteWorkspaceReconnectRendererState | null>(null);
+  const previousReconnectState = reconnectRendererStateRef.current;
+  if (previousReconnectState === null || previousReconnectState instanceof Set) {
+    reconnectRendererStateRef.current = {
+      attemptedWorkspaceKeys: previousReconnectState ?? new Set<string>(),
+      currentRendererDisconnectedSourceServerIds: new Set<string>(),
+      pendingTerminallyDisconnectedSourceServerIds: new Set<string>(),
+      observedOnlineSourceServerIds: new Set<string>(),
+    };
+  }
   const {
     logsByWorkspaceKey: reconnectingRemoteWorkspaceLogsByWorkspaceKey,
     resetLogsForWorkspaceKey,
@@ -1235,7 +1268,13 @@ export function useRemoteWorkspaceHistory({
 
         if (Date.now() - startedAt >= 3000) {
           window.clearInterval(pollTimer);
-          reject(new Error(`等待远程 workspace session 就绪超时: ${sessionId}`));
+          reject(
+            remoteWorkspaceError(
+              "remote-connection-timeout",
+              `Timed out waiting for remote workspace session to become ready: ${sessionId}`,
+              true,
+            ),
+          );
         }
       }, 50);
     });
@@ -1353,7 +1392,11 @@ export function useRemoteWorkspaceHistory({
         const boundWorkspacePath = remoteSession.workspacePath ?? workspacePath;
         const boundWorkspaceIdentity = remoteSession.workspaceIdentity;
         if (!boundWorkspaceIdentity) {
-          throw new Error(`远程 workspace bind 缺少 stable identity: ${sessionId}`);
+          throw remoteWorkspaceError(
+            REMOTE_WORKSPACE_BIND_SESSION_MISSING_ERROR_CODE,
+            `Remote workspace bind returned no stable identity: ${sessionId}`,
+            true,
+          );
         }
         return {
           workspacePath: boundWorkspacePath,
@@ -1524,6 +1567,8 @@ export function useRemoteWorkspaceHistory({
     if (!canUseRemoteWorkspace || remoteWorkspaceSessions.length === 0 || !sourceManagement) {
       return;
     }
+    // 重连记录由 Renderer 的 ref 持有，普通渲染不应重新订阅 Source 状态。
+    const reconnectState = reconnectRendererStateRef.current!;
     let disposed = false;
     let observedManagementGeneration = 0;
     const sourceStateByProfileId = new Map<
@@ -1538,7 +1583,6 @@ export function useRemoteWorkspaceHistory({
       );
     const updateObservedSourceAvailability = () => {
       const onlineSourceServerIds = collectOnlineSourceServerIds();
-      const reconnectState = remoteWorkspaceReconnectRendererState;
       reconnectState.observedOnlineSourceServerIds = onlineSourceServerIds;
       for (const sourceServerId of reconnectState.pendingTerminallyDisconnectedSourceServerIds) {
         if (onlineSourceServerIds.has(sourceServerId)) continue;
@@ -1583,7 +1627,7 @@ export function useRemoteWorkspaceHistory({
       }
     };
     const attemptReconnect = () => {
-      const attemptedWorkspaceKeys = remoteWorkspaceReconnectRendererState.attemptedWorkspaceKeys;
+      const attemptedWorkspaceKeys = reconnectState.attemptedWorkspaceKeys;
       const groups = collectStartupRemoteWorkspaceReconnectGroups({
         manuallyOpeningWorkspaceTabId: manuallyOpeningWorkspaceTabIdRef.current,
         sessions: remoteWorkspaceSessionsRef.current,
@@ -1591,15 +1635,13 @@ export function useRemoteWorkspaceHistory({
         attemptedWorkspaceKeys,
         onlineSourceServerIds: collectOnlineSourceServerIds(),
         currentRendererDisconnectedSourceServerIds:
-          remoteWorkspaceReconnectRendererState.currentRendererDisconnectedSourceServerIds,
+          reconnectState.currentRendererDisconnectedSourceServerIds,
         pendingTerminallyDisconnectedSourceServerIds:
-          remoteWorkspaceReconnectRendererState.pendingTerminallyDisconnectedSourceServerIds,
+          reconnectState.pendingTerminallyDisconnectedSourceServerIds,
       });
       if (groups.length === 0) return;
       for (const group of groups) {
-        remoteWorkspaceReconnectRendererState.currentRendererDisconnectedSourceServerIds.delete(
-          group.sourceServerId,
-        );
+        reconnectState.currentRendererDisconnectedSourceServerIds.delete(group.sourceServerId);
         for (const entry of group.entries) {
           attemptedWorkspaceKeys.add(buildWorkspaceSessionKey(entry));
         }
@@ -1699,7 +1741,7 @@ export function useRemoteWorkspaceHistory({
         state: delta.state,
         onlineSourceServerIds: collectOnlineSourceServerIds(),
         sessions: remoteWorkspaceSessionsRef.current,
-        attemptedWorkspaceKeys: remoteWorkspaceReconnectRendererState.attemptedWorkspaceKeys,
+        attemptedWorkspaceKeys: reconnectState.attemptedWorkspaceKeys,
       });
     });
     const directorySubscription = sourceManagement.onDidChangeDirectory?.(() => {
@@ -2106,23 +2148,18 @@ export function useRemoteWorkspaceHistory({
 
       // Bug 根因：terminal close 可能先于 Source offline 到达；旧 online 快照不能立即撤销断开。
       // 先等待权威 Source 离开 online，下一次 online 才允许重置该 Source 的尝试记录并恢复。
+      const reconnectState = reconnectRendererStateRef.current!;
       for (const tab of matchedTabs) {
         const identity = tab.workspaceIdentity
           ? parseRemoteWorkspaceIdentity(tab.workspaceIdentity)
           : null;
         if (identity?.kind === "server" && identity.sourceServerId) {
-          if (
-            remoteWorkspaceReconnectRendererState.observedOnlineSourceServerIds.has(
-              identity.sourceServerId,
-            )
-          ) {
-            remoteWorkspaceReconnectRendererState.pendingTerminallyDisconnectedSourceServerIds.add(
+          if (reconnectState.observedOnlineSourceServerIds.has(identity.sourceServerId)) {
+            reconnectState.pendingTerminallyDisconnectedSourceServerIds.add(
               identity.sourceServerId,
             );
           } else {
-            remoteWorkspaceReconnectRendererState.currentRendererDisconnectedSourceServerIds.add(
-              identity.sourceServerId,
-            );
+            reconnectState.currentRendererDisconnectedSourceServerIds.add(identity.sourceServerId);
           }
         }
       }

@@ -19,7 +19,7 @@ flowchart LR
 
 ## 挂钩与配置
 
-- `desktop/src/main/index.ts` 在 `forceUpdateGuard.ts` 调用前读取 `forceUpdate`。`singleFeatureRollout.ts`、Desktop Context Prompt、Renderer Action Trace 与客户端特性读取使用本地快照。常规更新继续由已有构建配置管理。
+- `desktop/src/main/index.ts` 在 `forceUpdateGuard.ts` 调用前读取 `forceUpdate`。`singleFeatureRollout.ts`、Desktop Context Prompt、客户端特性读取使用本地快照。官方自动更新及待安装包恢复由 `officialAutoUpdate` 关闭。用户可主动安装同发行包。
 - `dynamic-workflow-feature.ts` 提供通用版 `onDemand` 缺省值。已有动态工作流本地覆盖、`ISettingService` 的 `dynamicWorkflowMode` 和 Host 同步保持各自优先级。UI 与 Host 可独立于套餐服务工作。
 - `bash.ts`、`bash-command-parser.ts`、`node-execution-adapter.ts`、`bash-prompt.ts` 移除专门的工作区 `adb` 检查、解析与路径替换。Shell 通过既有 cwd、环境、解析及执行规则处理命令。Android 插件接受用户通过 `ANDROID_PLUGIN_SDK_PATH` 显式配置的工作区 SDK 中的 `adb`，自动查找仍校验项目外路径。插件的 JDK 与其他工具沿用各自规则。
 - `guarded` 的危险命令确认、`bash-semantics.ts` 对前台 `sleep >= 25s` 的现有规则和 `webfetch-egress-guard.ts` 的 SSRF 校验保留。
@@ -32,3 +32,9 @@ flowchart LR
 - 运行 `pnpm architecture:check --changed`、`pnpm typecheck`、`pnpm lint` 并复核 React Hooks 诊断。
 
 Android 插件统一去除 SDK 配置前后的空白。只有插件中显式选择的 SDK 可位于工作区，并将其已验证的 platform-tools 暴露给 ADB。自动发现、其他工具路径与 JDK 继续校验工作区边界。Agent 的安装检查复用启动 cwd 选择，Windows 脚本覆写由命令解释器启动。
+
+## 官方运行能力
+
+历史高速卡模型和专有字段仍可解码。Host 和 CLI 在实际选模、命令提升及重放阶段拒绝已关闭的专有执行。自定义模型依照 Provider 身份判断。普通自动化继续注册 `Cron*` 工具，云端闲时模型、工具和推荐隔离。
+
+`officialSitePlugin` 同时关闭官方 Sites 随包目录、命令和认证端点。旧安装与会话恢复沿用同一边界。通用插件、用户配置及 MCP 保留。

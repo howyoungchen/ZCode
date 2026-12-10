@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- 桌面窗口 chrome、webview 安全策略和 popup 路由共享同一 BrowserWindow 生命周期上下文。 */
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { app, BrowserWindow, Menu, nativeImage, nativeTheme, screen, shell } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -34,6 +35,7 @@ import {
   resolveDesktopZoomLevelFromFactor,
 } from "./desktopZoom.js";
 import { resolveDesktopWindowChromeState } from "./desktopWindowChromeState.js";
+import { attachLinuxWindowTransformState, isWindowTransforming } from "./desktopWindowTransform.js";
 import {
   MIN_DESKTOP_WINDOW_HEIGHT,
   MIN_DESKTOP_WINDOW_WIDTH,
@@ -80,7 +82,8 @@ function isCodingPlanEmbeddedWebviewSrc(src: string | undefined): boolean {
     ) {
       return false;
     }
-    if (url.pathname !== "/coding-plan") return false;
+    // 加油包是独立入口；此前只匹配套餐页，导致它未装载支付完成/关闭桥。
+    if (url.pathname !== "/coding-plan" && url.pathname !== "/coding-plan/credits") return false;
     const embedded = url.searchParams.get("embedded");
     return embedded === "app";
   } catch {
@@ -204,7 +207,12 @@ function syncDesktopWindowChromeState(targetWindow: BrowserWindow) {
 
   targetWindow.webContents.send(
     PlatformChannels.DesktopWindowChromeStateChanged,
-    resolveDesktopWindowChromeState(targetWindow.isMaximized()),
+    resolveDesktopWindowChromeState(
+      targetWindow.isMaximized(),
+      undefined,
+      undefined,
+      isWindowTransforming(targetWindow),
+    ),
   );
 }
 
@@ -702,6 +710,8 @@ export function createBrowserWindow(options: {
   });
   win.on("maximize", () => syncDesktopWindowChromeState(win));
   win.on("unmaximize", () => syncDesktopWindowChromeState(win));
+  // Linux：拖动 / 缩放期间外壳临时加 clip-path 兜底圆角（见 desktopWindowTransform.ts）
+  attachLinuxWindowTransformState(win, () => syncDesktopWindowChromeState(win));
   attachWindowsWindowRepaint(win);
   // will-attach 与 did-attach 按顺序配对；队列元素记录 guest 种类，did-attach 据此分派策略。
   const pendingWebviewGuestKinds: Array<
@@ -759,6 +769,10 @@ export function createBrowserWindow(options: {
       return;
     }
     const isCodingPlanWebview = isCodingPlanEmbeddedWebviewSrc(targetUrl);
+    if (isCodingPlanWebview && !forkFeatures.codingPlan) {
+      event.preventDefault();
+      return;
+    }
     webPreferences.preload = isCodingPlanWebview
       ? codingPlanWebviewPreloadPath
       : embeddedBrowserJavaScriptDialogPreloadPath;

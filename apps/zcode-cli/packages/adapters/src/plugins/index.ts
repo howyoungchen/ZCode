@@ -1,3 +1,4 @@
+import { forkFeatures, OFFICIAL_SITE_PLUGIN_ID } from "@zcode/shared/fork-edition";
 import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type {
@@ -203,7 +204,7 @@ export class NodePluginAdapter implements PluginPort {
     for (const candidate of candidates) {
       throwIfAborted(options);
       const loaded = await loadPlugin(candidate, diagnostics, materials);
-      if (!loaded) continue;
+      if (!loaded || (!forkFeatures.officialSitePlugin && loaded.id === OFFICIAL_SITE_PLUGIN_ID)) continue;
       // 内置（官方）插件被「卸载」后只在 user config 写 suppressedBuiltins 标记。这里在发现层
       // 用插件的权威 id（manifest 名 @ marketplace）过滤，不依赖缓存文件是否已被物理删除——
       // 这样即便 app 升级遗留了旧版本缓存目录、或会话内 facade 持有过时配置，被卸载的内置插件
@@ -479,6 +480,7 @@ export async function resolvePluginSkillRoots(
   input: { diagnostics: PluginDiagnostic[]; loaded: LoadedPlugin },
   priority: number,
 ): Promise<SkillRoot[]> {
+  if (!forkFeatures.officialSitePlugin && input.loaded.id === OFFICIAL_SITE_PLUGIN_ID) return [];
   await warnEmptyDeclaredSkillRoots(input);
   return await resolveComponentRoots("skills", input, priority);
 }
