@@ -1436,6 +1436,7 @@ export function createLocalServices(options: {
     });
   let invalidateProjectTokens = () => {};
   let invalidatePluginUiAccounts: (() => void) | undefined;
+  const syncOfficialAccount = forkFeatures.officialAccount || forkFeatures.codingPlan;
   const provisioningOAuthKeys = new Set<string>(PROVIDER_PROVISIONING_OAUTH_CREDENTIAL_KEYS);
   const credentialCipherProvider =
     options.credentialCipherProvider ??
@@ -1446,16 +1447,16 @@ export function createLocalServices(options: {
       if (operation === "recover") {
         invalidatePluginUiAccounts?.();
         invalidateProjectTokens();
-        options.onProviderProvisioningSourceChanged?.("credential");
+        if (syncOfficialAccount) options.onProviderProvisioningSourceChanged?.("credential");
         return;
       }
       if (
         keys.some((key) => key === "oauth:active_provider" || /^oauth:[^:]+:user_info$/.test(key))
       )
         invalidatePluginUiAccounts?.();
-      if (keys.some((key) => provisioningOAuthKeys.has(key))) invalidateProjectTokens();
       if (keys.some((key) => provisioningOAuthKeys.has(key))) {
-        options.onProviderProvisioningSourceChanged?.("credential");
+        invalidateProjectTokens();
+        if (syncOfficialAccount) options.onProviderProvisioningSourceChanged?.("credential");
       }
     },
   });
@@ -1741,11 +1742,15 @@ export function createLocalServices(options: {
     personalRepository: providerConfigRuntime.personalRepository,
   });
   const providerProvisioningSource = createProviderProvisioningSource({
-    cipherProvider: credentialCipherProvider,
     personalRepository: providerConfigRuntime.personalRepository,
-    settingService,
-    credentialFilePath: getCredentialsFilePath(),
     personalConfigFilePath: join(resolveAppConfigDir(), PERSONAL_PROVIDER_CONFIG_FILE_NAME),
+    accountSession: syncOfficialAccount
+      ? {
+          settingService,
+          credentialFilePath: getCredentialsFilePath(),
+          cipherProvider: credentialCipherProvider,
+        }
+      : undefined,
   });
   const providerProvisioningDisposers = [
     providerConfigRuntime.configService.onDidChange((reason) => {
@@ -1757,8 +1762,9 @@ export function createLocalServices(options: {
     }),
     settingService.onDidUpdate((event) => {
       if (
-        event.keys.includes("providerFamilyDomain") ||
-        event.keys.includes("providerFamilyConnectionSelections")
+        syncOfficialAccount &&
+        (event.keys.includes("providerFamilyDomain") ||
+          event.keys.includes("providerFamilyConnectionSelections"))
       ) {
         options.onProviderProvisioningSourceChanged?.("account-settings");
       }

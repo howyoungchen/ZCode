@@ -216,4 +216,46 @@ describe("OAuth provisioning runtime", () => {
       "manual:e2e:key": "e2e-manual",
     });
   });
+  it("通用版 Host 只下发 Personal 配置，并清除目标此前接收的账号状态", async function () {
+    this.timeout(90_000);
+    const desktop = new Runtime(join(root, "generic-desktop"));
+    try {
+      await desktop.call("seed", { values: primary });
+      await target.call("apply", {
+        envelope: {
+          ...(await desktop.call("source", { syncId: "e2e-before-generic-desktop" })),
+          accountSettings: {
+            providerFamilyDomain: "bigmodel",
+            providerFamilyConnectionSelections: { bigmodel: { kind: "individual-coding-plan" } },
+          },
+        },
+      });
+      expect(await target.call("read", { keys: ["oauth:linked_bigmodel"] })).toEqual({
+        "oauth:linked_bigmodel": primary["oauth:linked_bigmodel"],
+      });
+      const envelope = await desktop.call("desktop-source", { syncId: "e2e-generic-desktop" });
+      expect(envelope.credentials.length).toBe(0);
+      expect(envelope).toMatchObject({
+        accountSettings: { providerFamilyDomain: null, providerFamilyConnectionSelections: {} },
+        personalConfig: {
+          defaultModelSelection: { providerId: "e2e-manual", modelId: "e2e-model" },
+        },
+      });
+      expect(await target.call("apply", { envelope })).toMatchObject({
+        status: "applied",
+        credentialCount: 0,
+      });
+      expect(await target.call("source", { syncId: "e2e-observe-target" })).toMatchObject({
+        accountSettings: envelope.accountSettings,
+        personalConfig: envelope.personalConfig,
+      });
+      expect(await target.call("availability")).toMatchObject({
+        loginProvider: null,
+        families: [],
+      });
+      expect(await desktop.call("read", { keys: KEYS })).toEqual(primary);
+    } finally {
+      await desktop.close();
+    }
+  });
 });

@@ -2,12 +2,15 @@ import { createInterface } from "node:readline";
 import { join, resolve } from "node:path";
 import {
   createCredentialService,
+  createLocalServices,
   createSettingService,
   createProviderConfigRuntime,
   createProviderRuntimeFromConfigRuntime,
   createProviderProvisioningSource,
   createProviderProvisioningTarget,
+  disposeServiceResourcesAndWait,
   EmptyAccountProviderConfigSource,
+  getProviderProvisioningSource,
   OAuthCredentialRepo,
 } from "@zcode/services/node";
 
@@ -16,8 +19,9 @@ if (!base?.includes("oauth-provisioning-e2e-"))
   throw new Error("isolated provisioning HOME required");
 const configDir = join(base, ".zcode", "v2");
 const personalConfigFilePath = join(configDir, "provider_config.json");
+const zcodeBuiltinProviderConfigFilePath = resolve("../../config/provider/zcode-builtin.json");
 const configRuntime = createProviderConfigRuntime({
-  zcodeBuiltinFilePath: resolve("../../config/provider/zcode-builtin.json"),
+  zcodeBuiltinFilePath: zcodeBuiltinProviderConfigFilePath,
   personalFilePath: personalConfigFilePath,
   watch: false,
   personalPollingIntervalMs: false,
@@ -35,9 +39,11 @@ let heldProfile: Awaited<ReturnType<OAuthCredentialRepo["loadSessionSnapshot"]>>
 const settings = createSettingService();
 const source = createProviderProvisioningSource({
   personalRepository: configRuntime.personalRepository,
-  settingService: settings,
-  credentialFilePath: join(configDir, "credentials.json"),
   personalConfigFilePath,
+  accountSession: {
+    settingService: settings,
+    credentialFilePath: join(configDir, "credentials.json"),
+  },
 });
 const target = createProviderProvisioningTarget({
   providerRuntime,
@@ -72,7 +78,38 @@ for await (const line of input) {
     if (request.command === "seed") value = await update(request.values);
     else if (request.command === "read") value = await store.loadMany(request.keys);
     else if (request.command === "source") value = await source.read(request.syncId);
-    else if (request.command === "apply") {
+    else if (request.command === "desktop-source") {
+      const previous = await settings.get();
+      await settings.update(
+        {
+          providerFamilyDomain: "bigmodel",
+          providerFamilyConnectionSelections: { bigmodel: { kind: "individual-coding-plan" } },
+          providerFamilyDomainUpdatedAt: Date.now(),
+        },
+        {
+          providerFamilyDomain: previous.providerFamilyDomain,
+          providerFamilyConnectionSelections: previous.providerFamilyConnectionSelections,
+          providerFamilyDomainUpdatedAt: previous.providerFamilyDomainUpdatedAt ?? 0,
+        },
+      );
+      const defaultModelSelection = { providerId: "e2e-manual", modelId: "e2e-model" };
+      await configRuntime.personalRepository.update((current) => ({
+        ...current,
+        defaultModelSelection,
+      }));
+      const services = createLocalServices({
+        serviceAuthorityMode: "desktop-local",
+        settingService: settings,
+        zcodeBuiltinProviderConfigFilePath,
+      });
+      try {
+        const desktopSource = getProviderProvisioningSource(services);
+        if (!desktopSource) throw new Error("desktop provisioning source missing");
+        value = await desktopSource.read(request.syncId);
+      } finally {
+        await disposeServiceResourcesAndWait(services);
+      }
+    } else if (request.command === "apply") {
       mutations.splice(0);
       value = { ...(await target.apply(request.envelope)), mutations: [...mutations] };
     } else if (request.command === "hold-profile") heldProfile = await repo.loadSessionSnapshot();

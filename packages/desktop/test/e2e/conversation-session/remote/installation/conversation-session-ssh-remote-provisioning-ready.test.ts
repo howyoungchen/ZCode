@@ -1,12 +1,14 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { parseRemoteWorkspaceIdentity } from "@zcode/shared";
+import { ModelConfigRules, ProviderConfigMap } from "@zcode/provider";
+import { NodePersonalProviderConfigRepository } from "@zcode/provider-node";
+import { parseRemoteWorkspaceIdentity, providerProvisioningResultSchema } from "@zcode/shared";
 
 import * as v4 from "#e2e/helpers/v4-conversation";
 import * as ssh from "#e2e/helpers/ssh-remote-p0";
 import * as app from "#e2e/helpers/desktop-app";
 import * as provider from "#e2e/helpers/custom-openai-provider";
-import * as models from "#e2e/helpers/upstream-provider";
+import { seedBigModelOAuthCredential } from "#e2e/helpers/model-provider-restart";
 import * as network from "#e2e/helpers/conversation-session-network";
 import * as recorder from "#e2e/helpers/electron-window-recorder";
 
@@ -24,10 +26,15 @@ describe(`${marker}: Provider 首连与远端项目对话`, () => {
     await app.clearAppData();
   });
 
-  it("完整 Personal fixture 经首连同步后，在真实 SSH 项目 中首发并完成", async function () {
+  it("首连只使用本机配置的手工模型，旧 BigModel 登录态不进入远端", async function () {
     this.timeout(5 * 60_000);
     const config = ssh.readSSHRuntimeConfig(marker);
     await v4.prepareV4ConversationE2E({ skipProvider: true });
+    await seedBigModelOAuthCredential();
+    await app.seedSettings({
+      providerFamilyDomain: "bigmodel",
+      providerFamilyConnectionSelections: { bigmodel: { kind: "individual-coding-plan" } },
+    });
     const activeTunnel = await ssh.createSSHReplayTunnel(config, marker);
     tunnel = activeTunnel;
     // 根因：seed helper 已改读 runtime Base URL，旧环境变量覆盖不再生效；远端误连本机 loopback 端口。
@@ -38,6 +45,25 @@ describe(`${marker}: Provider 首连与远端项目对话`, () => {
       modelId,
       baseURL: activeTunnel.baseURL,
     });
+    // 启动夹具里的其他手工模型也会同步；这里只留通过 SSH 回放隧道可调用的模型。
+    const personal = new NodePersonalProviderConfigRepository({
+      filePath: app.getE2EAppDataPaths().configFile,
+      pollingIntervalMs: false,
+    });
+    try {
+      await personal.update((current) => {
+        const providerRule = current.providers.getRule(providerId);
+        const modelRule = current.models.getExactRule(providerId, modelId);
+        if (!providerRule || !modelRule) throw new Error(`${marker}: 缺少手工模型夹具`);
+        return {
+          providers: new ProviderConfigMap([providerRule]),
+          models: new ModelConfigRules([modelRule]),
+          providerOrder: [providerId],
+        };
+      });
+    } finally {
+      personal.dispose();
+    }
     await provider.refreshSeededOpenAIProvidersThroughSettings([providerName]);
     await mkdir(artifactDir, { recursive: true });
     // 不打开 Process Monitor，保证显式录制持续绑定主窗口。
@@ -82,12 +108,29 @@ describe(`${marker}: Provider 首连与远端项目对话`, () => {
         resolve(artifactDir, "ready-facts.json"),
         JSON.stringify({ tab, localProviderConfig, remoteProviderConfig: "present" }, null, 2),
       );
-      await models.selectUpstreamProviderModelById(modelId, {
-        includePlainModelFallback: false,
-        providerId,
-        providerName,
+      const journal = await ssh.runSSHCommand(
+        config,
+        'cat "$HOME/.zcode/v2/runtime/provider/provisioning.json"',
+      );
+      expect(journal.code).toBe(0);
+      const { records } = JSON.parse(journal.stdout) as { records: Array<{ result: unknown }> };
+      expect(providerProvisioningResultSchema.parse(records.at(-1)?.result)).toMatchObject({
+        status: "applied",
+        credentialCount: 0,
       });
-      await models.selectUpstreamThoughtLevelValue("disabled");
+
+      await v4.waitForV4ComposerSelectionReady();
+      expect(await v4.getV4ModelConfig()).toMatchObject({ provider: providerId, model: modelId });
+      await app.clickTestIdByWebDriver("chat-model-select-trigger");
+      const menu = $('[data-testid="composer-model-panel"]');
+      await menu.waitForDisplayed();
+      const candidates = await menu.$$('[role="option"]');
+      expect(candidates).toHaveLength(1);
+      expect(await candidates[0]!.getText()).toBe(modelId);
+      expect(await candidates[0]!.getAttribute("aria-selected")).toBe("true");
+      await browser.keys("Escape");
+      await menu.waitForExist({ reverse: true });
+
       const requestStart = await network.getUpstreamRequestRecordCount();
       const prompt = `${marker}_PROMPT`;
       const reply = `${marker}_REPLY`;
@@ -96,12 +139,16 @@ describe(`${marker}: Provider 首连与远端项目对话`, () => {
         prompt,
         `${marker}: 首发未被接收`,
       );
+      const query = { lastUserMessageIncludes: [prompt] };
+      const indexRange = { afterIndex: requestStart - 1 };
       await network.waitForUpstreamRequest(
-        { lastUserMessageIncludes: [prompt] },
+        query,
         `${marker}: 远端请求未到达回放服务`,
         90_000,
-        { afterIndex: requestStart - 1 },
+        indexRange,
       );
+      const [request] = await network.getUpstreamRequestEvidence(query, indexRange);
+      expect(request?.requestJson).toMatchObject({ model: modelId });
       await v4.waitForV4AssistantMessageContaining(reply, 90_000);
       await v4.waitForV4ConversationState(
         (snapshot) => snapshot.state === "idle" && snapshot.queueCount === 0,

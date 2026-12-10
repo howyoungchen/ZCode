@@ -44,7 +44,7 @@ Desktop 对 SSH/WSL/Docker 按需启动显式传入 `--prepare-credentials`，�
 [系统凭证存储](../plans/2026-10-29-system-credential-storage.md#同机共用数据根server-自有凭据库2026-11-11)）。
 缺少安全后端时，现有连接错误详情会保留上述文件名、目标配置目录和重连指引。
 
-- 远端正式 `provider_config.json`、`model-selection.json`、`setting.json` 和 Credential Store
+- 远端正式 `provider_config.json`、`setting.json` 和 Credential Store
   仍是远端 Environment 的事实源。
 - Provisioning 只写目标 Environment 的正式 Store，完成后由目标 Environment 自己重建
   Provider Config、Account Source 和 Registry。
@@ -64,8 +64,8 @@ Desktop 对 SSH/WSL/Docker 按需启动显式传入 `--prepare-credentials`，�
 - 某个 Remote Environment 从零个在线连接变为至少一个在线连接；
 - Personal Provider Config 保存成功；
 - Configured Default 保存或清除成功；
-- Provisioning Envelope 允许的账号窄设置保存成功；
-- allowlist credential 保存或删除成功。
+- 发行版启用官方账号同步时，Provisioning Envelope 允许的账号窄设置保存成功；
+- 发行版启用官方账号同步时，allowlist credential 保存或删除成功。
 
 每次同步都以本地最新完整快照覆盖远端对应镜像，不检查远端是否已有配置，也不比较两端
 是否相同。本地 Personal Config 为空时同样写入空值；allowlist 凭据采用 replace 语义。同步
@@ -145,8 +145,8 @@ Active workspace (local / remote) ──仅决定工作区上下文，不改变�
 
 ### 校验边界
 
-同步必须拒绝损坏的 JSON、未知的 Envelope 结构、allowlist 凭据的格式错误、凭据解密失败和
-配置读取期间的事实变化；这些错误不能通过跳过字段或部分写入来掩盖。Personal Provider 的
+同步必须拒绝参与同步的损坏 JSON、未知 Envelope 结构、参与同步的 allowlist 凭据格式错误或
+解密失败，以及配置读取期间的事实变化。Personal Provider 的
 运行时字段（例如 `api.baseURL`）允许以字符串暂存（包括尚未完成的值）进入 Personal Layer，但无效的 Provider
 必须在 Registry 完整性校验时 fail-closed，不得阻断同一文件中其它合法 Provider 的同步或进入
 可执行 Registry。非 allowlist 的 Credential 记录不属于同步事实，即使其值损坏也不应阻断
@@ -179,10 +179,21 @@ snapshot、queue、owner/lease 和 `workspaceIdentity` 边界不变。
 - `providers`；
 - `modelConfigRules`；
 - `providerOrder`；
-- `model-selection.json` 中的 Configured Default。
+- `provider_config.json` 中的 `defaultModelSelection`。
 
 不复制 ZCode Built-in Provider/Model Release。远端继续使用自己的 Built-in Release；两端
 候选集差异可能使默认偏好不可用，按上面的 Host 推荐规则处理，不把它当成配置复制失败。
+
+### 发行版的账号同步范围
+
+Window Host 根据 `forkFeatures.officialAccount` 和 `forkFeatures.codingPlan` 装配账号同步源。两项都关闭时，Source 读取本机 Personal 配置并下发 `providerFamilyDomain: null`、空连接映射和空凭据组。本机的历史账号设置和密文无需读取或解密。Target 沿用既有整组替换、代次更新与 Registry 刷新，将此前下发的官方账号状态清空。显式手工供应商及 Key 仍走 Personal 层。当前通用版与支持 v3 的旧目标共用这条路径。
+
+```text
+Local Host ── Personal 快照及空账号组 ──> Target 事务与 Registry 刷新
+                                      └──> 首次 ready 后读取可用模型
+```
+
+桌面工作区和附着于同一 Source 的客户端都消费目标 Registry。同步沿用 Environment lane、`syncId` 幂等和已有重连流程。详细产品规则见 [通用版远程模型来源](../fork/01-generic-debranding.md#远程工作区的模型来源)。
 
 ### 账号连接状态
 
@@ -227,16 +238,13 @@ Provisioning Envelope 包含：
 
 - `schemaVersion`；
 - `syncId`；
-- source config/model/settings revision（仅用于 Source 读取一致性校验）；
-- 目标端不做跨 Environment 的冲突 revision 判断；
 - Personal Layer、Configured Default、账号窄设置和 allowlist 凭据。
 
 目标端先校验整个 Envelope，再按以下顺序写入：
 
 1. 账号窄设置；
 2. 凭据（目标端重新加密）；
-3. `provider_config.json`；
-4. `model-selection.json`。
+3. `provider_config.json` 中的 Personal 层和默认选择。
 
 每个正式文件使用现有原子写和锁。目标端在事务内暂存每个 domain 的旧值/新值，任一步骤
 失败时按记录反向恢复所有已写入 domain；恢复失败必须返回 `rollback_failed`，禁止报告成功。
@@ -367,10 +375,9 @@ attachment 身份，也不能为绕过校验而降低到仅比较 workspacePath�
 - `R3A-PRV-05` 的真实 Store 回归必须验证删除 Provider 后完整替换、保留失效默认、空 Registry 返回无推荐；`R3A-PRV-11` 必须验证无效 Provider 留在 Personal Layer 但不可执行、失效默认原样落盘且 Host 推荐合法模型。两项均不得继续断言“默认不可用则回滚”；真实写入、刷新和提交失败仍按 `R3A-PRV-08` 验证回滚。
 - 聚焦测试覆盖缺失/失效 reasoning、缺失 Provider/Model、空 Registry、合法默认、写入/刷新/
   幂等提交失败与回滚，以及旧结果和未知错误码的安全处理。
-- `SSH-P0-CONN-08` 通过真实 Electron → SSH → 远端 Target 验证：损坏本地同步凭据时错误和
-  连接日志都显示 `source-read-failed`；恢复凭据后，保留失效默认也能进入远端目录和工作区。
-  用例使用既有无账号启动 fixture，避免无关的假 OAuth 触发登录过期弹窗。
-- 2026-10-09：macOS Desktop → 隔离 Ubuntu 22.04 aarch64 SSH E2E 通过，artifact
-  `desktop-e2e-20261009032604472-p1453-8bb89553244ba5cc`。用例保持 pending，未进行人工晋升。
-  Windows/WSL、其它远端系统与手机端 UI 未实测；未取得原反馈用户的现场输入，不据此宣称复现了
-  每位用户的历史事故。回滚可还原本次提交，无持久化格式迁移。
+- `SSH-P0-CONN-08` 通过真实 Electron → SSH → 远端 Target 验证：损坏 Personal 配置时错误和
+  连接日志显示 `source-read-failed`。恢复 Personal 配置后，保留损坏的历史官方账号凭据和失效默认也能进入远端工作区，输入框等待配置模型。
+- `R3A-PRV-01` 使用本机手工模型和旧 BigModel 登录态首连，在目标的同步结果核对空凭据组，并验证输入框初始模型、展开的候选与实际首发请求使用同一个手工模型。
+- 2026-12-08：WSL Linux Electron → 隔离 Linux SSH 两项通过，产物为
+  `desktop-e2e-20261207-180138-137`（失败诊断与恢复）和 `desktop-e2e-20261207-180138-138`（初始模型、候选与请求）。
+  旧版故障夹具的 macOS → Ubuntu aarch64 历史运行见 `desktop-e2e-20261009032604472-p1453-8bb89553244ba5cc`。

@@ -43,10 +43,12 @@ export interface ProviderProvisioningSource {
 
 export interface ProviderProvisioningSourceOptions {
   readonly personalRepository: PersonalProviderConfigRepository;
-  readonly settingService: ISettingService;
-  readonly credentialFilePath: string;
   readonly personalConfigFilePath: string;
-  readonly cipherProvider?: CredentialCipherProvider;
+  readonly accountSession?: {
+    readonly settingService: Pick<ISettingService, "get">;
+    readonly credentialFilePath: string;
+    readonly cipherProvider?: CredentialCipherProvider;
+  };
 }
 
 /** 从 Local Environment 读取可 Provision 的事实；不会读取或导出完整 Registry Snapshot。 */
@@ -54,21 +56,27 @@ export function createProviderProvisioningSource(
   options: ProviderProvisioningSourceOptions,
 ): ProviderProvisioningSource {
   // 同步源会反复读取快照；复用 cipher，避免每次同步都重新申请系统凭据访问。
-  const cipher =
-    options.cipherProvider ??
-    createSystemCredentialCipher({ filePath: options.credentialFilePath });
+  const session = options.accountSession;
+  const account = session && {
+    ...session,
+    cipher:
+      session.cipherProvider ??
+      createSystemCredentialCipher({ filePath: session.credentialFilePath }),
+  };
   return {
     async read(syncId: string): Promise<ProviderProvisioningEnvelope> {
+      // 通用版旧登录态曾被下发并在远端恢复成默认套餐。空账号组沿用目标的替换语义，
+      // 即使本机历史密文不可读，也能清除远端先前同步的账号状态。
       const [personal, settings, credentials] = await Promise.all([
         readProvisionablePersonalConfig(options.personalRepository, options.personalConfigFilePath),
-        options.settingService.get(),
-        readProvisioningCredentials(options.credentialFilePath, cipher),
+        account?.settingService.get(),
+        account ? readProvisioningCredentials(account.credentialFilePath, account.cipher) : [],
       ]);
       // 默认与规则来自同一份持锁读取，不能把两次读取的值拼成不存在的配置版本。
       const personalConfig = encodeProviderConfigFile(personal).config;
       const accountSettings = {
-        providerFamilyDomain: settings.providerFamilyDomain ?? null,
-        providerFamilyConnectionSelections: settings.providerFamilyConnectionSelections ?? {},
+        providerFamilyDomain: settings?.providerFamilyDomain ?? null,
+        providerFamilyConnectionSelections: settings?.providerFamilyConnectionSelections ?? {},
       };
       return providerProvisioningEnvelopeSchema.parse({
         schemaVersion: 3,

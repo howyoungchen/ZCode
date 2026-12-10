@@ -25,6 +25,20 @@ flowchart LR
 - 通用版关闭 OAuth 恢复、过期重登、账号家族迁移。独立 Web 直连已有 Host 连接与 Provider 配置方式继续使用原服务。
 - 模型供应商设置的刷新始终更新 Provider Registry。官方账号或套餐关闭时，刷新不读取其资料、购买状态或权益。目录加载完成且没有可选供应商时，详情显示空态，顶部可添加供应商。删除最后一个供应商后回到同一空态。已连接的 ChatGPT 套餐属于同一份导航，只有套餐时直接打开管理。
 
+## 远程工作区的模型来源
+
+通用版连接 SSH、WSL、Docker 或 Server 工作区时，以本机保存的供应商、模型及默认选择作为远程执行镜像的配置来源。手工 API Key 创建的供应商包含用户显式配置的 GLM 模板实例。ChatGPT 套餐继续限于本机。
+
+通用版的官方账号和套餐能力均关闭。首次同步和后续整份下发只读取本机 Personal 配置，发送空的官方账号设置与凭据组。目标服务按既有同步协议替换此前同步的官方账号状态，并用自己的 Registry 校验模型与档位。个人配置可用时，按钮、菜单和首发沿用 Registry 中可用的本机配置。个人配置为空时，远程工作区仍可打开，输入框等待配置模型。历史选择的有效性由目标 Registry 按既有规则解析。
+
+```text
+本机 Personal 配置 ── Window Host 同步空账号组与 Personal 层
+                     ── Source Server 替换执行镜像并刷新 Registry
+                     ── 首次连接就绪 ── Composer 默认值、候选与执行校验
+```
+
+验收覆盖本机与目标仍有旧 BigModel 登录态、仅有一个手工模型的首连，以及旧账号密文损坏和 Personal 配置真正读取失败的区别。同步协议和事务边界见 [远程 Provider Provisioning](../remote/provider-provisioning.md)。
+
 ## GLM 的 API Key 接入
 
 「添加供应商」提供 BigModel（国内）和 Z.ai（国际）的 Coding Plan 与普通 API 模板。选择模板后填入对应平台和产品的 API Key 并保存。模板沿用目录中的模型与获取 Key 的入口。
