@@ -11,6 +11,7 @@ export const SOURCE_SERVER_RELEASE_DESCRIPTOR_FILE_NAME = "source-server-release
 export const sourceServerArtifactPolicySchema = z.enum([
   "release-versioned",
   "development-content-addressed",
+  "packaged-content-addressed",
 ]);
 export type SourceServerArtifactPolicy = z.infer<typeof sourceServerArtifactPolicySchema>;
 

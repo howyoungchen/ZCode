@@ -361,6 +361,8 @@ export const sourceServerConnectionStateSnapshotSchema = z
     availableVersion: nonEmptyStringSchema.optional(),
     minimumVersion: nonEmptyStringSchema.optional(),
     upgradeTarget: z.enum(["controller", "server"]).optional(),
+    /** 通用版打包态同版本归档不一致，须经用户确认更新远端。 */
+    upgradeReason: z.literal("packaged-archive").optional(),
     /** 远端当前 release 由显式降级安装时，被替换的版本；向导据此不自动升级。 */
     downgradedFrom: nonEmptyStringSchema.optional(),
     /** 更新处于本机阶段（probe、release 解析与本机下载），`cancelSourceUpdate` 可取消（R3 §6.3）。 */

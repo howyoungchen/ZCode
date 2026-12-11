@@ -12,6 +12,7 @@ import {
   IFeedbackService,
   IGenUiService,
   IHighspeedCardService,
+  ISettingService,
   createWindowProjectChangesService,
   type ServiceExposurePolicy,
   type ZCodeAgentV4ClientMode,
@@ -125,9 +126,27 @@ function resolveAttachmentOverrides(
   const mcpSync =
     (overrides?.get(IMcpSyncService.channelName) as IMcpSyncService | undefined) ??
     services.getOptional(IMcpSyncService);
-  if (!mcpSync) return overrides;
+  const settings =
+    (overrides?.get(ISettingService.channelName) as ISettingService | undefined) ??
+    services.getOptional(ISettingService);
+  if (!mcpSync && !settings) return overrides;
   const scoped = new Map(overrides);
   if (mcpSync) scoped.set(IMcpSyncService.channelName, scopeMcpSyncServiceForMobile(mcpSync));
+  if (settings) {
+    const update: ISettingService["update"] = async (patch, expected) => {
+      // 手机可以写现有设置。转发开关决定远端能否绕过本机，需由桌面设置入口提交。
+      if (Object.hasOwn(patch, "localLlmRelayProviders")) {
+        throw new Error("请在 ZCode 桌面修改模型请求的本机转发设置。");
+      }
+      await settings.update(patch, expected);
+    };
+    scoped.set(
+      ISettingService.channelName,
+      new Proxy(settings, {
+        get: (target, key) => (key === "update" ? update : Reflect.get(target, key, target)),
+      }),
+    );
+  }
   return scoped;
 }
 

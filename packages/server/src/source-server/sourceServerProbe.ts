@@ -4,7 +4,11 @@ import {
   resolveRemotePlatform,
 } from "@zcode/server/remote/detectEnv.js";
 import type { IRemoteBackend } from "@zcode/server/remote/backend.js";
-import { assertSupportedRemoteEnvironment } from "@zcode/server/remote/remotePlatformSupport.js";
+import { forkFeatures } from "@zcode/shared/fork-edition";
+import {
+  assertSupportedRemoteEnvironment,
+  assertSupportedSourceServerReleaseTarget,
+} from "@zcode/server/remote/remotePlatformSupport.js";
 import {
   collectCommand,
   readLastJsonLine,
@@ -168,8 +172,12 @@ export async function probeSourceServer(
     arch: normalizeRemoteArch(sections.get("ARCH") ?? ""),
     ...(sections.get("ROOT") ? { installPath: sections.get("ROOT") } : {}),
   };
-  // 不支持的平台带公开码 remote-platform-unsupported，直接上抛，不包装成笼统的预检失败。
-  assertSupportedRemoteEnvironment(environment);
+  // 复用已安装服务或展示首次安装确认时可能不解析归档，通用版在探测后立即校验目标。
+  if (forkFeatures.officialSourceServerDownloads) {
+    assertSupportedRemoteEnvironment(environment);
+  } else {
+    assertSupportedSourceServerReleaseTarget(environment);
+  }
   warnUnsupportedLibc(environment.platform, sections.get("LIBC") ?? "", context);
   const installed = sections.get("INSTALLED") === "1";
   if (!installed) return { ...environment, installed: false };
@@ -186,8 +194,7 @@ export async function probeSourceServer(
         installedArchiveSha256 = current.archiveSha256.toLowerCase();
       }
     } catch (error) {
-      // Bug 原因：同 version 的旧开发安装可能没有 archive 身份；缺失必须投影为未知，
-      // 由开发态内容寻址策略触发刷新，不能让旧 Server 的元数据格式阻断 probe。
+      // 旧 Server 可能没有可读取的归档身份。保留未知，由 Host 用校验后的本机归档判定是否需要更新。
       context.onLog?.({
         phase: "probe",
         message: `Source Server release identity is unavailable: ${error instanceof Error ? error.message : String(error)}`,

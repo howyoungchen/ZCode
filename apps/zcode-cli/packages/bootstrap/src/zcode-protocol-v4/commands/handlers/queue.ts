@@ -4,20 +4,26 @@
 // pendingInputId（同一 id 空间，无需翻译）。queue 变更的事件由 core runtime 自发，
 // 经 gateway ingest 推进 v4 投影——本组不需要 legacy 广播钩子。
 import { forkFeatures } from "@zcode/shared/fork-edition";
+import {
+  CHATGPT_PLAN_USER_INPUT,
+  LOCAL_LLM_RELAY_GRANT,
+  createModelInputAuthorization,
+} from "@zcode/contracts";
 import type {
   CommandEnvelope,
   CommandPayloadMap,
   CommandResult,
 } from "@zcode/shared/zcode-protocol-v4";
 import { isHighspeedProviderId } from "@zcode/shared";
-import {
-  chatGptPlanLocalInputRequiredMessage,
-  isChatGptPlanProvider,
-} from "@zcode/shared/chatgpt-plan";
+import { isChatGptPlanProvider } from "@zcode/shared/chatgpt-plan";
 import { createModelExecutionContext } from "../../../session-execution/index.js";
 import { mapAttachmentRefsToTurnAttachments } from "../attachment-refs.js";
 import { inputIntentMetadataFromQueueItem } from "../input-intent.js";
-import { startPromptTurn, turnBackgroundAttributionOf } from "../prompt-turn.js";
+import {
+  chatGptPlanInputRequiredMessage,
+  startPromptTurn,
+  turnBackgroundAttributionOf,
+} from "../prompt-turn.js";
 import { requireRecord } from "../record-access.js";
 import type { V4CommandCoreHost } from "../types.js";
 import {
@@ -101,7 +107,7 @@ function requireLocalPlanQueueInput(providerId: string | undefined, local: true 
   if (!local && isChatGptPlanProvider(providerId)) {
     throw new V4InputAdmissionRejectedError(
       "guard.chatGptPlanLocalInput",
-      chatGptPlanLocalInputRequiredMessage(),
+      chatGptPlanInputRequiredMessage(),
     );
   }
 }
@@ -189,9 +195,14 @@ async function editQueueItem(
   if (modelChanged && queueItem) {
     host.deleteQueuedTurnExecution?.(record.app.sessionId, queueItem.sourceCommandId);
   }
-  // 非本机编辑过的正文不能沿用原本机输入的套餐授权。
-  if (!envelope.localChatGptPlanInput)
-    record.localChatGptPlanQueueItems?.delete(payload.queueItemId);
+  // 非受信入口编辑过的正文不能沿用原输入的本机执行权限。
+  const authorization = record.modelInputAuthorizations?.get(payload.queueItemId);
+  if (authorization) {
+    if (!envelope.localChatGptPlanInput) delete authorization[CHATGPT_PLAN_USER_INPUT];
+    if (envelope.localLlmRelayGrant?.grant !== authorization[LOCAL_LLM_RELAY_GRANT]?.grant) {
+      delete authorization[LOCAL_LLM_RELAY_GRANT];
+    }
+  }
   // 编辑提交同时解锁；冻结的若是队首，需要重评自动续跑。
   await host.afterLegacyStateMutation?.(record, "queue_item_edited");
   return undefined;
@@ -350,17 +361,15 @@ async function sendQueuedNow(
     if (queueItem === null) {
       throw new V4QueueItemTextUnavailableError(payload.queueItemId);
     }
-    const locallyActivated =
-      envelope.localChatGptPlanInput ||
-      (autoDrainPromotion && record.localChatGptPlanQueueItems?.has(payload.queueItemId)
-        ? true
-        : undefined);
+    const authorization = autoDrainPromotion
+      ? record.modelInputAuthorizations?.get(payload.queueItemId)
+      : createModelInputAuthorization(envelope);
     // 队列的冻结选模可能和当前会话不同，冷恢复项必须在本机手动提升。
     requireLocalPlanQueueInput(
       queueItem.modelSelection?.providerId ??
         record.app.runtime.getSessionModelSelection?.()?.providerId ??
         record.restoredModelSelection?.providerId,
-      locallyActivated,
+      authorization?.[CHATGPT_PLAN_USER_INPUT],
     );
     const acquirePromotionLease = (mode: "after-current" | "idle-only"): void => {
       const leaseResult = record.app.runtime.acquireForegroundPromotionLease({
@@ -414,7 +423,7 @@ async function sendQueuedNow(
     }
     if (queueItem.kind === "compact") {
       // 旧提升只传 commandId，丢失入队时的 B；与普通输入一样恢复完整意图，禁止重读 Composer。
-      const intent = inputIntentMetadataFromQueueItem(queueItem, queueItem.text, locallyActivated);
+      const intent = inputIntentMetadataFromQueueItem(queueItem, queueItem.text, authorization);
       intent.modelSelection ??= resolveSessionFallbackModelSelection(record);
       await startManualCompact(host, record, {
         inputId: queueItem.sourceCommandId,
@@ -426,7 +435,7 @@ async function sendQueuedNow(
       const intent = inputIntentMetadataFromQueueItem(
         queueItem,
         objective ?? queueItem.text,
-        locallyActivated,
+        authorization,
       );
       const goalContinuationWillStart = !(
         intent.planEnabled ??
@@ -442,7 +451,7 @@ async function sendQueuedNow(
       });
       leaseReleaseOwnedByBackground = goalContinuationWillStart;
     } else {
-      const intent = inputIntentMetadataFromQueueItem(queueItem, queueItem.text, locallyActivated);
+      const intent = inputIntentMetadataFromQueueItem(queueItem, queueItem.text, authorization);
       // 手动提升允许 Renderer 为同一张卡补一份新执行材料；卡不同一律忽略，避免跨卡换凭据。
       const refreshedHighspeedMatchesQueue =
         forkFeatures.highspeed &&

@@ -1,6 +1,6 @@
 import { settleTurnFileChanges } from "./workspace-checkpoint-persistence.js";
 import {
-  CHATGPT_PLAN_USER_INPUT,
+  readModelInputAuthorization,
   PLUGIN_DISCOVERY_INPUT,
   beginLocalTurnPreparation,
   type LocalTtftDetail,
@@ -202,9 +202,10 @@ export async function executeTurnCommand(
         },
       }
     : baseTurnTraceContext;
-  const turnTraceContext = options?.intent?.[CHATGPT_PLAN_USER_INPUT]
-    ? { ...inputTraceContext, [CHATGPT_PLAN_USER_INPUT]: true as const }
-    : inputTraceContext;
+  const turnTraceContext = {
+    ...inputTraceContext,
+    ...readModelInputAuthorization(options?.intent),
+  };
   const traceId = turnTraceContext.traceId;
   const turnStartedAtMs = Date.now();
   const targetRunInputID = options?.inputId ?? String(turnId);

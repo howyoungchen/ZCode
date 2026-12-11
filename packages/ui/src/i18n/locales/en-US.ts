@@ -707,6 +707,9 @@ const enUS: Record<string, string> = {
     "Check this device’s network or the ZCode proxy settings.",
   "remote.error.downloadFailed.reason":
     "The installation package could not be downloaded. Check your connection and retry.",
+  "remote.error.localSourceServerAssetsFailed": "Could not read the local remote server package",
+  "remote.error.localSourceServerAssetsFailed.reason":
+    "Check that the local archive and release manifest match the current version. See details for more information.",
   "remote.error.uploadFailed.reason":
     "The installation package could not be sent to the device. Check your connection and retry.",
   "remote.error.preflightFailed.reason":
@@ -717,6 +720,8 @@ const enUS: Record<string, string> = {
     "The current user cannot write to the installation directory. Check its permissions.",
   "remote.error.platformUnsupported.reason":
     "Remote connections support Linux and macOS on x64 and arm64. On Windows, connect through WSL or use a Linux device.",
+  "remote.error.platformUnsupported.linuxOnlyReason":
+    "The remote server supports Linux on x64 and arm64. On Windows, connect to a supported WSL distribution.",
   "remote.error.connectionCanceled.reason":
     "The connection was canceled. You can reconnect at any time.",
   "remote.error.credentialsRequired.reason":
@@ -3126,6 +3131,8 @@ const enUS: Record<string, string> = {
     "No usable SSH password or private-key credential is available. Return to settings to add one.",
   "remote.error.sourceServerUpgradeRequired":
     "remote device is incompatible with this ZCode Desktop version and must be upgraded.",
+  "remote.error.sourceServerArchiveUpgradeRequired":
+    "Update the remote ZCode Server to the revision provided by this desktop.",
   "remote.error.sourceServerRunningTasks":
     "remote device still has running tasks. Wait for them to finish or confirm a forced update.",
   "remote.error.sourceServerDowngradeUnconfirmed":
@@ -5515,6 +5522,10 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.readyStatus": "Ready",
   "settings.modelProvider.enableProvider": "Enable provider",
   "settings.modelProvider.disableProvider": "Disable provider",
+  "settings.modelProvider.localLlmRelay": "Route remote requests via this device",
+  "settings.modelProvider.localLlmRelayDescription":
+    "When enabled, remote sessions (such as SSH) send model requests for this provider through this device's network and fail closed if disconnected.",
+  "settings.modelProvider.localLlmRelaySaveError": "Could not save the local relay setting.",
   "settings.modelProvider.renameProvider": "Rename",
   "settings.modelProvider.enableCurrentPlan": "Enable current plan",
   "settings.modelProvider.enableAction": "Enable",

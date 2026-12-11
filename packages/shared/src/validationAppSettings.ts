@@ -8,6 +8,7 @@ import {
   INTERNAL_BUILTIN_TOOL_NAMES,
 } from "./app-runtime-preferences.js";
 import { SUPPORTED_LOCALES, type AppSettings } from "./protocol.js";
+import { localLlmRelayProvidersSchema } from "./local-llm-relay/contract.js";
 import { resolvePersistedUiLocale, resolvePersistedUiLocalePreference } from "./locale.js";
 import { REMOTE_ASSET_INSTALL_MODES } from "./remoteAssetInstallMode.js";
 import { isKnownRemoteResourcePackageId } from "./remoteResourcePackages.js";
@@ -549,6 +550,7 @@ const appSettingsObjectSchema = z.object({
   httpProxy: nonEmptyStringSchema.optional(),
   httpProxyNoProxy: nonEmptyStringSchema.optional(),
   httpProxyCaCertPath: nonEmptyStringSchema.optional(),
+  localLlmRelayProviders: localLlmRelayProvidersSchema.optional(),
   preinstalledToolsAutoInstall: z.boolean().optional(),
   preinstalledToolsAgentDisabled: z.array(z.string().min(1)).optional(),
   embeddedBrowserAllowInsecureCertificates: z.boolean().default(false),
@@ -669,6 +671,7 @@ export const appSettingsPatchSchema = z.object({
   httpProxy: nonEmptyStringSchema.optional(),
   httpProxyNoProxy: nonEmptyStringSchema.optional(),
   httpProxyCaCertPath: nonEmptyStringSchema.optional(),
+  localLlmRelayProviders: localLlmRelayProvidersSchema.optional(),
   preinstalledToolsAutoInstall: z.boolean().optional(),
   preinstalledToolsAgentDisabled: z.array(z.string().min(1)).optional(),
   embeddedBrowserAllowInsecureCertificates: z.boolean().optional(),

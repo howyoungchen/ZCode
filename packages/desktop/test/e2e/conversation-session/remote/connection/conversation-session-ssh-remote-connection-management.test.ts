@@ -1,11 +1,13 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseRemoteWorkspaceIdentity } from "@zcode/shared";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import {
   TID_SETTINGS_BACK_BUTTON,
   TID_SETTINGS_PAGE,
   TID_SETTINGS_SECTION_NAV,
   TID_TASK_SETTINGS_BUTTON,
+  TID_SSH_CONFIG_ALIAS_SELECT,
   TID_SSH_PORT_INPUT,
   TID_REMOTE_KIND_SSH,
   TID_CONFIRM_DIALOG_CONFIRM,
@@ -145,6 +147,11 @@ describe(`${MARKER}: 编辑、多连接默认值与移除`, () => {
     await openSettings();
     // RDUX-13：编辑在设备行「更多」菜单里。
     await selectRemoteDeviceMenuItem(sourceId, ["编辑", "Edit"], MARKER);
+    if (!forkFeatures.officialSourceServerDownloads) {
+      await clickLabel("高级选项", '[role="dialog"]');
+      await $(`[role="dialog"] [data-testid="${TID_SSH_CONFIG_ALIAS_SELECT}"]`).waitForDisplayed();
+      expect(await $('[role="dialog"] [id$="-ssh.assetInstallMode"]').isExisting()).toBe(false);
+    }
     await $("#edit-connection-name").setValue(primaryName);
     await $("#edit-device-name").setValue(deviceName);
     if (scenario === "edit")
@@ -157,6 +164,9 @@ describe(`${MARKER}: 编辑、多连接默认值与移除`, () => {
     expect(savedProfile?.target.kind === "ssh" ? savedProfile.target.port : null).toBe(
       scenario === "edit" ? editedRoute.port : config.port,
     );
+    if (!forkFeatures.officialSourceServerDownloads) {
+      expect(savedProfile?.target).toMatchObject({ assetInstallMode: "local-download-upload" });
+    }
     facts.savedRoutePort = scenario === "edit" ? editedRoute.port : config.port;
     // 留空凭据后必须真实重连成功，单看保存反馈不能证明旧密码仍可用。
     await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON);
@@ -217,6 +227,10 @@ describe(`${MARKER}: 编辑、多连接默认值与移除`, () => {
     );
     await openRemoteProjectSelection();
     await clickTestIdByDom(TID_REMOTE_KIND_SSH);
+    if (!forkFeatures.officialSourceServerDownloads) {
+      await $(`[data-testid="${TID_SSH_PORT_INPUT}"]`).waitForDisplayed();
+      expect(await $('//button[normalize-space(.)="高级选项"]').isExisting()).toBe(false);
+    }
     await fillSSHPasswordSettings({ ...config, host: "localhost" });
     await clickLastEnabledSSHDialogButton(MARKER);
     await waitForSSHDirectoryStep(MARKER);

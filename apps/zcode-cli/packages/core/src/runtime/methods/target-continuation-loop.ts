@@ -1,4 +1,4 @@
-import { CHATGPT_PLAN_USER_INPUT } from "@zcode/contracts";
+import { readModelInputAuthorization } from "@zcode/contracts";
 import {
   telemetryInputOrigin,
   TELEMETRY_INPUT_ORIGIN_ATTRIBUTE,
@@ -63,9 +63,7 @@ export async function runActiveTargetContinuationLoop(
         },
       }
     : originalTrace;
-  const traceContext = options.intent?.[CHATGPT_PLAN_USER_INPUT]
-    ? { ...inputTrace, [CHATGPT_PLAN_USER_INPUT]: true as const }
-    : inputTrace;
+  const traceContext = { ...inputTrace, ...readModelInputAuthorization(options.intent) };
   let verifyBeforeContinue = options.verifyBeforeFirstContinue === true;
   let lastResult: TurnResult | null = null;
   let yieldToPendingCommands = options.yieldBeforeFirstContinue !== false;

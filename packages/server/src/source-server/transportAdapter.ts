@@ -283,14 +283,12 @@ class BackendSourceServerTransportAdapter implements SourceServerTransportAdapte
         throw new Error(result.stderr.trim() || "Source Server bootstrap staging failed");
       }
     };
-    // Bug 原因：R3 切换完整 archive 后曾无条件走 Desktop upload，SSH 表单保存的
-    // remote-download 变成无效选项。这里只分流 archive 获取位置，后续仍汇合到同一 installer。
+    // 历史 SSH Profile 可能保存了远端下载。按发行策略求值后，通用版只接受本机归档。
+    // 开发态有已校验的本地归档时优先上传，避免被同版本 CDN 制品替换。
     const remoteDownload =
+      !release.localArchivePath &&
       target.kind === "ssh" &&
-      normalizeRemoteAssetInstallMode(target.assetInstallMode) === "remote-download" &&
-      // Bug 原因：开发态 resolver 已固定本轮本地 archive；若仍按 Profile 偏好直下，
-      // bootstrap 产物会被 CDN 同版本 release 替换。显式本地路径拥有更高的制品来源优先级。
-      !release.localArchivePath;
+      normalizeRemoteAssetInstallMode(target.assetInstallMode) === "remote-download";
     if (remoteDownload) {
       context.onLog?.({
         phase: "download",

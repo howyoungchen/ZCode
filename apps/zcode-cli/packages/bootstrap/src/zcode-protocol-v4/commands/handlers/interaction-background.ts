@@ -264,6 +264,7 @@ async function resumeWorkflowRun(
     workId: payload.workId,
     ...(payload.name === undefined ? {} : { name: payload.name }),
     ...(envelope.localChatGptPlanInput ? { localChatGptPlanInput: true } : {}),
+    ...(envelope.localLlmRelayGrant ? { localLlmRelayGrant: envelope.localLlmRelayGrant } : {}),
   });
   if (!result.ok) throw new V4WorkflowRunResumeRejectedError(result.reason, result.message);
   return undefined;
@@ -305,6 +306,7 @@ async function startSavedWorkflow(
     ...(payload.scope === undefined ? {} : { scope: payload.scope }),
     ...(payload.args === undefined ? {} : { args: payload.args }),
     ...(envelope.localChatGptPlanInput ? { localChatGptPlanInput: true } : {}),
+    ...(envelope.localLlmRelayGrant ? { localLlmRelayGrant: envelope.localLlmRelayGrant } : {}),
   });
   if (!result.ok) throw new V4SavedWorkflowStartRejectedError(result.reason, result.message);
   return { type: "startSavedWorkflow", runId: result.runId, toolCallId: result.toolCallId };

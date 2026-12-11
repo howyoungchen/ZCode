@@ -42,6 +42,8 @@ import {
 } from "@zcode/core";
 import {
   CHATGPT_PLAN_USER_INPUT,
+  LOCAL_LLM_RELAY_GRANT,
+  readModelInputAuthorization,
   CoreErrorType,
   SESSION_ENTRY_TARGET_COMPLETION_VERIFICATION,
   createMessageId,
@@ -1968,9 +1970,7 @@ export async function listSessionSubagents(
   // 旧查询不能把已关闭或换代的会话当作当前草稿。
   if (
     !store ||
-    (!parentSession &&
-      awaitingFirstWrite &&
-      context.sessions.get(params.sessionId) === liveParent)
+    (!parentSession && awaitingFirstWrite && context.sessions.get(params.sessionId) === liveParent)
   ) {
     return {
       parentMessageIdsByChildId: undefined as Record<string, string[]> | undefined,
@@ -3578,15 +3578,21 @@ export function onSessionEvent(
       pendingInputId: string;
       intent?: TurnInputIntentMetadata;
     };
-    if (payload.inputId && payload.intent?.[CHATGPT_PLAN_USER_INPUT]) {
-      (record.localChatGptPlanQueueItems ??= new Set()).add(payload.pendingInputId);
+    if (
+      payload.inputId &&
+      (payload.intent?.[CHATGPT_PLAN_USER_INPUT] || payload.intent?.[LOCAL_LLM_RELAY_GRANT])
+    ) {
+      (record.modelInputAuthorizations ??= new Map()).set(
+        payload.pendingInputId,
+        readModelInputAuthorization(payload.intent),
+      );
     }
   } else if (
     event.type === SessionEventType.TurnSteerDiscarded ||
     event.type === SessionEventType.TurnSteerDrained
   ) {
     const { pendingInputIds } = event.payload as { pendingInputIds?: string[] };
-    for (const id of pendingInputIds ?? []) record.localChatGptPlanQueueItems?.delete(id);
+    for (const id of pendingInputIds ?? []) record.modelInputAuthorizations?.delete(id);
   }
   reconcileRecordPersistence(record);
   // 调试旁路不依赖聊天订阅；放在 deliveryKind 判断之前，避免旧订阅退出后诊断再次断流。
@@ -4046,8 +4052,9 @@ async function createRecord(
       : {}),
     // 只接入 Host 已开放的工具面；缺省不注入。复用现行异步工厂，
     // 不恢复旧 deferred ModelAdapter/Registry overlay，也不改变 Session Selection。
-    ...(forkFeatures.offPeak && (("offPeakToolEnabled" in params && params.offPeakToolEnabled === true) ||
-    context.appRuntimePreferences.offPeakToolEnabled === true)
+    ...(forkFeatures.offPeak &&
+    (("offPeakToolEnabled" in params && params.offPeakToolEnabled === true) ||
+      context.appRuntimePreferences.offPeakToolEnabled === true)
       ? { offPeakPort: createProtocolOffPeakPort(context, () => ownSessionRecord) }
       : {}),
     resolveInitialBashShellSelection: startupPreferences.resolveInitialBashShellSelection,

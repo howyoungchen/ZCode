@@ -23,7 +23,7 @@ import {
   resolveRemoteAssetFetch,
   type RemoteAssetNetworkPort,
 } from "@zcode/server/remote/remoteAssetNetwork.js";
-import { createUnsupportedRemotePlatformError } from "@zcode/server/remote/remotePlatformSupport.js";
+import { assertSupportedSourceServerReleaseTarget } from "@zcode/server/remote/remotePlatformSupport.js";
 import type {
   ServerReleaseAsset,
   SourceServerProbeResult,
@@ -37,6 +37,8 @@ export interface SourceServerReleaseResolveOptions extends Pick<
   "signal" | "onLog"
 > {
   metadataOnly?: boolean;
+  /** 打包态通用版探测同版本修订时，仅所有候选清单均缺失才允许返回 undefined。 */
+  allowMissingLocalArchive?: boolean;
 }
 
 interface ResolvedDescriptor {
@@ -51,16 +53,20 @@ async function pathExists(path: string): Promise<boolean> {
   );
 }
 
-async function sha256File(path: string): Promise<string> {
+async function sha256File(path: string, signal?: AbortSignal): Promise<string> {
   const hash = createHash("sha256");
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  for await (const chunk of createReadStream(path, { signal })) hash.update(chunk);
   return hash.digest("hex");
 }
 
-async function verifyArchive(path: string, archive: SourceServerReleaseArchive): Promise<boolean> {
+async function verifyArchive(
+  path: string,
+  archive: SourceServerReleaseArchive,
+  signal?: AbortSignal,
+): Promise<boolean> {
   const fileStat = await stat(path).catch(() => null);
   if (!fileStat?.isFile() || fileStat.size !== archive.sizeBytes) return false;
-  return (await sha256File(path)) === archive.sha256;
+  return (await sha256File(path, signal)) === archive.sha256;
 }
 
 function readDescriptor(text: string): SourceServerReleaseDescriptor {
@@ -104,13 +110,21 @@ async function writeTextAtomic(path: string, text: string): Promise<void> {
 async function resolveLocalDescriptor(
   releaseDir: string,
   target: string,
+  signal?: AbortSignal,
 ): Promise<{ archive: SourceServerReleaseArchive; archivePath: string } | null> {
   const descriptorPath = join(releaseDir, SOURCE_SERVER_RELEASE_DESCRIPTOR_FILE_NAME);
-  if (!(await pathExists(descriptorPath))) return null;
-  const descriptor = readDescriptor(await readFile(descriptorPath, "utf8"));
+  let text: string;
+  try {
+    text = await readFile(descriptorPath, { encoding: "utf8", signal });
+  } catch (error) {
+    // 只有清单不存在时才能寻找下一个来源。读取错误不能当作缺少制品而放行旧远端。
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
+    throw error;
+  }
+  const descriptor = readDescriptor(text);
   const archive = findArchive(descriptor, target);
   const archivePath = join(releaseDir, archive.fileName);
-  if (!(await verifyArchive(archivePath, archive))) {
+  if (!(await verifyArchive(archivePath, archive, signal))) {
     throw new Error(`Source Server local archive failed descriptor verification: ${archivePath}`);
   }
   return { archive, archivePath };
@@ -243,7 +257,7 @@ async function downloadArchive(
 
 export async function resolveSourceServerReleaseAsset(
   ...args: Parameters<typeof resolveReleaseAsset>
-): Promise<ServerReleaseAsset> {
+): Promise<ServerReleaseAsset | undefined> {
   try {
     return await resolveReleaseAsset(...args);
   } catch (error) {
@@ -262,19 +276,8 @@ async function resolveReleaseAsset(
   remoteTarget: Exclude<RemoteTarget, { kind: "server" }>,
   remoteAssetNetwork?: RemoteAssetNetworkPort,
   options: SourceServerReleaseResolveOptions = {},
-): Promise<ServerReleaseAsset> {
-  if (
-    (probe.platform !== "linux" && probe.platform !== "darwin") ||
-    (probe.arch !== "x64" && probe.arch !== "arm64")
-  ) {
-    // Bug 原因：英文拒绝信息没有公开码，又被下载阶段兜底成 remote-download-failed，
-    // riscv64 等设备看到“下载失败”并被建议重试；平台不支持应使用专用码和中文原因。
-    // Bug 原因：原因曾写成“Linux / macOS”，连接错误脱敏把空格后的裸 `/` 当作路径遮到行尾，
-    // 用户只看到“只提供 Linux [redacted-path]”。脱敏无法区分路径与分隔符，列举改用顿号。
-    throw createUnsupportedRemotePlatformError(
-      `当前不支持 ${probe.platform}-${probe.arch} 设备：远程服务只提供 Linux、macOS 的 x64 与 arm64 版本`,
-    );
-  }
+): Promise<ServerReleaseAsset | undefined> {
+  assertSupportedSourceServerReleaseTarget(probe);
   const target = `${probe.platform}-${probe.arch}`;
   const installMode =
     remoteTarget.kind === "ssh"
@@ -294,7 +297,7 @@ async function resolveReleaseAsset(
       );
     }
     const releaseDir = join(remoteAssets.mockCdnDir, "releases", ZCODE_VERSION);
-    const local = await resolveLocalDescriptor(releaseDir, target);
+    const local = await resolveLocalDescriptor(releaseDir, target, options.signal);
     if (!local) {
       // Bug 原因：开发态回退 CDN 会把 bootstrap 失败伪装成连接成功，并继续运行同版本旧代码。
       // 内容寻址开发策略只能消费本轮本地 descriptor/archive，缺失时必须明确失败。
@@ -312,10 +315,13 @@ async function resolveReleaseAsset(
     };
   }
 
-  if (installMode === "local-download-upload" || !forkFeatures.officialSourceServerDownloads) {
+  if (installMode === "local-download-upload") {
     // Bug 原因：开发态曾直接信任 gitignore 的 dist-release；同版本源码变化后仍会部署旧包。
-    // 现在只接受本轮 staging 写入 mock-cdn 且通过 descriptor SHA/size 校验的本地产物。
+    // 随包、开发及用户缓存制品都必须通过同一份清单校验。
     const localReleaseDirs = [
+      ...(!forkFeatures.officialSourceServerDownloads && remoteAssets.bundledSourceServerDir
+        ? [join(remoteAssets.bundledSourceServerDir, ZCODE_VERSION)]
+        : []),
       ...(remoteAssets.mockCdnDir
         ? [join(remoteAssets.mockCdnDir, "releases", ZCODE_VERSION)]
         : []),
@@ -324,7 +330,7 @@ async function resolveReleaseAsset(
         : []),
     ];
     for (const releaseDir of localReleaseDirs) {
-      const local = await resolveLocalDescriptor(releaseDir, target);
+      const local = await resolveLocalDescriptor(releaseDir, target, options.signal);
       if (!local) continue;
       return {
         localArchivePath: local.archivePath,
@@ -338,7 +344,8 @@ async function resolveReleaseAsset(
   }
 
   if (!forkFeatures.officialSourceServerDownloads) {
-    throw new Error("Verified Generic Source Server release assets are required for installation.");
+    if (options.allowMissingLocalArchive) return undefined;
+    throw new Error(`缺少通用版 Source Server ${ZCODE_VERSION} 的 ${target} 本地安装制品`);
   }
   const resolvedDescriptor = await resolveRemoteDescriptor(
     remoteAssets,

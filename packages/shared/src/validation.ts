@@ -709,6 +709,7 @@ export const broadcastMessageSchema = z.object({
 
 export const remoteAssetDirsSchema = z.object({
   mockCdnDir: z.string().optional(),
+  bundledSourceServerDir: z.string().optional(),
   remoteCdnBaseUrl: z.string().optional(),
   remoteCdnBaseUrls: z.array(z.string()).optional(),
   remoteCacheDir: z.string().optional(),
@@ -1273,6 +1274,7 @@ export const hostIncomingMessageSchema = z.discriminatedUnion("type", [
   hostCuaPipFocusChangedMessageSchema,
   hostApplicationLocaleChangedMessageSchema,
   hostReplyLanguageChangedMessageSchema,
+  z.strictObject({ type: z.literal("local-llm-relay-settings-changed") }),
   hostProviderProvisioningExecuteMessageSchema,
   hostProviderProvisioningLaneResultMessageSchema,
 ]);

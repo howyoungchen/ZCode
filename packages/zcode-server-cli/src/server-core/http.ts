@@ -31,6 +31,7 @@ import {
 import {
   createServiceLogger,
   type TopicResourcePeers,
+  type RemoteLocalLlmRelayHub,
   SourceServerWorkspaceIdentityChannelServer,
   type SourceServerWorkspaceIdentityMapper,
 } from "@zcode/services/node";
@@ -43,6 +44,7 @@ import {
   ZCODE_VERSION,
   type ServerRemoteInfo,
 } from "@zcode/shared";
+import { LOCAL_LLM_RELAY_CHANNEL, LOCAL_LLM_RELAY_PATH } from "@zcode/shared/local-llm-relay";
 import { createHostCapabilityStore, type HostCapabilityStore } from "./hostCapability.js";
 
 export interface CoreHttpServer {
@@ -109,6 +111,7 @@ function exposeWebSocket(
   clientMode: "desktop-continuous" | "web-remote-replayable",
   workspaceIdentityMapper?: SourceServerWorkspaceIdentityMapper,
   resourcePeers?: TopicResourcePeers,
+  remoteLocalLlmRelay?: RemoteLocalLlmRelayHub,
 ): void {
   const socket = wrapWebSocket(ws);
   const protocol = new SocketProtocol(socket);
@@ -121,8 +124,11 @@ function exposeWebSocket(
     : loggedServer;
   const agentService = services.getOptional(IZCodeAgentService);
   const reverseClient =
-    clientMode === "desktop-continuous" && resourcePeers ? new ChannelClient(protocol) : undefined;
-  const rawResourceChannel = reverseClient?.getChannel(TOPIC_RESOURCE_RELAY_CHANNEL);
+    clientMode === "desktop-continuous" && (resourcePeers || remoteLocalLlmRelay)
+      ? new ChannelClient(protocol)
+      : undefined;
+  const rawResourceChannel =
+    resourcePeers && reverseClient?.getChannel(TOPIC_RESOURCE_RELAY_CHANNEL);
   // Source 内部 route 已 canonicalize；反向请求必须还原 Desktop 的 stable identity，
   // 否则同一 attachment 会被 registry 判成跨工作区请求。
   const resourceChannel: IChannel | undefined =
@@ -153,6 +159,12 @@ function exposeWebSocket(
         ? ("trusted-host-relay" as const)
         : ("terminal-client" as const),
   };
+  const relayPeer =
+    reverseClient &&
+    remoteLocalLlmRelay?.attach(
+      connectionContext.connectionId,
+      reverseClient.getChannel(LOCAL_LLM_RELAY_CHANNEL),
+    );
   const scope = agentService
     ? createZCodeAgentConnectionScope(
         peer ? peer.wrapAgent(agentService) : agentService,
@@ -210,6 +222,7 @@ function exposeWebSocket(
   }
   services.exposeOnChannelServer(server, overrides);
   socket.onClose(() => {
+    relayPeer?.dispose();
     peer?.dispose();
     reverseClient?.dispose();
     void scope?.dispose();
@@ -217,19 +230,22 @@ function exposeWebSocket(
   });
 }
 
-export async function createCoreHttpServer(
+interface CoreHttpServerOptions {
+  host?: string;
+  port?: number;
+  serverId?: string;
+  ingressToken?: string;
+  migrationFailedPathCount?: number;
+  hostCapabilityStore?: HostCapabilityStore;
+  workspaceIdentityMapper?: SourceServerWorkspaceIdentityMapper;
+  topicResourcePeers?: TopicResourcePeers;
+  remoteLocalLlmRelay?: RemoteLocalLlmRelayHub;
+}
+
+export function createCoreHttpApp(
   services: ServiceCollection,
-  options: {
-    host?: string;
-    port?: number;
-    serverId?: string;
-    ingressToken?: string;
-    migrationFailedPathCount?: number;
-    hostCapabilityStore?: HostCapabilityStore;
-    workspaceIdentityMapper?: SourceServerWorkspaceIdentityMapper;
-    topicResourcePeers?: TopicResourcePeers;
-  } = {},
-): Promise<CoreHttpServer> {
+  options: CoreHttpServerOptions = {},
+) {
   const app = new Hono();
   const { injectWebSocket, upgradeWebSocket, wss } = createNodeWebSocket({ app });
   const host = options.host ?? "127.0.0.1";
@@ -261,6 +277,16 @@ export async function createCoreHttpServer(
   // 裸 Set 无法落实 expiresAt，未消费的 capability 会一直有效并持续累积。
   // 使用与 packages/server 兼容的 TTL 一次性 store，使有效期和消费语义与返回信息一致。
   const capabilities = options.hostCapabilityStore ?? createHostCapabilityStore();
+  // 回环 Agent 使用 Core 的私有密钥，与外层 ingress 和 WebSocket 握手分开鉴权。
+  const relay = options.remoteLocalLlmRelay;
+  if (relay) {
+    app.get(`${LOCAL_LLM_RELAY_PATH}/policy`, (context) =>
+      relay.handlePolicyRequest(context.req.raw),
+    );
+    app.post(`${LOCAL_LLM_RELAY_PATH}/fetch`, (context) =>
+      relay.handleFetchRequest(context.req.raw),
+    );
+  }
   app.use("*", async (context, next) => {
     if (!ingressToken) {
       await next();
@@ -324,11 +350,20 @@ export async function createCoreHttpServer(
           "desktop-continuous",
           options.workspaceIdentityMapper,
           options.topicResourcePeers,
+          options.remoteLocalLlmRelay,
         );
       },
     })),
   );
   app.post("/api/rpc-host-capability", (context) => context.json(capabilities.issue()));
+  return { app, host, injectWebSocket, wss };
+}
+
+export async function createCoreHttpServer(
+  services: ServiceCollection,
+  options: CoreHttpServerOptions = {},
+): Promise<CoreHttpServer> {
+  const { app, host, injectWebSocket, wss } = createCoreHttpApp(services, options);
   let resolveListening: (value: { port: number }) => void = () => undefined;
   const listening = new Promise<{ port: number }>((resolve) => {
     resolveListening = resolve;
@@ -341,6 +376,7 @@ export async function createCoreHttpServer(
   });
   injectWebSocket(server);
   const { port } = await listening;
+  options.remoteLocalLlmRelay?.setLoopbackPort(port);
   return {
     host,
     port,

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CHATGPT_PLAN_USER_INPUT,
+  LOCAL_LLM_RELAY_GRANT,
   createRootTraceContext,
   createSessionId,
   type ModelSelection,
@@ -23,6 +24,7 @@ describe("Subagent 有效选择到实际执行", () => {
     options: { reasoningLevel: "high" },
   };
   const effective = { ...original, providerId: "account:bigmodel-team-coding-plan" };
+  const relayGrant = "c".repeat(64);
 
   it.each(["explicit", "inherit", "inherit-plan", "override", "unavailable"] as const)(
     "%s：通过 Agent tool 创建真实 child 并检查请求使用的模型",
@@ -66,6 +68,9 @@ describe("Subagent 有效选择到实际执行", () => {
                 expect(observation.invocationContext?.traceContext?.[CHATGPT_PLAN_USER_INPUT]).toBe(
                   kind === "inherit" ? true : undefined,
                 );
+                expect(
+                  observation.invocationContext?.traceContext?.[LOCAL_LLM_RELAY_GRANT]?.grant,
+                ).toBe(kind === "inherit" ? relayGrant : undefined);
                 childSelections.push({
                   providerId: observation.model.providerId,
                   modelId: observation.model.modelId,
@@ -116,6 +121,7 @@ describe("Subagent 有效选择到实际执行", () => {
                 traceContext: {
                   ...createRootTraceContext(),
                   [CHATGPT_PLAN_USER_INPUT]: true,
+                  [LOCAL_LLM_RELAY_GRANT]: { grant: relayGrant },
                 },
               }
             : undefined,

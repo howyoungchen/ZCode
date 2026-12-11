@@ -391,6 +391,8 @@ after:  Adapter upload/extract -> CLI verify-archive/extract/verify/restart
 
 可选更新只在设备行辅助信息显示中性“可更新到 vX”，并在展开区显示中性横幅（稍后/更新），不弹 toast；必须更新在展开区采用警告横幅说明版本和影响，操作只放设备行。自动提示去重键为 sourceServerId + availableVersion，持久保存在版本化 UI 本地偏好；断线、换连接、重启不清除。稍后隐藏同设备同版本的可选横幅与行内“可更新到 vX”，本次 renderer 运行内有效，设置面板重挂不清除，应用重启后重新可见。持久去重不隐藏设备的可操作更新状态。主动更新展示既有阶段/进度；成功 toast，失败 toast 可打开该连接的详情与最近日志。
 
+打包态通用版同版本归档不一致时，设备页和失败恢复页读取 Host 快照中的 `upgradeReason: "packaged-archive"`，提示更新远端修订并等待用户点击「更新远端」。更新继续使用现有的运行任务守卫和重连流程。制品边界见[通用版远端制品规则](../fork/10-ssh-local-push-and-local-llm-relay.md#12-本地推送产物与打包边界)。
+
 ```text
 Host 状态事件 → 管理快照 → 五态展示模型 → 设备行
                         → 通知控制器 → UI 持久去重（设备 + 目标版本）

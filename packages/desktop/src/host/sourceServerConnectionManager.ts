@@ -37,12 +37,12 @@ import {
   type SourceServerTransportAdapter,
   type TransportContext,
 } from "@zcode/server/source-server";
-import {
-  connectServerRemoteOverDuplex,
-  type ServerRemoteConnection,
-  type ServerRemoteDuplexConnectionOptions,
+import type {
+  ServerRemoteConnection,
+  ServerRemoteDuplexConnectionOptions,
 } from "./serverRemoteConnection.js";
 import type { SourceServerDirectory } from "./sourceServerDirectory.js";
+import type { SourceServerReleaseResolveOptions } from "./sourceServerReleaseResolver.js";
 import { isSourceServerAutomaticRecoveryTerminalState } from "./sourceServerRecoveryPolicy.js";
 
 export type {
@@ -97,14 +97,17 @@ export class SourceServerUpgradeRequiredError extends Error {
     public readonly upgradeTarget: "controller" | "server",
     public readonly currentVersion: string,
     public readonly minimumVersion: string,
-    public readonly reason: "compatibility" | "development-archive" = "compatibility",
+    public readonly reason:
+      | "compatibility"
+      | "development-archive"
+      | "packaged-archive" = "compatibility",
   ) {
     super(
-      reason === "development-archive"
-        ? `Source Server ${currentVersion} release archive differs from the current development build and must be updated`
-        : upgradeTarget === "server"
+      reason === "compatibility"
+        ? upgradeTarget === "server"
           ? `Source Server ${currentVersion} must be upgraded to at least ${minimumVersion}`
-          : `ZCode Desktop ${currentVersion} must be upgraded to at least ${minimumVersion}`,
+          : `ZCode Desktop ${currentVersion} must be upgraded to at least ${minimumVersion}`
+        : `Source Server ${currentVersion} release archive differs from ${reason === "development-archive" ? "the current development build" : "the local Desktop archive"} and must be updated`,
     );
     this.name = "SourceServerUpgradeRequiredError";
   }
@@ -198,7 +201,7 @@ export interface SourceServerConnectionManagerOptions {
     }>;
   };
   createAdapter?: (kind: "ssh" | "wsl" | "docker") => SourceServerTransportAdapter;
-  connectServer?: (options: ServerRemoteDuplexConnectionOptions) => Promise<ServerRemoteConnection>;
+  connectServer: (options: ServerRemoteDuplexConnectionOptions) => Promise<ServerRemoteConnection>;
   now?: () => number;
   logWarn?: (message: string, error: Error) => void;
   onProjectChange?: (sourceServerId: string) => void;
@@ -207,8 +210,8 @@ export interface SourceServerConnectionManagerOptions {
   resolveRelease?: (
     probe: Awaited<ReturnType<SourceServerTransportAdapter["probe"]>>,
     target: Exclude<RemoteTarget, { kind: "server" }>,
-    options?: { metadataOnly?: boolean } & Pick<TransportContext, "signal" | "onLog">,
-  ) => Promise<ServerReleaseAsset>;
+    options?: SourceServerReleaseResolveOptions,
+  ) => Promise<ServerReleaseAsset | undefined>;
 }
 
 export interface ConnectSourceServerOptions {
@@ -353,6 +356,7 @@ function preserveCompatibilityState(
   | "availableVersion"
   | "minimumVersion"
   | "upgradeTarget"
+  | "upgradeReason"
   | "downgradedFrom"
 > {
   return {
@@ -361,6 +365,7 @@ function preserveCompatibilityState(
     ...(snapshot.availableVersion ? { availableVersion: snapshot.availableVersion } : {}),
     ...(snapshot.minimumVersion ? { minimumVersion: snapshot.minimumVersion } : {}),
     ...(snapshot.upgradeTarget ? { upgradeTarget: snapshot.upgradeTarget } : {}),
+    ...(snapshot.upgradeReason ? { upgradeReason: snapshot.upgradeReason } : {}),
     ...(snapshot.downgradedFrom ? { downgradedFrom: snapshot.downgradedFrom } : {}),
   };
 }
@@ -416,9 +421,6 @@ export class SourceServerConnectionManager {
   private readonly createAdapter: NonNullable<
     SourceServerConnectionManagerOptions["createAdapter"]
   >;
-  private readonly connectServer: NonNullable<
-    SourceServerConnectionManagerOptions["connectServer"]
-  >;
   private readonly now: () => number;
   private readonly compatibilityManifest: CompatibilityManifest;
 
@@ -431,7 +433,6 @@ export class SourceServerConnectionManager {
   public constructor(private readonly options: SourceServerConnectionManagerOptions) {
     this.createAdapter =
       options.createAdapter ?? ((kind) => createSourceServerTransportAdapter(kind));
-    this.connectServer = options.connectServer ?? connectServerRemoteOverDuplex;
     this.now = options.now ?? Date.now;
     this.compatibilityManifest = options.compatibilityManifest ?? ZCODE_COMPATIBILITY_MANIFEST;
   }
@@ -1282,15 +1283,28 @@ export class SourceServerConnectionManager {
     let ignoreConnectionClose = false;
     try {
       options.onDiagnosticPhase?.("probe");
-      const shouldRefreshDevelopmentArtifact =
-        this.options.sourceServerArtifactPolicy === "development-content-addressed" &&
-        target.kind === "ssh";
+      const archiveUpgradeReason =
+        this.options.sourceServerArtifactPolicy === "packaged-content-addressed"
+          ? "packaged-archive"
+          : this.options.sourceServerArtifactPolicy === "development-content-addressed" &&
+              target.kind === "ssh"
+            ? "development-archive"
+            : undefined;
       const probe = await adapter.probe(
         target,
         options.context ?? {},
-        shouldRefreshDevelopmentArtifact ? { includeReleaseIdentity: true } : undefined,
+        archiveUpgradeReason ? { includeReleaseIdentity: true } : undefined,
       );
       throwIfAborted();
+      const releaseResolver = options.resolveRelease ?? this.options.resolveRelease;
+      const releaseContext = {
+        signal: AbortSignal.any(
+          [signal, explicitDisconnectSignal].filter(
+            (item): item is AbortSignal => item !== undefined,
+          ),
+        ),
+        onLog: options.context?.onLog,
+      };
       if (probe.installed) {
         const installedVersion = probe.installedVersion?.trim() || "unknown";
         let compatibleInstalledVersion = false;
@@ -1326,30 +1340,35 @@ export class SourceServerConnectionManager {
           );
         }
         if (
-          shouldRefreshDevelopmentArtifact &&
+          archiveUpgradeReason &&
           installedVersion === this.compatibilityManifest.productVersion
         ) {
-          const releaseResolver = options.resolveRelease ?? this.options.resolveRelease;
           if (!releaseResolver) {
-            throw new Error("Development Source Server release is unavailable");
+            throw new Error("Source Server release resolver is unavailable");
           }
-          const release = await releaseResolver(probe, target);
+          // 通用版 pN 修订共享源码版本，只有实际校验过的本机归档才能要求远端更新。
+          const release = await releaseResolver(probe, target, {
+            ...releaseContext,
+            allowMissingLocalArchive: archiveUpgradeReason === "packaged-archive",
+          });
           throwIfAborted();
           if (
-            release.version === installedVersion &&
+            release?.version === installedVersion &&
             release.sha256.toLowerCase() !== probe.installedArchiveSha256?.toLowerCase()
           ) {
             // Bug 原因（R3A-B-06）：开发态同版本刷新过去在这里直接 installOrUpdate，绕开了
             // updateServer 的 updating 状态、操作日志和 force 守卫确认；远端有运行中任务时 guard
             // 只能表现为普通连接失败，UI 既没有“强制更新”入口也不会在任务结束后重试。
-            // 开发态与生产态只在“是否需要更新”的判定上不同（SHA vs 版本兼容），判定之后必须
-            // 走同一条 needs-upgrade → updateSource/updateServer 链路，连接流程本身不执行更新。
+            // 同版本归档差异也走 needs-upgrade → updateSource/updateServer 的显式更新链路。
             this.setState(profile.profileId, {
               state: "needs-upgrade",
+              ...(profile.sourceServerId ? { sourceServerId: profile.sourceServerId } : {}),
               updateAvailability: "required",
               currentVersion: installedVersion,
               availableVersion: release.version,
-              minimumVersion: this.compatibilityManifest.minCompatibleVersion,
+              ...(archiveUpgradeReason === "packaged-archive"
+                ? { upgradeReason: archiveUpgradeReason }
+                : { minimumVersion: this.compatibilityManifest.minCompatibleVersion }),
               upgradeTarget: "server",
               errorCode: SOURCE_SERVER_UPGRADE_REQUIRED_ERROR_CODE,
               retryable: false,
@@ -1359,7 +1378,7 @@ export class SourceServerConnectionManager {
               "server",
               installedVersion,
               this.compatibilityManifest.minCompatibleVersion,
-              "development-archive",
+              archiveUpgradeReason,
             );
           }
         }
@@ -1369,18 +1388,11 @@ export class SourceServerConnectionManager {
           await this.options.directory.markSourceUninstalled?.(profile.profileId);
           throwIfAborted();
         }
-        const releaseResolver = options.resolveRelease ?? this.options.resolveRelease;
         // 首次安装同样在本机下载 archive：「取消连接」与显式断开要立即中止下载，并写下载进度（R3 §6.3）。
-        const releaseSignals = [signal, explicitDisconnectSignal].filter(
-          (item): item is AbortSignal => item !== undefined,
-        );
         const release =
           options.release ??
           (options.allowInstall && releaseResolver
-            ? await releaseResolver(probe, target, {
-                signal: AbortSignal.any(releaseSignals),
-                onLog: options.context?.onLog,
-              })
+            ? await releaseResolver(probe, target, releaseContext)
             : undefined);
         throwIfAborted();
         if (!release) {
@@ -1439,7 +1451,7 @@ export class SourceServerConnectionManager {
         // 关闭记录只属于当前这次握手，开始时清空。
         closedBeforePublish = undefined;
         try {
-          return await this.connectServer({
+          return await this.options.connectServer({
             ingressToken: daemon.ingressToken,
             createConnection: async () =>
               await adapter.openChannel(target, daemon, options.context ?? {}),

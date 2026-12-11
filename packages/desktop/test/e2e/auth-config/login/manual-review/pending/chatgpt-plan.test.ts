@@ -256,6 +256,12 @@ describe("ChatGPT 套餐登录", () => {
       expect(await $(sel("chatgpt-plan-connect")).isExisting()).toBe(false);
       await clickTestIdByDom(PLAN_PICKER_ITEM);
       await waitForTestIdByDom("chatgpt-plan-connect");
+      const relayToggle = $(sel("local-llm-relay-chatgpt-plan"));
+      await expect(relayToggle).toHaveAttribute("aria-checked", "true");
+      await relayToggle.click();
+      await expect(relayToggle).toHaveAttribute("aria-checked", "false");
+      await relayToggle.click();
+      await expect(relayToggle).toHaveAttribute("aria-checked", "true");
       expect((await action("read")).clients).toEqual([]);
       await clickTestIdByDom(TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON);
       await waitForTestIdByDom(TID_MODEL_PROVIDER_TEMPLATE_PICKER);

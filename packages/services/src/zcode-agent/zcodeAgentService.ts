@@ -13,6 +13,11 @@ import {
   chatGptPlanUnavailableMessage,
   type ChatGptPlanHostPort,
 } from "@zcode/shared/chatgpt-plan";
+import {
+  LOCAL_LLM_RELAY_CHATGPT_SENTINEL_API_KEY,
+  localLlmRelayMessages,
+} from "@zcode/shared/local-llm-relay";
+import type { RemoteLocalLlmRelayHub } from "../local-llm-relay/contract.js";
 import { credentialCipherRequestSchema } from "@zcode/shared";
 import {
   executeCredentialCipherRequest,
@@ -1167,6 +1172,7 @@ interface CreateZCodeAgentServiceBaseOptions extends Omit<
   reportPluginTelemetryEvent?: (event: RendererTelemetryEventPayload) => void;
   accountProviderConfigSource?: ProviderSource<AccountProviderConfigSnapshot>;
   chatGptPlan?: ChatGptPlanHostPort;
+  remoteLocalLlmRelay?: RemoteLocalLlmRelayHub;
   /** Desktop Host 请求 Main 登记 Agent 已授权的精确本地视频路径。 */
   authorizeLocalMediaPreviewPath?: (path: string) => Promise<string>;
   modelSelectionReadinessSource?: ModelSelectionReadinessSource;
@@ -1906,13 +1912,37 @@ export function createZCodeAgentService(
           modelSelection,
           providerId,
           localChatGptPlanInput,
+          localLlmRelayGrant,
           rejectedChatGptPlanTokenFingerprint,
         } = pending.request;
-        const localInput =
-          localChatGptPlanInput &&
-          !workspace.workspaceIdentity?.trim() &&
-          !workspace.remoteSessionId;
         try {
+          const relay = options?.remoteLocalLlmRelay;
+          if (relay) {
+            const allowed =
+              localChatGptPlanInput &&
+              localLlmRelayGrant &&
+              providerId === modelSelection.providerId &&
+              relay.isChatGptPlanActive(localLlmRelayGrant, providerId);
+            await pending.client.respond(
+              pending.protocolRequestId,
+              allowed
+                ? {
+                    headersApplied: true,
+                    requestAuth: { apiKey: LOCAL_LLM_RELAY_CHATGPT_SENTINEL_API_KEY },
+                  }
+                : {
+                    headersApplied: false,
+                    errorMessage: localLlmRelayGrant
+                      ? localLlmRelayMessages.chatGptPlan
+                      : localLlmRelayMessages.untrusted,
+                  },
+            );
+            return;
+          }
+          const localInput =
+            localChatGptPlanInput &&
+            !workspace.workspaceIdentity?.trim() &&
+            !workspace.remoteSessionId;
           const token =
             localInput && options?.chatGptPlan && providerId === modelSelection.providerId
               ? await options.chatGptPlan
@@ -7328,10 +7358,9 @@ export function createZCodeAgentService(
       }
       // RPC facade 会清掉调用方可伪造的顶层 clientMode，再用 trusted carrier 注入 host
       // 真值；host 内部 adapter 直调仍兼容显式 clientMode。
+      const trustedCommand = readTrustedZCodeAgentV4Connection(params);
       const commandClientMode =
-        readTrustedZCodeAgentV4Connection(params)?.clientMode ??
-        params.clientMode ??
-        "desktop-continuous";
+        trustedCommand?.clientMode ?? params.clientMode ?? "desktop-continuous";
       let envelope = {
         ...(await measure("host.envelope", () => buildConversationCommandEnvelope(params, client))),
         inputOrigin:
@@ -7342,14 +7371,32 @@ export function createZCodeAgentService(
       // 来自 UI 的同名字段永远不是授权；relay 透传的是下游握手。旧 CLI 严格校验，缺席比发送 false 安全。
       delete envelope.pluginDiscoveryUi;
       delete envelope.localChatGptPlanInput;
-      if (
-        options?.chatGptPlan &&
-        !params.workspaceIdentity?.trim() &&
-        !params.remoteSessionId &&
-        readTrustedZCodeAgentV4Connection(params)?.localDesktopOwner &&
-        !carriesNonOwnerChatGptPlanInput(envelope)
-      ) {
-        envelope.localChatGptPlanInput = true;
+      delete envelope.localLlmRelayGrant;
+      if (!carriesNonOwnerChatGptPlanInput(envelope)) {
+        const relay = options?.remoteLocalLlmRelay;
+        if (
+          relay &&
+          trustedCommand?.role === "trusted-host-relay" &&
+          trustedCommand.hostRelayConnectionId &&
+          commandClientMode === "desktop-continuous"
+        ) {
+          const grant = relay.getCommandGrant(trustedCommand.hostRelayConnectionId);
+          if (grant) {
+            envelope.localLlmRelayGrant = {
+              grant,
+              workspaceIdentity: params.workspaceIdentity?.trim() || undefined,
+              remoteSessionId: params.remoteSessionId,
+            };
+            if (relay.isChatGptPlanActive(grant)) envelope.localChatGptPlanInput = true;
+          }
+        } else if (
+          options?.chatGptPlan &&
+          !params.workspaceIdentity?.trim() &&
+          !params.remoteSessionId &&
+          trustedCommand?.localDesktopOwner
+        ) {
+          envelope.localChatGptPlanInput = true;
+        }
       }
       if (
         envelope.type === "createSession" &&
@@ -7362,10 +7409,7 @@ export function createZCodeAgentService(
         >;
         envelope.payload = payload;
       }
-      if (
-        readTrustedZCodeAgentV4Connection(params)?.pluginDiscoveryUi &&
-        (await supportsPluginDiscoveryUi(client))
-      ) {
+      if (trustedCommand?.pluginDiscoveryUi && (await supportsPluginDiscoveryUi(client))) {
         // 偏好控制下一次输入的工具面；已展示的确认卡片仍可完成或跳过，避免关开关后卡住旧轮。
         if (
           latestAppRuntimePreferences?.pluginAutoRecommendationEnabled === true ||
@@ -8243,21 +8287,21 @@ export function getInProcessPluginUserOptionsReader(
 }
 
 function carriesNonOwnerChatGptPlanInput(envelope: { payload?: unknown }): boolean {
-  const payload = envelope.payload as {
+  type InputSource = {
     automationId?: unknown;
     offPeakTaskId?: unknown;
     botDeliveryTarget?: unknown;
     botGroupSource?: unknown;
     source?: { kind?: string };
-    firstInput?: { source?: { kind?: string } };
-  } | null;
-  const source = payload?.source ?? payload?.firstInput?.source;
-  return Boolean(
-    payload?.automationId ||
-    payload?.offPeakTaskId ||
-    payload?.botDeliveryTarget ||
-    payload?.botGroupSource ||
-    (source && source.kind !== "session"),
+  };
+  const payload = envelope.payload as (InputSource & { firstInput?: InputSource }) | null;
+  return [payload, payload?.firstInput].some(
+    (input) =>
+      input?.automationId ||
+      input?.offPeakTaskId ||
+      input?.botDeliveryTarget ||
+      input?.botGroupSource ||
+      (input?.source && input.source.kind !== "session"),
   );
 }
 

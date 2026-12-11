@@ -22,6 +22,7 @@ import {
   WORKSPACE_TASK_IDENTITY_CONFLICT_ERROR_CODE,
   type PublicZCodeErrorCode,
 } from "@zcode/shared";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 
 import type { RemoteTarget } from "@zcode/shared";
 import type { RemoteConnectionAction } from "@/lib/remoteConnectionPresentationTypes.js";
@@ -120,6 +121,11 @@ export function classifyRemoteConnectionError(input: {
     case "remote-host-key-changed":
       primaryAction = "security";
       break;
+    case "remote-download-failed":
+      if (!forkFeatures.officialSourceServerDownloads) {
+        titleId = "remote.error.localSourceServerAssetsFailed";
+      }
+      break;
     case "remote-authentication-unsupported":
     case "remote-platform-unsupported":
     case "remote-space-insufficient":
@@ -173,10 +179,14 @@ export function classifyRemoteConnectionError(input: {
       ? { values: { attempt: input.recoveryAttempt ?? "?", limit: input.recoveryLimit ?? "?" } }
       : {}),
     titleId,
-    reasonId: `${titleId}.reason`,
+    reasonId:
+      !forkFeatures.officialSourceServerDownloads && code === "remote-platform-unsupported"
+        ? "remote.error.platformUnsupported.linuxOnlyReason"
+        : `${titleId}.reason`,
     primaryAction,
     actionMessageId: `remote.action.${primaryAction}`,
     allowRemoteDownload:
+      forkFeatures.officialSourceServerDownloads &&
       deployment &&
       category !== "authentication" &&
       input.target?.kind === "ssh" &&

@@ -15,6 +15,7 @@ import {
 import { logger } from "@/logger.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { Switch } from "@/components/ui/switch.js";
+import { LocalLlmRelayToggle } from "@/fork-ui/index.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { isImeComposingKeyEvent } from "@/lib/imeComposition.js";
 import {
@@ -862,6 +863,8 @@ export function InlineEditableProviderCard({
             onToggleApiKeyVisibility={() => setApiKeyVisible((value) => !value)}
           />
         ) : null}
+
+        <LocalLlmRelayToggle key={provider.providerId} providerId={provider.providerId} />
 
         <ProviderModelsSection
           // 不同 Provider 可以有同名模型；不能复用上一供应商的打开中草稿和版本。

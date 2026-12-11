@@ -14,6 +14,8 @@ import {
 } from "@/remote-connection/RemoteConnectionTags.js";
 import {
   DesktopCommandIds,
+  SOURCE_SERVER_UPGRADE_REQUIRED_ERROR_CODE,
+  type SourceServerConnectionStateSnapshot,
   type SourceServerInstallPreview,
   type SourceServerOperationLog,
   type SourceServerRunningTask,
@@ -251,6 +253,7 @@ export function RemoteConnectionConnectingStep({
   errorCode,
   rawError,
   upgradeTarget,
+  upgradeReason,
   loading,
   installConfirmation,
   target,
@@ -297,6 +300,7 @@ export function RemoteConnectionConnectingStep({
   errorCode?: string;
   rawError?: string;
   upgradeTarget?: "controller" | "server";
+  upgradeReason?: SourceServerConnectionStateSnapshot["upgradeReason"];
   loading: boolean;
   installConfirmation?: {
     target: RemoteTarget;
@@ -389,6 +393,10 @@ export function RemoteConnectionConnectingStep({
     target: target ?? undefined,
     upgradeTarget,
   });
+  const errorTitleId =
+    upgradeReason === "packaged-archive" && errorCode === SOURCE_SERVER_UPGRADE_REQUIRED_ERROR_CODE
+      ? "remote.error.sourceServerArchiveUpgradeRequired"
+      : errorPresentation.titleId;
   const presentation = resolveRemoteConnectionPresentation({
     state: forceUpdate
       ? "needs-upgrade"
@@ -545,7 +553,7 @@ export function RemoteConnectionConnectingStep({
               ? presentation.shortMessageId
               : credentials && !errorMessage
                 ? "remote.error.credentialsRequired"
-                : errorPresentation.titleId,
+                : errorTitleId,
           })}
         </p>
         {!upgradeLoading && errorMessage ? (

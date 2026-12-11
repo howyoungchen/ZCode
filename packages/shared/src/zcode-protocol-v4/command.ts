@@ -2,6 +2,7 @@ import { genUiModelContextSchema } from "../gen-ui/contract.js";
 import { createSessionRequestedConfigSchema } from "./create-session-config.js";
 import { localTtftContextSchema, localTtftClockSchema } from "../local-ttft/contract.js";
 import { conversationQuotesSchema } from "../conversationSelection.js";
+import { localLlmRelayInputSchema } from "../local-llm-relay/contract.js";
 // Command 层：信封 / ACK / 命令全集 payload。
 // conversation rewind 无独立命令（裁决：= editUserQuery 的 UI 入口）；
 // workspace-only 文件撤销走 applyFileRewind，不截断聊天历史。
@@ -440,6 +441,8 @@ export const ROW_TARGETING_COMMANDS: ReadonlySet<CommandType> = new Set([
 export const commandEnvelopeSchema = z.object({
   workspace: v4ColdResumeWorkspaceSchema,
   localChatGptPlanInput: z.literal(true).optional(),
+  /** 远端 Core 按物理 Desktop 连接注入，只供当前执行链使用。 */
+  localLlmRelayGrant: localLlmRelayInputSchema.optional(),
   /** 仅 Host 根据当前附件握手注入；未知 CLI 不发送。 */
   pluginDiscoveryUi: z.literal(true).optional(),
   /** Host 可信 attachment 注入；CLI 保留到原 input intent。 */

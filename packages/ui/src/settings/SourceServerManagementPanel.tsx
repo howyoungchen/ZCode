@@ -1657,7 +1657,10 @@ export function SourceServerManagementPanel({
                             ? updateFailureText
                             : serverState.updateAvailability === "required"
                               ? intl.formatMessage({
-                                  id: "settings.source.updateRequired",
+                                  id:
+                                    serverState.upgradeReason === "packaged-archive"
+                                      ? "remote.error.sourceServerArchiveUpgradeRequired"
+                                      : "settings.source.updateRequired",
                                 })
                               : intl.formatMessage(
                                   { id: "settings.source.updateAvailableVersion" },

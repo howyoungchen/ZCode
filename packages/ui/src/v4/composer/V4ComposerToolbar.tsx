@@ -86,6 +86,10 @@ import { useProviderSettingsView } from "@/hooks/useProviderSettingsView.js";
 import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { CHATGPT_PLAN_USAGE_URL, isChatGptPlanProvider } from "@zcode/shared/chatgpt-plan";
+import {
+  CHATGPT_PLAN_PROVIDER_ID,
+  isProviderLocalLlmRelayEnabled,
+} from "@zcode/shared/local-llm-relay";
 import { useComposerConnectionSwitch } from "@/hooks/useComposerConnectionSwitch.js";
 import {
   buildComposerPlanGroups,
@@ -502,10 +506,17 @@ function V4ComposerModelControlsImpl({
   // 配置面存活服务读（过渡归宿 = 配置面 v4 化）：连接方式选中键喂 BigModel Team Plan 门控豁免。
   const baseServices = useBaseWorkspaceServices();
   const platform = usePlatform();
-  const chatGptPlanAvailable = Boolean(
-    platform.chatGptPlan && !isWebRemoteControl && !workspaceIdentity?.trim() && !remoteSessionId,
-  );
   const { settings: sharedSettings } = useSettings({ services: baseServices });
+  const remoteWorkspace = Boolean(workspaceIdentity?.trim() || remoteSessionId);
+  const chatGptPlanAvailable = Boolean(
+    platform.chatGptPlan &&
+    !isWebRemoteControl &&
+    (!remoteWorkspace ||
+      isProviderLocalLlmRelayEnabled(
+        CHATGPT_PLAN_PROVIDER_ID,
+        sharedSettings?.localLlmRelayProviders,
+      )),
+  );
   const {
     entitlements,
     enabledStartPlanProviderIds,

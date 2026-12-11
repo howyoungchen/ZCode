@@ -4,6 +4,13 @@
 
 # Conversation Session E2E Coverage Matrix
 
+## LLR. 远程模型请求经本机发送
+
+| 用例      | 自动化验证入口                                                                                                                                            |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| LLR-01–06 | Server Core 回环 HTTP 和 Desktop 反向 WebSocket 协议集成，CLI adapter 回归。用合成上游断言网络边界和取消顺序                                              |
+| LLR-07    | `auth-config/login/manual-review/pending/chatgpt-plan.test.ts` 与 `settings/providers/provider-connectivity-prompt.test.ts`。在设置界面切换并检查保存结果 |
+
 通用版移除了外发遥测。表中既有上报证据对应历史版本，当前验收检查会话行为、本地日志和零条外发请求。通用版专项见[遥测清理验收](../fork/06-remove-outbound-telemetry.md#验收)。
 
 ## 会话活动退出确认 SAC（2026-11-13）

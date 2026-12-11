@@ -13,7 +13,7 @@ import type {
   TurnId,
   TraceId,
 } from "./shared.js";
-import type { CHATGPT_PLAN_USER_INPUT, TraceContext } from "../tracing/tracer.js";
+import type { ModelInputAuthorization, TraceContext } from "../tracing/tracer.js";
 import type { CompactProjectionInfo } from "../compact/index.js";
 import type { CheckpointProjectionInfo, RewindProjectionInfo } from "../rewind/index.js";
 import type {
@@ -357,8 +357,7 @@ export type TurnInputSourceMetadata =
 
 // 仅当前 CLI 实例内传递本次输入的能力。Symbol 键不进入 JSON 历史，冷恢复不能继承旧端的授权。
 export const PLUGIN_DISCOVERY_INPUT = Symbol("pluginDiscoveryInput");
-export interface TurnInputIntentMetadata {
-  [CHATGPT_PLAN_USER_INPUT]?: true;
+export interface TurnInputIntentMetadata extends ModelInputAuthorization {
   [PLUGIN_DISCOVERY_INPUT]?: true;
   planEnabled?: boolean;
   conversationQuotes?: Array<{
@@ -470,7 +469,7 @@ export interface PendingTurnAttachment {
   sizeBytes?: number;
 }
 
-export interface PendingTurnInput {
+export interface PendingTurnInput extends ModelInputAuthorization {
   id: string;
   input: string;
   queuedAt: Date;

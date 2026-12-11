@@ -9,6 +9,7 @@ import type {
   SSHConfigAliasOption,
   WSLDistro,
 } from "@zcode/shared";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import type { LucideIcon } from "lucide-react";
 import {
   AlertCircleIcon,
@@ -817,46 +818,52 @@ export function RemoteConnectionFields({
           </div>
 
           {/* 高级选项默认收起，紧凑文字触发，不再加虚线分隔（RDUX-27）。 */}
-          <Collapsible open={advancedOptionsOpen} onOpenChange={setAdvancedOptionsOpen}>
-            <CollapsibleTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="-ml-1 px-1 text-remote-foreground-muted hover:text-foreground"
-              >
-                <ChevronRightIcon
-                  className={cn(
-                    "size-3.5 transition-transform",
-                    advancedOptionsOpen && "rotate-90",
-                  )}
-                />
-                {intl.formatMessage({ id: "ssh.advancedOptions" })}
-              </Button>
-            </CollapsibleTrigger>
-            <CollapsibleContent className="space-y-3 pt-2">
-              {sshConfigAliasMode === "advanced" ? sshAliasField : null}
+          {sshConfigAliasMode === "advanced" || forkFeatures.officialSourceServerDownloads ? (
+            <Collapsible open={advancedOptionsOpen} onOpenChange={setAdvancedOptionsOpen}>
+              <CollapsibleTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="-ml-1 px-1 text-remote-foreground-muted hover:text-foreground"
+                >
+                  <ChevronRightIcon
+                    className={cn(
+                      "size-3.5 transition-transform",
+                      advancedOptionsOpen && "rotate-90",
+                    )}
+                  />
+                  {intl.formatMessage({ id: "ssh.advancedOptions" })}
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-3 pt-2">
+                {sshConfigAliasMode === "advanced" ? sshAliasField : null}
 
-              <div>
-                <FieldLabel id={`${fieldId}-ssh.assetInstallMode`}>
-                  {intl.formatMessage({ id: "ssh.assetInstallMode" })}
-                </FieldLabel>
-                <RemoteSegmentedControl
-                  labelledBy={`${fieldId}-ssh.assetInstallMode`}
-                  value={assetInstallMode}
-                  onChange={setAssetInstallMode}
-                  wrap
-                  options={(["local-download-upload", "remote-download"] as const).map((value) => ({
-                    value,
-                    label: intl.formatMessage({ id: `ssh.assetInstallMode.${value}` }),
-                  }))}
-                />
-                <FieldHint>
-                  {intl.formatMessage({ id: "ssh.assetInstallModeDescription" })}
-                </FieldHint>
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
+                {forkFeatures.officialSourceServerDownloads ? (
+                  <div>
+                    <FieldLabel id={`${fieldId}-ssh.assetInstallMode`}>
+                      {intl.formatMessage({ id: "ssh.assetInstallMode" })}
+                    </FieldLabel>
+                    <RemoteSegmentedControl
+                      labelledBy={`${fieldId}-ssh.assetInstallMode`}
+                      value={assetInstallMode}
+                      onChange={setAssetInstallMode}
+                      wrap
+                      options={(["local-download-upload", "remote-download"] as const).map(
+                        (value) => ({
+                          value,
+                          label: intl.formatMessage({ id: `ssh.assetInstallMode.${value}` }),
+                        }),
+                      )}
+                    />
+                    <FieldHint>
+                      {intl.formatMessage({ id: "ssh.assetInstallModeDescription" })}
+                    </FieldHint>
+                  </div>
+                ) : null}
+              </CollapsibleContent>
+            </Collapsible>
+          ) : null}
         </div>
       );
     case "server":

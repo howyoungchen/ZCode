@@ -1,4 +1,5 @@
 import type { PublicZCodeErrorCode } from "@zcode/shared";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import type { RemoteEnvironment } from "@zcode/server/remote/backend.js";
 
 export const WINDOWS_NATIVE_REMOTE_UNSUPPORTED_MESSAGE =
@@ -12,6 +13,22 @@ export function createUnsupportedRemotePlatformError(message: string): Error {
   return Object.assign(new Error(message), {
     code: "remote-platform-unsupported" satisfies PublicZCodeErrorCode,
   });
+}
+
+export function assertSupportedSourceServerReleaseTarget({ platform, arch }: RemoteEnvironment) {
+  const supportsMacOS = forkFeatures.officialSourceServerDownloads;
+  if (
+    (platform === "linux" || (platform === "darwin" && supportsMacOS)) &&
+    (arch === "x64" || arch === "arm64")
+  ) {
+    return;
+  }
+
+  // 连接错误脱敏会把空格后的裸斜杠当作路径。平台列表用顿号保留完整提示。
+  const platforms = supportsMacOS ? "Linux、macOS" : "Linux";
+  throw createUnsupportedRemotePlatformError(
+    `当前不支持 ${platform}-${arch} 设备：远程服务仅提供 ${platforms} 的 x64 与 arm64 版本`,
+  );
 }
 
 export function assertSupportedRemoteEnvironment(env: RemoteEnvironment): void {

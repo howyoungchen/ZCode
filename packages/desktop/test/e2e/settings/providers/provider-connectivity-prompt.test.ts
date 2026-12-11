@@ -85,6 +85,14 @@ describe("C91-04 connectivity whitelist prompt", () => {
       await clickTestIdByDom(TID_TASK_SETTINGS_BUTTON);
       await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "modelProvider"));
       await clickTestIdByDom(testId(TID_MODEL_PROVIDER_NAV_ITEM, `custom:${providerId}`));
+      const relayToggle = $(`[data-testid="local-llm-relay-${providerId}"]`);
+      await expect(relayToggle).toHaveAttribute("aria-checked", "false");
+      await relayToggle.click();
+      await expect(relayToggle).toHaveAttribute("aria-checked", "true");
+      const settings = JSON.parse(await readFile(join(paths.appDataDir, "setting.json"), "utf8"));
+      expect(settings.localLlmRelayProviders[providerId]).toBe(true);
+      await relayToggle.click();
+      await expect(relayToggle).toHaveAttribute("aria-checked", "false");
       const probe = () =>
         $(`[data-model-provider-model-id="${modelId}"] button:has(svg.lucide-unplug)`);
       await probe().waitForClickable({ timeout: 15_000 });

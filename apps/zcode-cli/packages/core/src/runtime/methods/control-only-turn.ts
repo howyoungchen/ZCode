@@ -1,4 +1,4 @@
-import { CHATGPT_PLAN_USER_INPUT } from "@zcode/contracts";
+import { readModelInputAuthorization } from "@zcode/contracts";
 import {
   SessionEventType,
   createChildTraceContext,
@@ -222,9 +222,7 @@ export async function recordExternalUserPrompt(
 ): Promise<MessageId> {
   const incomingTrace = options?.traceContext ?? this.rootTraceContext;
   // /goal 的两类标题在 control-only 轮旁执行，沿用当次本机输入的授权。
-  const traceContext = options?.intent?.[CHATGPT_PLAN_USER_INPUT]
-    ? { ...incomingTrace, [CHATGPT_PLAN_USER_INPUT]: true as const }
-    : incomingTrace;
+  const traceContext = { ...incomingTrace, ...readModelInputAuthorization(options?.intent) };
   const canonicalInput = options?.intent?.text?.trim() || input;
   const messageId = createMessageId();
   const goalBoundary =

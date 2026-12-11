@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   CHATGPT_PLAN_USER_INPUT,
+  LOCAL_LLM_RELAY_GRANT,
   SessionEventType,
   createTraceId,
   createTurnId,
@@ -179,7 +180,12 @@ describe("v4 queue auto-drain foreground races", () => {
           targetTurnId: "turn-before-bg43",
           queueLength: 1,
           intent: {
-            ...(local ? { [CHATGPT_PLAN_USER_INPUT]: true } : {}),
+            ...(local
+              ? {
+                  [CHATGPT_PLAN_USER_INPUT]: true,
+                  [LOCAL_LLM_RELAY_GRANT]: { grant: "a".repeat(64) },
+                }
+              : {}),
             sourceCommandId: "source-bg43",
             queueItemId: "queue-bg43",
             clientId: "desktop-bg43",
@@ -259,9 +265,12 @@ describe("v4 queue auto-drain foreground races", () => {
       });
       expect(stopActiveForegroundExecution).not.toHaveBeenCalled();
       const options = sendInput.mock.calls[0]?.[1] as {
-        intent?: { [CHATGPT_PLAN_USER_INPUT]?: true };
+        intent?: { [CHATGPT_PLAN_USER_INPUT]?: true; [LOCAL_LLM_RELAY_GRANT]?: { grant?: string } };
       };
       expect(options.intent?.[CHATGPT_PLAN_USER_INPUT]).toBe(local ? true : undefined);
+      expect(options.intent?.[LOCAL_LLM_RELAY_GRANT]?.grant).toBe(
+        local ? "a".repeat(64) : undefined,
+      );
     },
   );
 });

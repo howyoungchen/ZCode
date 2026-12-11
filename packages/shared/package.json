@@ -17,6 +17,7 @@
     "./agent-crash-diagnostic": "./src/agent-crash-diagnostic/index.ts",
     "./model-selection": "./src/model-selection.ts",
     "./chatgpt-plan": "./src/chatgpt-plan/contract.ts",
+    "./local-llm-relay": "./src/local-llm-relay/contract.ts",
     "./account-provider-state": "./src/account-provider-state.ts",
     "./model-config": "./src/model-config.ts",
     "./config-schema": "./src/config-schema.ts",

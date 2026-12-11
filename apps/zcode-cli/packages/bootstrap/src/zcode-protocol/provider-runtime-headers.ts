@@ -1,5 +1,5 @@
 import { requestVerificationTimeoutMessage } from "@zcode/shared";
-import { CHATGPT_PLAN_USER_INPUT } from "@zcode/contracts";
+import { CHATGPT_PLAN_USER_INPUT, LOCAL_LLM_RELAY_GRANT } from "@zcode/contracts";
 import { isChatGptPlanProvider } from "@zcode/shared/chatgpt-plan";
 import { randomUUID } from "node:crypto";
 import {
@@ -31,6 +31,8 @@ export function createProviderRuntimeHeadersPort(
     },
     async refreshBeforeModelRequest(input) {
       const requestId = `${input.sessionId}:provider-runtime-headers:${randomUUID()}`;
+      const chatGptPlan = isChatGptPlanProvider(input.providerId);
+      const grant = chatGptPlan ? input.traceContext[LOCAL_LLM_RELAY_GRANT]?.grant : undefined;
       let result;
       try {
         result = await context.requestClient(
@@ -43,10 +45,10 @@ export function createProviderRuntimeHeadersPort(
             workspace,
             modelSelection: { providerId: input.providerId, modelId: input.modelId },
             providerId: input.providerId,
-            ...(isChatGptPlanProvider(input.providerId) &&
-            input.traceContext[CHATGPT_PLAN_USER_INPUT]
+            ...(chatGptPlan && input.traceContext[CHATGPT_PLAN_USER_INPUT]
               ? { localChatGptPlanInput: true as const }
               : {}),
+            ...(grant ? { localLlmRelayGrant: grant } : {}),
             ...(input.accountAccess ? { accountAccess: input.accountAccess } : {}),
             ...(input.expectedAccountScope
               ? { expectedAccountScope: input.expectedAccountScope }

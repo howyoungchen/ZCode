@@ -7,6 +7,7 @@ import { forkFeatures } from "@zcode/shared/fork-edition";
 // starting/active 状态都会继续挡住同一 session 的第二次 start。
 import {
   CHATGPT_PLAN_USER_INPUT,
+  LOCAL_LLM_RELAY_GRANT,
   type ModelSelection,
   type TurnBackgroundAttribution,
   type TurnInputIntentMetadata,
@@ -17,6 +18,8 @@ import {
   chatGptPlanLocalInputRequiredMessage,
   isChatGptPlanProvider,
 } from "@zcode/shared/chatgpt-plan";
+import { localLlmRelayMessages } from "@zcode/shared/local-llm-relay";
+import { hasLocalLlmRelayBridge } from "@zcode/adapters/model";
 import type { SendInputOptions, SendInputResult } from "../../app/types.js";
 import { runWithSessionResidencyFinalization } from "../../session-execution/index.js";
 import type { V4CommandCoreHost, V4SessionRecordView } from "./types.js";
@@ -31,6 +34,11 @@ export const MODEL_UNAVAILABLE_REASON_CODE = "modelUnavailable";
 export const RUNTIME_MODEL_UNAVAILABLE_ERROR_CODE = "ZCODE_RUNTIME_MODEL_UNAVAILABLE";
 
 type ModelCatalogRecord = Pick<V4SessionRecordView, "app">;
+
+export function chatGptPlanInputRequiredMessage(hasRelayGrant = false): string {
+  if (!hasLocalLlmRelayBridge()) return chatGptPlanLocalInputRequiredMessage();
+  return hasRelayGrant ? localLlmRelayMessages.chatGptPlan : localLlmRelayMessages.untrusted;
+}
 
 /**
  * 读取 Worker 当前 Registry 发布的模型目录；宿主不提供目录时返回 undefined，表示无法判定（放行给 Core）。
@@ -200,7 +208,7 @@ export async function preflightPromptTurn(
   if (isChatGptPlanProvider(providerId) && !params.intent?.[CHATGPT_PLAN_USER_INPUT]) {
     throw new V4PromptRejectedError(
       "fault.command.inputRejected",
-      chatGptPlanLocalInputRequiredMessage(),
+      chatGptPlanInputRequiredMessage(Boolean(params.intent?.[LOCAL_LLM_RELAY_GRANT]?.grant)),
     );
   }
   // 排队输入的 execution 只在提升边界应用，准入阶段一律按普通 Selection 预检，供卡失效后提升。

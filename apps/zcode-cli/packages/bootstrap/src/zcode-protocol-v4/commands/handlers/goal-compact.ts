@@ -14,9 +14,13 @@ import type {
 } from "@zcode/shared/zcode-protocol-v4";
 import type { SteerTurnOptions, SubmitPromptOptions } from "../../../app/types.js";
 import { runWithSessionResidencyFinalization } from "../../../session-execution/index.js";
-import { isChatGptPlanProvider, chatGptPlanLocalInputRequiredMessage } from "@zcode/shared/chatgpt-plan";
+import { isChatGptPlanProvider } from "@zcode/shared/chatgpt-plan";
 import { inputIntentMetadata } from "../input-intent.js";
-import { MODEL_UNAVAILABLE_REASON_CODE, resolveModelUnavailableMessage } from "../prompt-turn.js";
+import {
+  chatGptPlanInputRequiredMessage,
+  MODEL_UNAVAILABLE_REASON_CODE,
+  resolveModelUnavailableMessage,
+} from "../prompt-turn.js";
 import { requireRecord } from "../record-access.js";
 import type { V4CommandCoreHost, V4SessionRecordView } from "../types.js";
 import {
@@ -470,10 +474,14 @@ export async function applyResumeGoal(
   // 恢复目标后会用会话常驻模型续跑；同样先于状态写入做模型准入。
   if (!params.preflighted)
     rejectUnavailableModel(record, record.app.runtime?.getSessionModelSelection?.());
-  const providerId = record.app.runtime?.getSessionModelSelection?.()?.providerId ??
+  const providerId =
+    record.app.runtime?.getSessionModelSelection?.()?.providerId ??
     record.restoredModelSelection?.providerId;
   if (isChatGptPlanProvider(providerId) && !params.envelope.localChatGptPlanInput) {
-    throw new V4GoalCompactRejectedError(MODEL_UNAVAILABLE_REASON_CODE, chatGptPlanLocalInputRequiredMessage());
+    throw new V4GoalCompactRejectedError(
+      MODEL_UNAVAILABLE_REASON_CODE,
+      chatGptPlanInputRequiredMessage(Boolean(params.envelope.localLlmRelayGrant)),
+    );
   }
   const target = await record.app.updateTargetStatus("active");
   if (!target) {
@@ -489,9 +497,13 @@ export async function applyResumeGoal(
     inputId: params.envelope.commandId,
     foregroundPromotionLeaseId: params.foregroundPromotionLeaseId,
     // 恢复是本次接纳的本机动作，旧 Goal 和队列快照不能授予访问权限。
-    intent: params.envelope.localChatGptPlanInput
-      ? inputIntentMetadata(params.envelope, { text: target.objective, requestedDelivery: "startNow" })
-      : undefined,
+    intent:
+      params.envelope.localChatGptPlanInput || params.envelope.localLlmRelayGrant
+        ? inputIntentMetadata(params.envelope, {
+            text: target.objective,
+            requestedDelivery: "startNow",
+          })
+        : undefined,
     reason: "goal_resumed",
   });
 }

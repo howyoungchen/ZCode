@@ -1,6 +1,7 @@
 import type { RequestVerificationReason } from "@zcode/shared";
 import { projectAccessTokenFingerprint, isRequestSecurityFailure } from "@zcode/shared";
 import { isChatGptPlanProvider } from "@zcode/shared/chatgpt-plan";
+import { LOCAL_LLM_RELAY_CHATGPT_SENTINEL_API_KEY } from "@zcode/shared/local-llm-relay";
 import type { Logger, ModelRequestAuth } from "@zcode/contracts";
 import { RequestVerificationRetry } from "./request-security-edition/recovery.js";
 import { inspectProviderFailure } from "./failure-classifier.js";
@@ -97,7 +98,12 @@ export class AccountRequestRetry {
     )
       return false;
     // 推理 401 只触发一次本机 token 轮换。调用方已经排除输出交付后的重试。
-    if (this.#chatGptPlan) return getHttpResponseStatus(unwrapRetryError(error)) === 401;
+    if (this.#chatGptPlan) {
+      return (
+        this.#auth.apiKey !== LOCAL_LLM_RELAY_CHATGPT_SENTINEL_API_KEY &&
+        getHttpResponseStatus(unwrapRetryError(error)) === 401
+      );
+    }
     const mode = this.model.accountAccess?.mode;
     return Boolean(
       ["individual-coding-plan", "team-coding-plan", "off-peak"].includes(mode ?? "") &&

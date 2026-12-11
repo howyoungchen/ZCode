@@ -6,6 +6,7 @@ import type { QueryId, SessionId, TraceId, TurnId } from "../interfaces/shared.j
 import { createTraceId } from "../interfaces/shared.js";
 import { AsyncLocalStorage } from "async_hooks";
 import type { Logger, LogContext } from "../logging/logger.js";
+import type { LocalLlmRelayInput } from "@zcode/shared/local-llm-relay";
 
 // -----------------------------------------------
 // Trace Context
@@ -13,9 +14,37 @@ import type { Logger, LogContext } from "../logging/logger.js";
 
 /** 可信本机命令的执行权限。Symbol 不进入 trace 日志、协议或持久化。 */
 export const CHATGPT_PLAN_USER_INPUT = Symbol("chatGptPlanUserInput");
+export const LOCAL_LLM_RELAY_GRANT = Symbol("localLlmRelayGrant");
 
-export interface TraceContext {
+export interface ModelInputAuthorization {
   [CHATGPT_PLAN_USER_INPUT]?: true;
+  [LOCAL_LLM_RELAY_GRANT]?: Partial<LocalLlmRelayInput>;
+}
+
+export function createModelInputAuthorization(input: {
+  localChatGptPlanInput?: true;
+  localLlmRelayGrant?: LocalLlmRelayInput;
+}): ModelInputAuthorization {
+  return {
+    ...(input.localChatGptPlanInput ? { [CHATGPT_PLAN_USER_INPUT]: true as const } : {}),
+    ...(input.localLlmRelayGrant
+      ? { [LOCAL_LLM_RELAY_GRANT]: { ...input.localLlmRelayGrant } }
+      : {}),
+  };
+}
+
+export function readModelInputAuthorization(
+  input?: ModelInputAuthorization,
+): ModelInputAuthorization {
+  return {
+    ...(input?.[CHATGPT_PLAN_USER_INPUT] ? { [CHATGPT_PLAN_USER_INPUT]: true as const } : {}),
+    ...(input?.[LOCAL_LLM_RELAY_GRANT]
+      ? { [LOCAL_LLM_RELAY_GRANT]: input[LOCAL_LLM_RELAY_GRANT] }
+      : {}),
+  };
+}
+
+export interface TraceContext extends ModelInputAuthorization {
   traceId: TraceId;
   queryId?: QueryId;
   spanId?: string;
@@ -230,7 +259,7 @@ export function createChildTraceContext(
 ): TraceContext {
   return {
     traceId: parent.traceId,
-    ...(parent[CHATGPT_PLAN_USER_INPUT] ? { [CHATGPT_PLAN_USER_INPUT]: true as const } : {}),
+    ...readModelInputAuthorization(parent),
     queryId: options.queryId ?? parent.queryId,
     spanId: generateSpanId(),
     parentSpanId: parent.spanId,

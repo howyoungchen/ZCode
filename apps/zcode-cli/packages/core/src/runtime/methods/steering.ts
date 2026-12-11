@@ -1,4 +1,8 @@
-import { CHATGPT_PLAN_USER_INPUT, PLUGIN_DISCOVERY_INPUT } from "@zcode/contracts";
+import {
+  CHATGPT_PLAN_USER_INPUT,
+  LOCAL_LLM_RELAY_GRANT,
+  PLUGIN_DISCOVERY_INPUT,
+} from "@zcode/contracts";
 import { isChatGptPlanProvider } from "@zcode/shared/chatgpt-plan";
 import { parseRuntimeInputPresentation } from "@zcode/contracts";
 import {
@@ -148,6 +152,7 @@ export async function steerTurn(
         queuePosition,
       }
     : undefined;
+  const relayGrant = (intent ?? request.traceContext)?.[LOCAL_LLM_RELAY_GRANT];
   const pendingInput: PendingTurnInput = {
     id:
       request.pendingInputId ??
@@ -162,6 +167,7 @@ export async function steerTurn(
     ...(request.inputPresentation ? { inputPresentation: request.inputPresentation } : {}),
     ...(delivery ? { delivery } : {}),
     ...(intent ? { intent } : {}),
+    ...(relayGrant ? { [LOCAL_LLM_RELAY_GRANT]: relayGrant } : {}),
     ...(request.attachments ? { attachments: request.attachments } : {}),
     ...(automationId ? { automationId } : {}),
     ...(toolDisallowlist ? { toolDisallowlist } : {}),
@@ -1484,6 +1490,11 @@ async function drainPendingInputUnlocked(
         intent: pendingInput.intent,
       },
     );
+    // 本轮真正消费了引导输入才撤销旧许可。手机或后台引导不能借前一条桌面输入使用本机网络。
+    const relay = options.activeTurn.traceContext[LOCAL_LLM_RELAY_GRANT];
+    if (relay?.grant && relay.grant !== pendingInput[LOCAL_LLM_RELAY_GRANT]?.grant) {
+      delete relay.grant;
+    }
     // 写库成功后才进入内存历史。
     // 修复原因：先进内存历史时，写库失败的 guide 仍在队列里，下一轮请求却已经带着它；
     // 用户继续队列后，模型会看到它两次，冷恢复后又只剩一次。

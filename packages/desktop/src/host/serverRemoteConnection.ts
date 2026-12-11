@@ -18,6 +18,8 @@ import {
   type ServerConnectOptions,
   type ServerRemoteInfo,
 } from "@zcode/shared";
+import { LOCAL_LLM_RELAY_CHANNEL } from "@zcode/shared/local-llm-relay";
+import type { DesktopLocalLlmRelayChannel } from "./local-llm-relay/contract.js";
 import {
   connectWebSocketOverDuplex,
   createReusableDuplexHttpAgent,
@@ -42,12 +44,14 @@ export interface ServerRemoteConnectionOptions {
   signal?: AbortSignal;
   commitMembership?(sourceServerId: string): Promise<void>;
   topicResourceChannel?: IServerChannel;
+  createLocalLlmRelayChannel?: () => DesktopLocalLlmRelayChannel;
   fetchImpl?: typeof fetch;
   onClose?: (event: { code: number; reason: string }) => void;
 }
 
 export interface ServerRemoteDuplexConnectionOptions {
   topicResourceChannel?: IServerChannel;
+  createLocalLlmRelayChannel?: () => DesktopLocalLlmRelayChannel;
   ingressToken: string;
   createConnection: ServerRemoteDuplexFactory;
   onClose?: (event: { code: number; reason: string }) => void;
@@ -185,21 +189,35 @@ function createNodeWebSocketServiceConnection(
   serverInfo: ServerRemoteInfo,
   onClose?: ServerRemoteConnectionOptions["onClose"],
   topicResourceChannel?: IServerChannel,
+  createLocalLlmRelayChannel?: () => DesktopLocalLlmRelayChannel,
 ): { services: IServiceAccessor; dispose(): void } {
   const protocol = new SocketProtocol(wrapNodeWebSocket(socket, onClose));
   const client = new ChannelClient(protocol);
-  const reverseServer = topicResourceChannel
-    ? new ChannelServer(protocol, "desktop-resource")
-    : undefined;
+  const localLlmRelay = createLocalLlmRelayChannel?.();
+  const reverseServer =
+    topicResourceChannel || localLlmRelay
+      ? new ChannelServer(protocol, "desktop-resource", undefined, true)
+      : undefined;
   if (reverseServer && topicResourceChannel)
     reverseServer.registerChannel(TOPIC_RESOURCE_RELAY_CHANNEL, topicResourceChannel);
+  if (reverseServer && localLlmRelay)
+    reverseServer.registerChannel(LOCAL_LLM_RELAY_CHANNEL, localLlmRelay.channel);
+  const readyReverseServer = () => reverseServer?.ready();
+  if (reverseServer) {
+    // 隧道握手在 open 前安装接收端。若构造时就发反向 Initialize，未开放的 socket 会丢帧，
+    // Core 就无法读取策略和套餐目录。注册完成后等 socket 可写再公告反向频道就绪。
+    if (socket.readyState === socket.OPEN) readyReverseServer();
+    else socket.once("open", readyReverseServer);
+  }
   const dispose = () => {
     // Bug 根因：仅关闭 socket 会让未完成的 RPC 永久 pending，旧 Provisioning 请求
     // 因而占住 Environment lane，新连接始终无法发布 attachment。由物理连接统一
     // 释放客户端与协议，让旧请求拒绝并沿现有同步失败路径收口；重复释放保持幂等。
     reverseServer?.dispose();
+    localLlmRelay?.dispose();
     client.dispose();
     protocol.dispose();
+    socket.off("open", readyReverseServer);
     socket.off("close", dispose);
     socket.off("error", dispose);
   };
@@ -314,6 +332,7 @@ function connectNodeWebSocket(
           serverInfo,
           options.onClose,
           options.topicResourceChannel,
+          options.createLocalLlmRelayChannel,
         ),
       });
     });
@@ -416,6 +435,7 @@ export async function connectServerRemoteOverDuplex(
           serverInfo.data,
           options.onClose,
           options.topicResourceChannel,
+          options.createLocalLlmRelayChannel,
         );
       },
     });

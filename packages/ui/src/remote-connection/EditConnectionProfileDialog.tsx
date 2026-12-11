@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { ConnectionProfile, SourceServerRecord } from "@zcode/shared";
-import { DEFAULT_REMOTE_ASSET_INSTALL_MODE } from "@zcode/shared";
+import { normalizeRemoteAssetInstallMode } from "@zcode/shared";
 import type { ISourceServerManagementService } from "@zcode/services";
 import { Button } from "@/components/ui/button.js";
 import {
@@ -118,9 +118,7 @@ function EditConnectionProfileForm({
           username: profile.target.username,
           privateKeyPath: profile.target.privateKeyPath,
         });
-      form.setAssetInstallMode(
-        profile.target.assetInstallMode ?? DEFAULT_REMOTE_ASSET_INSTALL_MODE,
-      );
+      form.setAssetInstallMode(normalizeRemoteAssetInstallMode(profile.target.assetInstallMode));
     } else if (profile.target.kind === "wsl") {
       form.setWslDistro(profile.target.distro ?? "");
       form.setWslUser(profile.target.user ?? "");
@@ -158,7 +156,7 @@ function EditConnectionProfileForm({
         host: host.trim(),
         port: normalizedPort,
         username: username.trim(),
-        assetInstallMode,
+        assetInstallMode: normalizeRemoteAssetInstallMode(assetInstallMode),
         ...(form.selectedSshConfigAlias ? { sshConfigAlias: form.selectedSshConfigAlias } : {}),
         ...(profile.target.resourcePackages
           ? { resourcePackages: profile.target.resourcePackages }

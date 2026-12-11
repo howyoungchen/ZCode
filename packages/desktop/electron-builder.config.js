@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { HELPER_APP_NAME } from "@zcode/zcode-cua/broker/helperConstants";
+import { forkFeatures } from "../shared/src/fork-edition/contract.ts";
 import { runCommand, runCommandAndReadStdout } from "../../scripts/spawn-command.mjs";
 import {
   verifyRuntimeHostPe,
@@ -82,6 +83,21 @@ const shouldEnableMacSigning =
   process.env.ZCODE_ENABLE_MAC_SIGN === "1" && Boolean(macSigningIdentity);
 const workspaceRoot = resolve(import.meta.dirname, "../..");
 const desktopPackageRoot = import.meta.dirname;
+// appVersion 对应 Host 的 ZCODE_VERSION，通用版安装包的修订号不参与制品选择。
+const sourceServerReleaseDir = `mock-cdn/releases/${buildMetadata.appVersion}`;
+const sourceServerReleaseFiles = [
+  "source-server-release.json",
+  "zcode-server-linux-x64.tar.gz",
+  "zcode-server-linux-arm64.tar.gz",
+];
+const stagedSourceServerReleaseFiles = forkFeatures.officialSourceServerDownloads
+  ? []
+  : await readdir(join(desktopPackageRoot, sourceServerReleaseDir), {
+      withFileTypes: true,
+    }).catch(() => []);
+const bundlesSourceServerRelease = sourceServerReleaseFiles.every((file) =>
+  stagedSourceServerReleaseFiles.some((entry) => entry.name === file && entry.isFile()),
+);
 // Computer Use Helper（macOS .app、Windows runtime）只随真实 producer 打包；开源占位包下跳过随包资源与校验。
 const shouldPackageComputerUseHelper = isRealComputerUseProducerInstalled({ desktopPackageRoot });
 const HELPER_FILENAME = "zcode-browser-import-helper.exe";
@@ -854,6 +870,16 @@ export default {
     }
   },
   extraResources: [
+    // 远端制品可单独暂存。缺少文件时跳过整套，Host 可读取用户缓存。
+    ...(bundlesSourceServerRelease
+      ? [
+          {
+            from: sourceServerReleaseDir,
+            to: `source-server/${buildMetadata.appVersion}`,
+            filter: sourceServerReleaseFiles,
+          },
+        ]
+      : []),
     ...(targetPlatform.os === "win32"
       ? [
           {

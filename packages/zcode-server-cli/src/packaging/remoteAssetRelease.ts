@@ -8,9 +8,15 @@ import {
   sourceServerReleaseDescriptorSchema,
   type SourceServerReleaseTarget,
 } from "@zcode/shared";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 
 export { SOURCE_SERVER_RELEASE_DESCRIPTOR_FILE_NAME };
-export const SOURCE_SERVER_REMOTE_RELEASE_TARGETS = SOURCE_SERVER_RELEASE_TARGETS;
+export const SOURCE_SERVER_LINUX_RELEASE_TARGETS = SOURCE_SERVER_RELEASE_TARGETS.filter(
+  (target) => target === "linux-x64" || target === "linux-arm64",
+);
+export const SOURCE_SERVER_REMOTE_RELEASE_TARGETS = forkFeatures.officialSourceServerDownloads
+  ? SOURCE_SERVER_RELEASE_TARGETS
+  : SOURCE_SERVER_LINUX_RELEASE_TARGETS;
 
 export async function beginSourceServerRemoteReleaseGeneration(options: {
   versionReleaseDir: string;

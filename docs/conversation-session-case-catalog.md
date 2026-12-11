@@ -1,5 +1,9 @@
 # Conversation Session Case Catalog
 
+## LLR. 远程模型请求经本机发送
+
+LLR-01/02 覆盖桌面远端工作区套餐模型随开关、连接和账号目录更新。LLR-03/04 覆盖普通供应商直连、二进制上传、首帧交付和取消。LLR-05/06 覆盖非受信与断连拒绝和套餐 401 边界。LLR-07 在设置页分别验证套餐和自定义供应商。用例和入口见 [转发规格](fork/10-ssh-local-push-and-local-llm-relay.md)。
+
 通用版会话验收以请求、界面和本地诊断为证据。`TELEMETRY-02` 在建会话和正常执行后检查旧上报出口收到零条请求。原报送字段的历史覆盖属于上游版本。详见[外发遥测移除规格](fork/06-remove-outbound-telemetry.md#验收)。
 
 2026-11-12：本轮 33 个候选文件完成正式独立夹具与默认回放后转正；当前状态与逐文件证据见[覆盖矩阵](testing/conversation-session-e2e-coverage-matrix.md#2026-11-12-对话与会话候选转正)。旧日期的 pending 记录仅表示当时状态。
@@ -340,6 +344,8 @@ Issue 02：真实 SSH 未占用端口 5 秒内出现“无法连接到主机”�
 ## 远端安装进度（RDUX-16，accepted）
 
 独立 SSH 目标已运行同版本旧 archive，当前 Desktop 手动连接触发自动更新。上传后实时显示解压、校验和重启，校验阶段无上传百分比，更新期间副题不显示旧失败；从向导开始连接到更新结束，全局不出现重复的“立即更新”Toast；最终进入目录选择。对应 [连接 UX spec](architecture/remote-device-connection-ux-spec.md#安装与更新进度)。无模型请求；desktop continuous / mobile replayable 的会话恢复不在此 case 范围。
+
+SLP-06 使用通用版打包态和隔离 SSH 目标，验证同版本远端归档身份缺失时，失败恢复页等待「更新远端」，确认后恢复归档 SHA-256 并重新打开原项目。对应[通用版远端制品规则](fork/10-ssh-local-push-and-local-llm-relay.md#14-验收场景)。
 
 ## HF01–HF04：冷打开历史先显示（accepted，E2E pending）
 

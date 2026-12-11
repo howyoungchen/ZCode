@@ -1156,7 +1156,7 @@ export function SettingsPage({
         action: "save_http_proxy",
         trigger: "button",
         operation: () =>
-          localHostServices.settingService.update({
+          updateSharedSettings({
             // Bugfix: RPC 会丢弃 undefined；清空代理必须传空串，由服务层删除旧字段。
             httpProxy: normalizedProxy,
           }),
@@ -1169,7 +1169,7 @@ export function SettingsPage({
       setHttpProxy(normalizedProxy);
       toast(intl.formatMessage({ id: "settings.httpProxySavedHint" }));
     },
-    [localHostServices.settingService, intl],
+    [updateSharedSettings, intl],
   );
   const handleHttpProxyNoProxyChange = useCallback(
     async (noProxy: string) => {
@@ -1183,7 +1183,7 @@ export function SettingsPage({
         action: "save_no_proxy",
         trigger: "button",
         operation: () =>
-          localHostServices.settingService.update({
+          updateSharedSettings({
             // Bugfix: 清空 No Proxy 必须传空串，否则旧绕过规则会继续影响下次启动。
             httpProxyNoProxy: normalizedNoProxy,
           }),
@@ -1192,7 +1192,7 @@ export function SettingsPage({
       setHttpProxyNoProxy(normalizedNoProxy);
       toast(intl.formatMessage({ id: "settings.httpProxySavedHint" }));
     },
-    [localHostServices.settingService, intl],
+    [updateSharedSettings, intl],
   );
   const handleHttpProxyCaCertPathChange = useCallback(
     async (caCertPath: string) => {
@@ -1202,7 +1202,7 @@ export function SettingsPage({
         action: "save_ca_certificate",
         trigger: "button",
         operation: () =>
-          localHostServices.settingService.update({
+          updateSharedSettings({
             // Bugfix: 清空自定义 CA 必须传空串，否则旧 NODE_EXTRA_CA_CERTS 路径会残留。
             httpProxyCaCertPath: normalizedCaCertPath,
           }),
@@ -1215,7 +1215,7 @@ export function SettingsPage({
       setHttpProxyCaCertPath(normalizedCaCertPath);
       toast(intl.formatMessage({ id: "settings.httpProxySavedHint" }));
     },
-    [localHostServices.settingService, intl],
+    [updateSharedSettings, intl],
   );
   const handleDataBaseDirChange = useCallback(
     async (dir: string) => {

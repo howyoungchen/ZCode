@@ -33,6 +33,6 @@ Desktop main 拥有 relay 接入状态，UI 读取 `WebRemoteControlFeatureProvi
 
 ## 远端 Server 安装与修复
 
-桌面 SSH、WSL、Docker 设备管理保留显式安装、修复和运行任务确认。Desktop Host 将可校验的同发行资产交给既有连接器。通用版从开发 staging 或独立的 `remote-assets/source-server/generic/<源码版本>/` 目录读取随发行交付的清单和归档。缺少可验证资产时返回错误。连接用户已部署的兼容 Server 沿用握手与能力协商。
+桌面 SSH、WSL、Docker 设备管理保留显式安装、修复和运行任务确认。通用版强制仅由本地推送安装，且仅提供 `linux-x64` 与 `linux-arm64` 两个目标，不再提供官方远端下载选项。打包态优先读取随安装包内置的 `resources/source-server/<源码版本>/`，并兼容开发 staging 与 `remote-assets/source-server/generic/<源码版本>/` 目录中通过摘要校验的清单和归档。缺少可验证资产或目标平台不在支持列表时返回明确错误。详细规则见 [SSH 本地推送与 LLM 本机转发](10-ssh-local-push-and-local-llm-relay.md)。
 
 手机只接收既有附件的 replayable 投影。关闭 relay 时同时省去 `canUpdateServer` 能力和 `updateHost` 动作端口，直接调用同样失败且无出站请求。

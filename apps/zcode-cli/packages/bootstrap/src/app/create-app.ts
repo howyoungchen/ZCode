@@ -46,7 +46,7 @@ import {
   ModelRequestSessionFeature,
   traceContextToLogContext,
   type TraceContext,
-  CHATGPT_PLAN_USER_INPUT,
+  createModelInputAuthorization,
   type SessionId,
   createSessionId,
   createSessionEvent,
@@ -1635,14 +1635,10 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       typeof dynamicWorkflowRunPort.resume !== "function"
         ? {}
         : {
-            resumeWorkflowRun: async (input: {
-              workId: string;
-              name?: string;
-              localChatGptPlanInput?: true;
-            }) => {
-              const resumeTrace = input.localChatGptPlanInput
-                ? { ...traceContext, [CHATGPT_PLAN_USER_INPUT]: true as const }
-                : traceContext;
+            resumeWorkflowRun: async (
+              input: Parameters<NonNullable<ZCodeApp["resumeWorkflowRun"]>>[0],
+            ) => {
+              const resumeTrace = { ...traceContext, ...createModelInputAuthorization(input) };
               const result = await dynamicWorkflowRunPort.resume!(input.workId, resumeTrace);
               if (result.ok) {
                 // 追踪重臂必须紧随成功的 resume：registry 登记（回收护栏）、backgroundWorks
@@ -1666,16 +1662,14 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       ...(dynamicWorkflowRunPort === undefined
         ? {}
         : {
-            startSavedWorkflow: async (input: {
-              name: string;
-              scope?: "project" | "global";
-              args?: Record<string, unknown>;
-              localChatGptPlanInput?: true;
-            }) => {
-              const { localChatGptPlanInput, ...workflow } = input;
-              const launchTrace = localChatGptPlanInput
-                ? { ...traceContext, [CHATGPT_PLAN_USER_INPUT]: true as const }
-                : traceContext;
+            startSavedWorkflow: async (
+              input: Parameters<NonNullable<ZCodeApp["startSavedWorkflow"]>>[0],
+            ) => {
+              const { localChatGptPlanInput, localLlmRelayGrant, ...workflow } = input;
+              const launchTrace = {
+                ...traceContext,
+                ...createModelInputAuthorization({ localChatGptPlanInput, localLlmRelayGrant }),
+              };
               await prepareUserExecutionBoundary({ traceContext: launchTrace });
               return await getRuntime().startSavedWorkflowRun({
                 ...workflow,

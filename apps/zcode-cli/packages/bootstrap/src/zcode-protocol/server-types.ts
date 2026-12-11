@@ -2,6 +2,7 @@ import {
   createRootTraceContext,
   createTraceId,
   type Logger,
+  type ModelInputAuthorization,
   type PluginActivationPort,
   type LoggerFactory,
   type McpPort,
@@ -139,7 +140,7 @@ export interface ZCodeProtocolSessionRecord {
   restoreWarning?: { message: string; type: string };
   /** 冷恢复候选供投影与输入接纳重校验；新的选模事件立即清除，不能跳过模型可用性校验。 */
   restoredModelSelection?: ModelSelection;
-  localChatGptPlanQueueItems?: Set<string>;
+  modelInputAuthorizations?: Map<string, ModelInputAuthorization>;
 }
 
 export interface ZCodeProtocolClientRequestOptions {

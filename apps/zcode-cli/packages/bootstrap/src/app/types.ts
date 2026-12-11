@@ -112,6 +112,7 @@ import type {
   ZCodeToolExecResource,
 } from "@zcode/shared";
 import type { McpAppsToolVisibility } from "@zcode/shared/mcp-apps";
+import type { LocalLlmRelayInput } from "@zcode/shared/local-llm-relay";
 import type { EffectiveModelSelectionResolver } from "@zcode/shared/model-selection";
 import type {
   WorkspaceHookReviewDecision,
@@ -572,6 +573,7 @@ export interface ZCodeApp {
     workId: string;
     name?: string;
     localChatGptPlanInput?: true;
+    localLlmRelayGrant?: LocalLlmRelayInput;
   }): Promise<DynamicWorkflowRunResumeResult>;
   /**
    * 中枢直接启动一个已保存的工作流。GUI 在目标项目里建一个
@@ -588,6 +590,7 @@ export interface ZCodeApp {
     scope?: "project" | "global";
     args?: Record<string, unknown>;
     localChatGptPlanInput?: true;
+    localLlmRelayGrant?: LocalLlmRelayInput;
   }): Promise<StartSavedWorkflowRunResult>;
   /**
    * GUI「配置」改一个 run 的子代理模型与并发上界：以同一份脚本修订出新 run，不经模型轮、不开确认窗。可选能力：端口

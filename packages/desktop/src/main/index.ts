@@ -1355,6 +1355,18 @@ function syncCloseToTrayOnWindows(value: unknown) {
 function syncImmediateAppSettings(patch: ReturnType<typeof appSettingsPatchSchema.parse>) {
   syncCloseToTrayOnWindows(patch.closeToTrayOnWindows);
 
+  const relaySettingsChanged = [
+    "localLlmRelayProviders",
+    "httpProxy",
+    "httpProxyNoProxy",
+    "httpProxyCaCertPath",
+  ].some((key) => Object.hasOwn(patch, key));
+  if (relaySettingsChanged) {
+    for (const child of windowHostProcessMap.values()) {
+      child.postMessage({ type: HostMessageTypes.LocalLlmRelaySettingsChanged });
+    }
+  }
+
   if (typeof patch.keepAwakeWhileRunning === "boolean") {
     keepAwakeWhileRunning = patch.keepAwakeWhileRunning;
     reconcileKeepAwakeBlocker();
@@ -1379,9 +1391,10 @@ function syncImmediateAppSettings(patch: ReturnType<typeof appSettingsPatchSchem
     patch.shortcutBindings !== undefined ||
     patch.builtinToolDenylist !== undefined ||
     patch.nativeSearchEnhancementsEnabled !== undefined ||
-    patch.dynamicWorkflowMode !== undefined
+    patch.dynamicWorkflowMode !== undefined ||
+    relaySettingsChanged
   ) {
-    // 内置工具目录依赖提交后的三项设置。各窗口重读同一设置服务，Main 仅转发失效通知。
+    // 各窗口重读提交后的同一设置服务，Main 转发失效通知。
     for (const win of getApplicationWindowsExcludingCuaIndicator()) {
       if (!win.isDestroyed()) {
         win.webContents.send(PlatformChannels.SettingsChanged);

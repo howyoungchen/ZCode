@@ -17,6 +17,7 @@ const cliModulePath = fileURLToPath(
   new URL("../src/packaging/stageRemoteAssetsCli.ts", import.meta.url),
 );
 const allTargets = ["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"];
+const linuxTargets = ["linux-x64", "linux-arm64"];
 
 beforeEach(() => {
   vi.resetModules();
@@ -28,8 +29,8 @@ beforeEach(() => {
     queueMicrotask(() => child.emit("exit", 0));
     return child;
   });
-  vi.doMock(releaseModulePath, () => ({
-    SOURCE_SERVER_REMOTE_RELEASE_TARGETS: allTargets,
+  vi.doMock(releaseModulePath, async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../src/packaging/remoteAssetRelease.js")>()),
     beginSourceServerRemoteReleaseGeneration: begin,
     collectSourceServerRemoteReleaseArchives: collect,
   }));
@@ -91,18 +92,27 @@ describe("remote asset staging CLI", () => {
     for (const call of spawn.mock.calls) {
       expect(call[2].env.ZCODE_ENV).toBe(expected);
     }
-    expect(collect).toHaveBeenCalledWith(
-      expect.objectContaining({ targets: ["linux-x64", "linux-arm64"] }),
-    );
+    expect(collect).toHaveBeenCalledWith(expect.objectContaining({ targets: linuxTargets }));
     expect(begin.mock.invocationCallOrder[0]).toBeLessThan(spawn.mock.invocationCallOrder[0]!);
     expect(collect.mock.invocationCallOrder[0]).toBeGreaterThan(
       spawn.mock.invocationCallOrder.at(-1)!,
     );
   });
 
-  it("preserves all four targets and environment for the default entry", async () => {
+  it("defaults to the Linux releases without changing the general staging environment", async () => {
     vi.stubEnv("ZCODE_ENV", undefined);
     await runCli([]);
+    expect(spawn.mock.calls.slice(1).map((call) => call[1][6])).toEqual(linuxTargets);
+    for (const call of spawn.mock.calls) {
+      expect(call[1]).not.toContain("--skip-component-archives");
+      expect(call[2].env.ZCODE_ENV).toBeUndefined();
+    }
+    expect(collect).toHaveBeenCalledWith(expect.objectContaining({ targets: linuxTargets }));
+  });
+
+  it("stages all four targets when explicitly requested", async () => {
+    vi.stubEnv("ZCODE_ENV", undefined);
+    await runCli(["--all"]);
     expect(spawn).toHaveBeenCalledTimes(5);
     expect(spawn.mock.calls.slice(1).map((call) => call[1][6])).toEqual(allTargets);
     for (const call of spawn.mock.calls) {

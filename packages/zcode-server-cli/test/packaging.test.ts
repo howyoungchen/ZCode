@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { gunzipSync } from "node:zlib";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { list as listTar } from "tar";
 import {
   collectBareModuleSpecifiers,
@@ -20,6 +20,11 @@ import {
 } from "../src/packaging/stageDependencies.js";
 import { resolveHostTarCommand } from "../src/packaging/tarCommand.js";
 import { runPackagingCommand } from "../src/packaging/stageArchives.js";
+import * as controlClient from "../src/ipc/controlClient.js";
+import { createRuntimeManifest } from "../src/runtime/manifest.js";
+import { resolveServerLayout } from "../src/runtime/paths.js";
+import { ReleaseManager } from "../src/runtime/releaseManager.js";
+import { runLocalArchiveUpdateCommand } from "../src/runtime/updateCommand.js";
 
 const execFileAsync = promisify(execFile);
 async function runTar(args: string[]): Promise<void> {
@@ -75,6 +80,52 @@ afterEach(async () => {
   await Promise.all(
     temporaryDirs.splice(0).map((dir) => rm(dir, { force: true, recursive: true })),
   );
+});
+
+it("applies a local archive with a new SHA-256 at the installed version", async () => {
+  const root = await makeTempDir();
+  const layout = resolveServerLayout(join(root, ".zcode/server"));
+  const releases = new ReleaseManager(layout);
+  const input = join(root, "input");
+  const version = "4.2.0";
+  await mkdir(input);
+  await writeFile(
+    join(input, "manifest.json"),
+    JSON.stringify(createRuntimeManifest(undefined, version)),
+  );
+  // 模拟尚无 Supervisor 的独立安装，只隔离控制 socket，实际归档和 current.json 由 CLI 处理。
+  const requestControl = vi
+    .spyOn(controlClient, "requestControl")
+    .mockRejectedValue(Object.assign(new Error("No fixture Supervisor"), { code: "ENOENT" }));
+  try {
+    for (const revision of ["first", "second"]) {
+      const archive = join(root, `${revision}.tar.gz`);
+      await writeFile(join(input, "revision.txt"), revision);
+      await runTar(["-czf", archive, "-C", input, "."]);
+      const previous = await releases.readCurrent();
+      const code = await runLocalArchiveUpdateCommand(
+        ["--from-archive", archive],
+        {},
+        true,
+        layout,
+        async () => {
+          throw new Error("Fixture has no running daemon");
+        },
+      );
+      const applied = await releases.readCurrent();
+      expect(code).toBe(0);
+      expect(applied?.version).toBe(version);
+      expect(applied?.archiveSha256).toBe(
+        createHash("sha256")
+          .update(await readFile(archive))
+          .digest("hex"),
+      );
+      expect(applied?.releaseId).not.toBe(previous?.releaseId);
+      expect(await readFile(join(applied!.releaseDir, "revision.txt"), "utf8")).toBe(revision);
+    }
+  } finally {
+    requestControl.mockRestore();
+  }
 });
 
 interface FakePackageSpec {

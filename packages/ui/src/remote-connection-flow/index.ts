@@ -16,6 +16,7 @@ import {
   getSourceServerUpdateTarget,
   isSameSourceServerUpdateTarget,
   DEFAULT_REMOTE_ASSET_INSTALL_MODE,
+  normalizeRemoteAssetInstallMode,
   REMOTE_WORKSPACE_DIRECTORY_UNRESPONSIVE_ERROR_CODE,
   resolveWorkspaceKey,
   SOURCE_SERVER_UPDATE_IN_PROGRESS_ERROR_CODE,
@@ -24,6 +25,7 @@ import {
   type SourceServerRunningTask,
   type RemoteTarget,
 } from "@zcode/shared";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { useCancelPendingRemoteConnection } from "@/hooks/useCancelPendingRemoteConnection.js";
 import { useConfirmDialogStore } from "@/store/confirmDialogStore.js";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
@@ -754,7 +756,12 @@ export function useRemoteConnectionFlow(options: RemoteConnectionFlowOptions) {
     options?: RemoteConnectionCompletionIntent["options"],
     automaticServerUpdateAttempted = false,
   ) => {
-    const nextTarget = withDefaultRemoteResourcePackages(target);
+    // 已保存线路和失败重试也进入这里，统一按发行策略提交 SSH 安装方式。
+    const nextTarget = withDefaultRemoteResourcePackages(
+      target.kind === "ssh" && !forkFeatures.officialSourceServerDownloads
+        ? { ...target, assetInstallMode: normalizeRemoteAssetInstallMode(target.assetInstallMode) }
+        : target,
+    );
 
     if (activeRequestIdRef.current) {
       // Bugfix: React 还没来得及把按钮置 disabled 时，快速重复点击会启动多个 SSH host process。
@@ -1139,8 +1146,11 @@ export function useRemoteConnectionFlow(options: RemoteConnectionFlowOptions) {
         throw new Error(intl.formatMessage({ id: "project.connectionUnavailable" }));
       }
       if (automaticServerUpdateAttempted) return;
-      // 远端被旧版 Desktop 显式切回时，自动升级会直接推翻对方的选择；改由用户点击「更新远端」确认。
-      if (snapshot.states.find((state) => state.profileId === profileId)?.downgradedFrom) return;
+      const upgradeState = snapshot.states.find((state) => state.profileId === profileId);
+      // 通用版修订号不参与版本排序，自动安装可能覆盖另一台 Desktop 推送的修订，需用户确认。
+      // 远端被旧版 Desktop 显式切回时也继续等待「更新远端」。
+      if (upgradeState?.upgradeReason === "packaged-archive" || upgradeState?.downgradedFrom)
+        return;
       // 原项目交接曾只展示 initialFailure，绕过普通连接的自动更新。两种入口共用同一受保护
       // 更新链与意图 epoch：取消后不得恢复旧项目，更新后的连接也不得形成自动更新循环。
       if (!(await updateRequiredServer(profileId, target)) || !isCurrent()) return;
@@ -1528,7 +1538,7 @@ export function useRemoteConnectionFlow(options: RemoteConnectionFlowOptions) {
       setPrivateKeyPath(target.privateKeyPath ?? "");
       setPrivateKeyPassphrase(target.privateKeyPassphrase ?? "");
       setSshAuthMethod(target.privateKeyPath ? "privateKey" : "password");
-      setAssetInstallMode(target.assetInstallMode ?? DEFAULT_REMOTE_ASSET_INSTALL_MODE);
+      setAssetInstallMode(normalizeRemoteAssetInstallMode(target.assetInstallMode));
     } else if (target.kind === "wsl") {
       setWslDistro(target.distro ?? "");
       setWslUser(target.user ?? "");
@@ -1644,7 +1654,7 @@ export function useRemoteConnectionFlow(options: RemoteConnectionFlowOptions) {
             setUsername(target.username);
             setPrivateKeyPath(target.privateKeyPath ?? "");
             setSshAuthMethod(target.privateKeyPath ? "privateKey" : "password");
-            setAssetInstallMode(target.assetInstallMode ?? DEFAULT_REMOTE_ASSET_INSTALL_MODE);
+            setAssetInstallMode(normalizeRemoteAssetInstallMode(target.assetInstallMode));
             setErrorCode("credentials-required");
             setError(intl.formatMessage({ id: "remote.error.credentialsRequired" }));
             return;
@@ -1672,7 +1682,7 @@ export function useRemoteConnectionFlow(options: RemoteConnectionFlowOptions) {
           setPassword(targetWithCredentials.password ?? "");
           setPrivateKeyPassphrase(targetWithCredentials.privateKeyPassphrase ?? "");
           setAssetInstallMode(
-            targetWithCredentials.assetInstallMode ?? DEFAULT_REMOTE_ASSET_INSTALL_MODE,
+            normalizeRemoteAssetInstallMode(targetWithCredentials.assetInstallMode),
           );
         }
         updatePendingRemoteTarget(targetWithCredentials);
@@ -1767,8 +1777,8 @@ export function useRemoteConnectionFlow(options: RemoteConnectionFlowOptions) {
       setUsername(target.username);
       setPrivateKeyPath(target.privateKeyPath ?? "");
       setSshAuthMethod(target.privateKeyPath ? "privateKey" : "password");
-      // 已有线路必须沿用保存的下载侧，不能被新建表单的默认值覆盖。
-      setAssetInstallMode(target.assetInstallMode ?? DEFAULT_REMOTE_ASSET_INSTALL_MODE);
+      // 回填已有线路时，只有提供远端下载的发行版才沿用该偏好。
+      setAssetInstallMode(normalizeRemoteAssetInstallMode(target.assetInstallMode));
     } else if (target.kind === "wsl") {
       setWslDistro(target.distro ?? "");
       setWslUser(target.user ?? "");
@@ -1984,6 +1994,9 @@ export function useRemoteConnectionFlow(options: RemoteConnectionFlowOptions) {
     [pendingRemoteTarget],
   );
   const directoryEpoch = entryEpochRef.current;
+  const upgradeState = sourceManagementSnapshot?.states.find(
+    (state) => state.profileId === upgradeProfileId,
+  );
   return {
     open,
     currentStep,
@@ -2301,6 +2314,7 @@ export function useRemoteConnectionFlow(options: RemoteConnectionFlowOptions) {
               profileMatchesRemoteTarget(profile, pendingRemoteTarget),
           ),
       )?.upgradeTarget,
+      upgradeReason: upgradeState?.upgradeReason,
       cancelled: cancelled,
       onCancelConnection: handleCancelConnection,
       loading: loading || upgradeLoading,
@@ -2310,9 +2324,7 @@ export function useRemoteConnectionFlow(options: RemoteConnectionFlowOptions) {
       onUpgrade: () => {
         void handleUpgradeRequiredServer();
       },
-      downgradedFrom: sourceManagementSnapshot?.states.find(
-        (state) => state.profileId === upgradeProfileId,
-      )?.downgradedFrom,
+      downgradedFrom: upgradeState?.downgradedFrom,
       downgradeVersion: sourceManagementSnapshot?.states.find(
         (state) => state.profileId === downgradeProfileId,
       )?.currentVersion,
@@ -2336,7 +2348,7 @@ export function useRemoteConnectionFlow(options: RemoteConnectionFlowOptions) {
       recognizedDeviceMeta: recognizedServer ? formatDeviceCardMeta(recognizedServer) : undefined,
       localVersion: ZCODE_VERSION,
       onUseRemoteDownload:
-        pendingRemoteTarget?.kind === "ssh"
+        forkFeatures.officialSourceServerDownloads && pendingRemoteTarget?.kind === "ssh"
           ? () => {
               const target = {
                 ...pendingRemoteTarget,

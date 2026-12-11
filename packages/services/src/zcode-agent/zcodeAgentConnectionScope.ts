@@ -31,6 +31,8 @@ export interface ZCodeAgentV4ConnectionContext {
   clientMode: ZCodeAgentV4ClientMode;
   localDesktopOwner?: true;
   role?: "terminal-client" | "trusted-host-relay";
+  /** Core 注入的物理连接。只在下游 continuous Renderer 的命令链上出现。 */
+  hostRelayConnectionId?: string;
   /**
    * 这条连接的 clientHello 声明了认得 `workflowRun.*` 键级增量。与 `clientMode` 同族：
    * 由本 facade 从握手事实写出，订阅入参里的同名字段一律被清掉——一个客户端认不认得增量
@@ -88,6 +90,10 @@ export function readTrustedZCodeAgentV4Connection(
     connectionId: context.connectionId,
     clientMode: context.clientMode,
     ...(context.localDesktopOwner === true ? { localDesktopOwner: true } : {}),
+    ...(context.role === "trusted-host-relay" ? { role: context.role } : {}),
+    ...(typeof context.hostRelayConnectionId === "string"
+      ? { hostRelayConnectionId: context.hostRelayConnectionId }
+      : {}),
     // 只认 true：缺席与 false 都是「旧消费者」，键在场与否是下游读端的判据。
     ...(context.workflowRunDeltas === true ? { workflowRunDeltas: true } : {}),
     ...(context.pluginDiscoveryUi === true ? { pluginDiscoveryUi: true } : {}),
@@ -300,6 +306,9 @@ export function createZCodeAgentConnectionScope(
       return {
         connectionId: namespaceRelayConnectionId(context.connectionId, downstream.connectionId),
         clientMode: downstream.clientMode,
+        ...(downstream.clientMode === "desktop-continuous"
+          ? { role, hostRelayConnectionId: context.connectionId }
+          : {}),
         // 增量位属于**下游那一端**：relay 自己不消费帧，只把下游 clientHello 的声明带上去。
         ...(downstream.workflowRunDeltas === true ? { workflowRunDeltas: true } : {}),
         ...(downstream.pluginDiscoveryUi === true ? { pluginDiscoveryUi: true } : {}),

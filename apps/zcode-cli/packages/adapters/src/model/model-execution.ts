@@ -1,5 +1,6 @@
 import { withoutRequestVerificationHeaders } from "@zcode/shared";
 import { CHATGPT_PLAN_API, chatGptPlanUnavailableMessage } from "@zcode/shared/chatgpt-plan";
+import { LOCAL_LLM_RELAY_CHATGPT_SENTINEL_API_KEY } from "@zcode/shared/local-llm-relay";
 import { forkFeatures } from "@zcode/shared/fork-edition";
 /* eslint-disable max-lines -- AI SDK 模型执行装配集中维护 provider factory、鉴权和网络错误适配，拆分会让状态同步更脆弱。 */
 // ============================================================
@@ -33,6 +34,7 @@ import type { ModelRequestSecurityState, ModelRequestSecurityPort } from "./requ
 import { createOpenAIResponsesJsonCompatFetch } from "./openai-responses-json-compat.js";
 import { createModelOptionMapFetch, type RawRequestBodyCapture } from "./model-option-map-fetch.js";
 import { createNetworkProxyFetch } from "../network/proxy-fetch.js";
+import { createLocalLlmRelayFetch } from "./local-llm-relay/local-llm-relay-fetch.js";
 import { createProviderEndpointRoutingFetch } from "./provider-endpoint-routing-fetch.js";
 import { normalizeModelTlsFailure } from "./failure-tls.js";
 import {
@@ -272,6 +274,7 @@ export class AiSdkModelExecution {
     const streamTiming: NonNullable<AiSdkResolvedModel["streamTiming"]> = {};
     const factory = this.createFactory(
       snapshot.providerId,
+      snapshot.modelId,
       providerConfig,
       optionMaps,
       optionValues,
@@ -297,6 +300,7 @@ export class AiSdkModelExecution {
 
   private createFactory(
     providerId: string,
+    modelId: string,
     providerConfig: AiSdkProviderConfig,
     optionMaps: CompiledModelOptionMaps | undefined,
     optionValues: ModelOptionValues | undefined,
@@ -306,15 +310,24 @@ export class AiSdkModelExecution {
     apiKeyId?: string,
   ): LanguageModelFactory {
     const apiKey = this.resolveApiKey(providerConfig);
+    const isChatGptPlan = providerConfig.access.type === "chatgpt-plan";
     // SDK 会合并 factory 默认 header；必须在这里去掉静态来源，才能保证缺失时真正省略。
     const headers = withoutContextOwnedModelHeaders(providerConfig.headers);
     const networkTransport = observeProviderFetch(
-      this.resolveProviderTransport(providerId),
+      createLocalLlmRelayFetch(
+        this.resolveProviderTransport(providerId),
+        {
+          providerId,
+          modelId,
+          chatGptPlan: isChatGptPlan,
+          chatGptPlanSentinel: isChatGptPlan && apiKey === LOCAL_LLM_RELAY_CHATGPT_SENTINEL_API_KEY,
+        },
+        this.env,
+      ),
       this.logger,
       providerId,
     );
     // ID 属于当前 attempt，不能放入按 Provider 缓存的 transport，避免切换账号后串用。
-    const isChatGptPlan = providerConfig.access.type === "chatgpt-plan";
     // 静态路由只看 URL，会把手动 Key 一并转发到 ZCode 网关。通用版按 Access 直连供应商。
     const usesDirectEndpoint =
       isChatGptPlan || (!forkFeatures.officialAccount && isApiKeyAccess(providerConfig.access));

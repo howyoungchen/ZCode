@@ -298,6 +298,8 @@ export interface AppSettings {
   httpProxyNoProxy?: string;
   /** 自定义 PEM 根证书路径；下次启动 app/agent 时用于 renderer 校验与 agent NODE_EXTRA_CA_CERTS。 */
   httpProxyCaCertPath?: string;
+  /** 远端模型请求通过本机 Desktop 发送，按供应商保存。 */
+  localLlmRelayProviders?: Record<string, boolean>;
   /** 本机预装工具的自动准备偏好；由预装工具进程写入。 */
   preinstalledToolsAutoInstall?: boolean;
   /** Agent 禁用预装版本的工具；缺省全部开启，仅由本机预装进程写入。 */

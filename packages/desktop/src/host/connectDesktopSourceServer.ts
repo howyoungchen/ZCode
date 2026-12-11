@@ -12,6 +12,7 @@ export async function connectDesktopSourceServer(
   options: ServerRemoteDuplexConnectionOptions,
   deps: {
     connectServer?: typeof connectServerRemoteOverDuplex;
+    createLocalLlmRelayChannel?: ServerRemoteDuplexConnectionOptions["createLocalLlmRelayChannel"];
     resolveServices(scope: WindowHostAttachmentScope): ServiceCollection;
     getBots(): IBotsService | undefined;
     readDynamicWorkflowMode(): Promise<DynamicWorkflowMode | undefined>;
@@ -28,6 +29,8 @@ export async function connectDesktopSourceServer(
     connection = await (deps.connectServer ?? connectServerRemoteOverDuplex)({
       ...options,
       topicResourceChannel: relay.channel,
+      createLocalLlmRelayChannel:
+        deps.createLocalLlmRelayChannel ?? options.createLocalLlmRelayChannel,
       onClose(event) {
         relay.dispose();
         options.onClose?.(event);

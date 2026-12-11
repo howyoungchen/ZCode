@@ -9,6 +9,7 @@
 | [通用 Provider](01-generic-debranding.md)      | 首次引导、供应商配置、商业入口       |
 | [从配置导入供应商](09-import-provider-yaml.md) | 单供应商 YAML、同名覆盖与验收        |
 | [ChatGPT 套餐登录](chatgpt-plan.md)            | 桌面本机授权、模型目录和使用边界     |
+| [SSH 本地推送与 LLM 本机转发](10-ssh-local-push-and-local-llm-relay.md) | Linux 双架构本地推送、供应商走本机开关 |
 | [内置工具](02-builtin-tools-visibility.md)     | CLI 目录、内置工具选择与会话生效边界 |
 | [提示词](03-prompts-editor.md)                 | 默认预览、系统提示词、全局与项目指令 |
 | [手机远控](04-mobile-remote-control.md)        | 桌面扫码入口和自托管直连边界         |

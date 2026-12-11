@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, win32 } from "node:path";
 import type { ConnectOptions } from "@zcode/server/remote";
+import { forkFeatures } from "@zcode/shared/fork-edition";
 import { listSSHConfigAliasesFromLocalConfig } from "@zcode/services/node";
 import { DEV_HELPER_APP_NAME, HELPER_APP_NAME } from "@zcode/zcode-cua/broker/helperConstants";
 import {
@@ -92,6 +93,7 @@ export type RemoteAssetDirs = Pick<
   ConnectOptions,
   "mockCdnDir" | "remoteCdnBaseUrl" | "remoteCdnBaseUrls" | "remoteCacheDir"
 > & {
+  bundledSourceServerDir?: string;
   sourceServerArtifactPolicy?: SourceServerArtifactPolicy;
 };
 type LocalRuntimeEnv = Record<string, string | undefined>;
@@ -306,32 +308,32 @@ export function resolveRemoteAssetDirs(
   options: ResolveRemoteCdnOptions = {},
   localEnv: LocalRuntimeEnv = {},
 ): RemoteAssetDirs {
-  const remoteCdnBaseUrls = resolveRemoteCdnBaseUrls(options, localEnv);
-  const remoteCdnBaseUrl = remoteCdnBaseUrls[0];
-
-  // remote 资源之前和 desktop 本地 provider 资源共用安装包内路径，
-  // 结果打包后会把整套 Linux 远程运行时一起塞进 .app，和“remote 资源走 CDN / mock-cdn”的职责边界冲突。
-  // 这里改成显式分流：开发态只读仓库里的 mock-cdn；生产态统一走 CDN + 本地缓存目录，
-  // 不再暴露任何安装包内 remote-assets 路径，避免 remote 资源再次被塞回安装包。
-  // 功能开关：开发态默认继续走 mock-cdn，只有显式打开开关才切到公网 CDN。
-  // 这样能兼容离线开发场景，同时允许在开发环境提前验证真实 CDN 下载链路。
-  if (isElectronAppPackaged() || shouldUseRemoteCdnInDevelopment(localEnv)) {
-    return {
-      remoteCdnBaseUrl,
-      remoteCdnBaseUrls,
-      remoteCacheDir: resolveRemoteAssetCacheDir(localEnv),
-    };
+  const remoteAssets: RemoteAssetDirs = { remoteCacheDir: resolveRemoteAssetCacheDir(localEnv) };
+  if (forkFeatures.officialSourceServerDownloads) {
+    const remoteCdnBaseUrls = resolveRemoteCdnBaseUrls(options, localEnv);
+    remoteAssets.remoteCdnBaseUrl = remoteCdnBaseUrls[0];
+    remoteAssets.remoteCdnBaseUrls = remoteCdnBaseUrls;
+  }
+  if (isElectronAppPackaged()) {
+    if (!forkFeatures.officialSourceServerDownloads) {
+      // 随包归档为可选资源，由 Host 检查版本目录，缺少清单时读取用户缓存。
+      remoteAssets.bundledSourceServerDir = join(process.resourcesPath, "source-server");
+      // 通用版 pN 修订共享 ZCODE_VERSION，需要用校验后的归档身份识别同版本更新。
+      remoteAssets.sourceServerArtifactPolicy = "packaged-content-addressed";
+    }
+    return remoteAssets;
+  }
+  if (forkFeatures.officialSourceServerDownloads && shouldUseRemoteCdnInDevelopment(localEnv)) {
+    return remoteAssets;
   }
 
   const developmentMockCdnDir = resolveAvailableDevelopmentMockCdnDir();
   return {
+    ...remoteAssets,
     ...(developmentMockCdnDir ? { mockCdnDir: developmentMockCdnDir } : {}),
     // Bug 原因：ZCODE_ENV 表示测试/生产产品环境，dev:desktop 也可能取 production；
     // 同版本开发制品刷新必须由未打包 Electron 这一运行形态显式授权。
     sourceServerArtifactPolicy: "development-content-addressed",
-    remoteCdnBaseUrl,
-    remoteCdnBaseUrls,
-    remoteCacheDir: resolveRemoteAssetCacheDir(localEnv),
   };
 }
 

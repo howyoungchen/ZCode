@@ -652,6 +652,9 @@ const zhCN: Record<string, string> = {
   "remote.error.sourceServerReleaseDnsFailed": "无法解析远端服务下载域名",
   "remote.error.sourceServerReleaseDnsFailed.reason": "请检查本机网络或 ZCode 的代理设置。",
   "remote.error.downloadFailed.reason": "下载安装包失败。请检查网络后重试。",
+  "remote.error.localSourceServerAssetsFailed": "无法读取本机远程服务安装包",
+  "remote.error.localSourceServerAssetsFailed.reason":
+    "请确认本机有与当前版本匹配的安装包和发布清单，并查看详细信息。",
   "remote.error.uploadFailed.reason": "安装包未能传送到设备，请检查连接后重试。",
   "remote.error.preflightFailed.reason": "设备环境不满足安装要求，请查看详细信息。",
   "remote.error.installFailed.reason": "安装未完成，请查看详细信息后重试。",
@@ -659,6 +662,8 @@ const zhCN: Record<string, string> = {
   "remote.error.permissionDenied.reason": "当前用户无法写入安装目录，请检查目录权限。",
   "remote.error.platformUnsupported.reason":
     "远程连接只支持 Linux 和 macOS 的 x64、arm64 设备。Windows 请在 WSL 中连接，或改用 Linux 设备。",
+  "remote.error.platformUnsupported.linuxOnlyReason":
+    "远程服务仅支持 Linux 的 x64 与 arm64 设备。Windows 可以通过符合要求的 WSL 发行版连接。",
   "remote.error.connectionCanceled.reason": "连接已取消，可以随时重新连接。",
   "remote.error.credentialsRequired.reason": "请补充连接所需的密码或私钥口令。",
   "remote.error.authentication.reason": "请检查 SSH 用户名、密码或私钥后重试。",
@@ -2886,6 +2891,7 @@ const zhCN: Record<string, string> = {
   "remote.error.credentialsRequired": "没有可用的 SSH 密码或私钥凭据，请返回配置后补充。",
   "remote.error.sourceServerUpgradeRequired":
     "远程设备与当前 ZCode Desktop 版本不兼容，需要先升级。",
+  "remote.error.sourceServerArchiveUpgradeRequired": "远端 ZCode Server 需要更新为本机提供的修订。",
   "remote.error.sourceServerRunningTasks": "远程设备仍有运行中的任务，请等待结束或确认强制更新。",
   "remote.error.sourceServerDowngradeUnconfirmed":
     "远程设备已更新到更高版本，本次操作没有降级远端。",
@@ -5129,6 +5135,10 @@ const zhCN: Record<string, string> = {
   "settings.modelProvider.readyStatus": "就绪",
   "settings.modelProvider.enableProvider": "启用供应商",
   "settings.modelProvider.disableProvider": "禁用供应商",
+  "settings.modelProvider.localLlmRelay": "远程会话经本机发送请求",
+  "settings.modelProvider.localLlmRelayDescription":
+    "开启后，SSH 等远程会话调用该供应商时，模型请求将通过本机网络发送（本机断连时拒绝直连）。",
+  "settings.modelProvider.localLlmRelaySaveError": "无法保存本机转发设置。",
   "settings.modelProvider.renameProvider": "重命名",
   "settings.modelProvider.enableCurrentPlan": "启用当前套餐",
   "settings.modelProvider.enableAction": "启用",

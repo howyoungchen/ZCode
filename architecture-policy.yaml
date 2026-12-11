@@ -553,6 +553,7 @@ modules:
     requires:
       - shared
       - ui
+      - fork-edition
     publicEntrypoints:
       - packages/ui/src/remote-connection-flow/index.ts
       - packages/ui/src/remote-connection-flow/contract.ts
@@ -2209,7 +2210,7 @@ modules:
       - packages/ui/src/fork-ui
       - packages/ui/src/lib/desktopUpdateMenu.ts
     managed: true
-    requires: [chatgpt-plan-contract, fork-edition, provider, shared, ui]
+    requires: [chatgpt-plan-contract, fork-edition, local-llm-relay-contract, provider, shared, ui]
     publicEntrypoints:
       - packages/ui/src/fork-ui/index.ts
       - packages/ui/src/fork-ui/contract.ts
@@ -2217,6 +2218,44 @@ modules:
     layers:
       ui: .
     owner: settings
+  - id: local-llm-relay-contract
+    roots: [packages/shared/src/local-llm-relay]
+    managed: true
+    requires: [chatgpt-plan-contract]
+    publicEntrypoints: [packages/shared/src/local-llm-relay/contract.ts]
+    layers: { contract: . }
+    owner: model-provider
+  - id: desktop-local-llm-relay
+    roots: [packages/desktop/src/host/local-llm-relay]
+    managed: true
+    requires: [chatgpt-plan-contract, local-llm-relay-contract, rpc, services, shared]
+    publicEntrypoints:
+      - packages/desktop/src/host/local-llm-relay/contract.ts
+      - packages/desktop/src/host/local-llm-relay/index.ts
+    layers: { adapters: . }
+    owner: model-provider
+  - id: remote-local-llm-relay
+    roots:
+      - packages/services/src/local-llm-relay
+      - packages/zcode-server-cli/test/localLlmRelay.test.ts
+    managed: true
+    requires: [chatgpt-plan-contract, local-llm-relay-contract, rpc]
+    publicEntrypoints:
+      - packages/services/src/local-llm-relay/contract.ts
+      - packages/services/src/local-llm-relay/index.ts
+    layers: { adapters: . }
+    owner: model-provider
+  - id: cli-local-llm-relay
+    roots:
+      - apps/zcode-cli/packages/adapters/src/model/local-llm-relay
+      - apps/zcode-cli/packages/adapters/tests/local-llm-relay-fetch.test.ts
+    managed: true
+    requires: [chatgpt-plan-contract, local-llm-relay-contract, provider, zcode-cli]
+    publicEntrypoints:
+      - apps/zcode-cli/packages/adapters/src/model/local-llm-relay/contract.ts
+      - apps/zcode-cli/packages/adapters/src/model/local-llm-relay/local-llm-relay-fetch.ts
+    layers: { adapters: . }
+    owner: model-provider
   # provider-config-import：由 architecture:adopt 登记
   - id: provider-config-import
     roots:

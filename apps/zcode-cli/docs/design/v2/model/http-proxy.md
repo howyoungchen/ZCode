@@ -43,6 +43,7 @@ No Proxy 对以上代理来源都生效，支持 `*`、精确 host、host:port�
 
 ## 行为
 
+- 远端 Core 通过 `ZCODE_LOCAL_LLM_RELAY_URL` 和 `ZCODE_LOCAL_LLM_RELAY_TOKEN` 为 Agent 注入本次进程的回环桥接信息。CLI 在模型网络出口先查当前供应商策略。明确关闭的普通 API Key 供应商继续使用远端代理策略，启用的请求用当前桌面输入的进程内许可转发，断连、非受信输入或桥接故障时返回中文错误。两个变量均缺席时沿用本机或独立 CLI 的直连路径。只配置一项视为桥接故障。密钥从 CLI 继承环境提取后不交给工具进程。套餐请求只使用非秘密占位值，401 续期由桌面 Host 执行一次。验收覆盖实时开关、大正文、流式取消和失败拒绝。详见 [本机 LLM 转发](../../../../../../docs/fork/10-ssh-local-push-and-local-llm-relay.md#二供应商级通过本机发送请求开关local-llm-relay)。
 - 代理解析逻辑由 adapter 统一实现，并同时服务模型请求与 `HttpClientPort`。
 - 只代理 AI SDK provider 发起的模型 HTTP(S) 请求，不改写 provider `baseURL`。
 - 动态 provider endpoint routing 必须先按

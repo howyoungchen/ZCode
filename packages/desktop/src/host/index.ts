@@ -152,7 +152,6 @@ import {
   type TraceId,
   type ZCodeTaskMode,
   type WindowHostAttachmentScope,
-  type SourceServerArtifactPolicy,
   type ZCodeAutomation,
   type ZCodeAutomationRun,
   type ZCodeAutomationRunOutcome,
@@ -213,6 +212,8 @@ import {
 } from "./windowRemoteConnectionRegistry.js";
 import { pushDynamicWorkflowUserModeToRemoteHosts } from "./remoteDynamicWorkflowUserMode.js";
 import { connectDesktopSourceServer } from "./connectDesktopSourceServer.js";
+import { createDesktopLocalLlmRelay } from "./local-llm-relay/index.js";
+import type { DesktopLocalLlmRelay } from "./local-llm-relay/contract.js";
 import { prepareRemoteWorkspaceIdentity } from "./remoteWorkspacePreparation.js";
 import { createWindowHostControllerRuntime } from "./windowHostControllerService.js";
 import { resolveBotRemoteWorkspace } from "./botRemoteWorkspaceResolver.js";
@@ -1862,10 +1863,10 @@ function resolveHostClientLanguage(): Locale | undefined {
  */
 let replyLanguage: string | null = null;
 let activeHostApiNetworkTransport: HostApiNetworkTransport | null = null;
+let desktopLocalLlmRelay: DesktopLocalLlmRelay | undefined;
 let sourceServerDirectory: SourceServerDirectory | null = null;
 let sourceServerConnectionManager: SourceServerConnectionManager | null = null;
 let sourceServerManagementService: SourceServerManagementService | null = null;
-let sourceServerArtifactPolicy: SourceServerArtifactPolicy = "release-versioned";
 const sourceServerDisplayNameById = new Map<string, string>();
 let sourceSettingsStateSubscription: IDisposable | null = null;
 /** base attachment 上的 worktree router（docs/git/worktree.md §6.1）：本机服务 + 各在线远端设备。 */
@@ -1874,7 +1875,6 @@ const activeWorkspaceBindRequestIds = new Set<string>();
 const cancelledWorkspaceBindRequestIds = new Set<string>();
 const workspaceBindAbortControllers = new Map<string, AbortController>();
 const projectNavigationAbortControllers = new Map<string, AbortController>();
-let sourceServerRuntimeInitializeFlight: Promise<SourceServerConnectionManager> | null = null;
 
 function notifyProjectChange(): void {
   void activeServices
@@ -1964,40 +1964,6 @@ function requireActiveHostApiNetworkTransport(): HostApiNetworkTransport {
   return activeHostApiNetworkTransport;
 }
 
-async function ensureSourceServerConnectionManager(): Promise<SourceServerConnectionManager> {
-  if (sourceServerConnectionManager) return sourceServerConnectionManager;
-  if (!sourceServerDirectory) throw new Error("Source Server directory 尚未初始化");
-  if (!activeServices) throw new Error("Host services 尚未初始化");
-  const directory = sourceServerDirectory;
-  const remoteProjects = activeServices.get(IRemoteProjectService);
-  sourceServerRuntimeInitializeFlight ??= (async () => {
-    await directory.initialize();
-    if (hasDisposedHostResources || sourceServerDirectory !== directory) {
-      throw new Error("Source Server directory 初始化期间 Host 已释放");
-    }
-    const manager = new SourceServerConnectionManager({
-      directory,
-      admitConnection: createRemoteProjectConnectionAdmission(remoteProjects),
-      onProjectChange: notifyProjectChange,
-      logWarn: (message, error) => logger.warn(message, error),
-      sourceServerArtifactPolicy,
-      connectServer: (options) =>
-        connectDesktopSourceServer(options, {
-          resolveServices: (scope) => windowRemoteConnectionRegistry.resolveScopedServices(scope),
-          getBots: () => activeServices?.getOptional(IBotsService),
-          readDynamicWorkflowMode: async () =>
-            (await activeServices?.get(ISettingService).get())?.dynamicWorkflowMode,
-          onModeSyncError: (error) =>
-            logger.warn("remote dynamic workflow user mode push failed", error),
-        }),
-    });
-    sourceServerConnectionManager = manager;
-    return manager;
-  })().finally(() => {
-    sourceServerRuntimeInitializeFlight = null;
-  });
-  return await sourceServerRuntimeInitializeFlight;
-}
 /** 本地 host services 的资源遥测订阅；远端连接的订阅由各自的 connection handle 持有。 */
 let activeLocalResourceTelemetry: IDisposable | null = null;
 // 资源管理器采样只在 main 请求时执行一次，Host 不维护任何周期定时器。
@@ -2091,6 +2057,7 @@ async function createWindowRemoteConnectionHandle(params: {
         fetchImpl: requireActiveHostApiNetworkTransport().fetch,
         commitMembership: admission.commit,
         topicResourceChannel: topicResourceRelay.channel,
+        createLocalLlmRelayChannel: desktopLocalLlmRelay?.createChannel,
         onClose: ({ code, reason }) => {
           sourceClosed = true;
           detachOwnSourceSettings();
@@ -2102,12 +2069,13 @@ async function createWindowRemoteConnectionHandle(params: {
       throw error;
     }
   } else {
-    if (!sourceServerDirectory) {
+    const directory = sourceServerDirectory;
+    const manager = sourceServerConnectionManager;
+    if (!directory || !manager) {
       throw new Error("Source Server manager 尚未初始化");
     }
-    const manager = await ensureSourceServerConnectionManager();
     const existingProfile = params.existingSourceServerId
-      ? (await sourceServerDirectory.snapshot()).profiles.find(
+      ? (await directory.snapshot()).profiles.find(
           (item) => item.sourceServerId === params.existingSourceServerId,
         )
       : undefined;
@@ -2119,7 +2087,7 @@ async function createWindowRemoteConnectionHandle(params: {
     const { profile, connection: managed } =
       existingProfile && existingConnection
         ? { profile: existingProfile, connection: existingConnection }
-        : await connectSourceServerTarget(sourceServerDirectory, manager, {
+        : await connectSourceServerTarget(directory, manager, {
             membershipIntent: params.membershipIntent,
             target: params.target,
             allowInstall: params.confirmSourceServerInstall === true,
@@ -2151,7 +2119,7 @@ async function createWindowRemoteConnectionHandle(params: {
           });
     managedProfile = profile;
     reusedConnectionTarget = managed.reusedConnectionTarget;
-    const sourceDirectorySnapshot = await sourceServerDirectory.snapshot();
+    const sourceDirectorySnapshot = await directory.snapshot();
     for (const server of sourceDirectorySnapshot.servers) {
       sourceServerDisplayNameById.set(server.sourceServerId, server.displayName);
     }
@@ -3079,6 +3047,8 @@ async function disposeHostResources(reason: string): Promise<HostShutdownResult>
     hostSelfResourceTelemetry.stop();
     disposeLocalResourceTelemetry();
     disposeAttachedServicePorts();
+    desktopLocalLlmRelay?.dispose();
+    desktopLocalLlmRelay = undefined;
     windowHostControllerRuntime.dispose();
     for (const key of Array.from(cronRunSubscriptions.keys())) {
       disposeCronRunSubscription(key);
@@ -3177,6 +3147,8 @@ function disposeHostResourcesBestEffort(reason: string): void {
   hostNetworkCapture.setCaptureId(null);
   disposeLocalResourceTelemetry();
   disposeAttachedServicePorts();
+  desktopLocalLlmRelay?.dispose();
+  desktopLocalLlmRelay = undefined;
   windowHostControllerRuntime.dispose();
   for (const key of Array.from(cronRunSubscriptions.keys())) {
     disposeCronRunSubscription(key);
@@ -3306,6 +3278,12 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
   }
   if (msg.type === HostMessageTypes.ReplyLanguageChanged) {
     replyLanguage = msg.replyLanguage;
+    return;
+  }
+  if (msg.type === HostMessageTypes.LocalLlmRelaySettingsChanged) {
+    void desktopLocalLlmRelay?.refreshSettings().catch(() => {
+      logger.warn("Local LLM relay settings refresh failed");
+    });
     return;
   }
   if (msg.type === HostMessageTypes.ApplicationLocaleChanged) {
@@ -4508,6 +4486,10 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
             activeServices = initializedServices;
             desktopDataBaseDirMigration = migrateDesktopDataBaseDir;
             activeHostApiNetworkTransport = hostApiNetworkTransport;
+            desktopLocalLlmRelay = createDesktopLocalLlmRelay({
+              settings: initializedServices.get(ISettingService),
+              chatGptPlan,
+            });
             return initializedServices;
           },
         });
@@ -4541,8 +4523,6 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
           },
           logWarn: (message) => logger.warn(message),
         });
-        sourceServerArtifactPolicy =
-          msg.remoteAssets?.sourceServerArtifactPolicy ?? "release-versioned";
         // Bug 原因：release resolver 过去只传给 updateSource；启动恢复和 connectProfile 直接调用
         // Manager，在 development-content-addressed 同版本校验处拿不到本地 archive，必然误报 unavailable。
         const resolveSourceServerRelease = async (
@@ -4559,6 +4539,8 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
             },
             options,
           );
+        // Bug 原因：InitLocal 创建的实例让按需构造提前返回，SSH/WSL/Docker 握手没挂反向频道。
+        // 窗口只在这里装配连接工厂和归档解析器，首次连接与每代重连共享这条物理握手路径。
         sourceServerConnectionManager = new SourceServerConnectionManager({
           directory: sourceServerDirectory,
           admitConnection: createRemoteProjectConnectionAdmission(
@@ -4566,8 +4548,19 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
           ),
           onProjectChange: notifyProjectChange,
           logWarn: (message, error) => logger.warn(message, error),
-          sourceServerArtifactPolicy,
+          sourceServerArtifactPolicy: msg.remoteAssets?.sourceServerArtifactPolicy,
           resolveRelease: resolveSourceServerRelease,
+          connectServer: (options) =>
+            connectDesktopSourceServer(options, {
+              createLocalLlmRelayChannel: desktopLocalLlmRelay?.createChannel,
+              resolveServices: (scope) =>
+                windowRemoteConnectionRegistry.resolveScopedServices(scope),
+              getBots: () => services.getOptional(IBotsService),
+              readDynamicWorkflowMode: async () =>
+                (await services.get(ISettingService).get())?.dynamicWorkflowMode,
+              onModeSyncError: (error) =>
+                logger.warn("remote dynamic workflow user mode push failed", error),
+            }),
         });
         sourceServerManagementService = createSourceServerManagementService({
           directory: sourceServerDirectory,

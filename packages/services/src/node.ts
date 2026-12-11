@@ -119,6 +119,9 @@ export {
   type TopicResourcePeers,
 } from "./zcode-agent/topicResourcePeers.js";
 export { createTopicResourceRelayChannel } from "./zcode-agent/topicResourceRelayChannel.js";
+export { createRemoteLocalLlmRelayHub } from "./local-llm-relay/index.js";
+export type { RemoteLocalLlmRelayHub } from "./local-llm-relay/contract.js";
+import type { RemoteLocalLlmRelayHub } from "./local-llm-relay/contract.js";
 
 export { createFileService } from "./file/fileService.js";
 export {
@@ -1355,6 +1358,7 @@ export function createLocalServices(options: {
   onProviderProvisioningSourceChanged?: (trigger: ProviderProvisioningSourceTrigger) => void;
   serviceAuthorityMode?: ServiceAuthorityMode;
   chatGptPlan?: ChatGptPlanHostPort;
+  remoteLocalLlmRelay?: RemoteLocalLlmRelayHub;
   /** 可信 Server Core 注入，区分物理持库 Host 与历史 workspace canonical route。 */
   projectStorageHostId?: string;
   sourceServerWorkspaceService?: ISourceServerWorkspaceService;
@@ -1743,8 +1747,10 @@ export function createLocalServices(options: {
   });
   const chatGptPlan =
     options.serviceAuthorityMode === "desktop-local" ? options.chatGptPlan : undefined;
-  const localAccountProviderConfigSource = chatGptPlan
-    ? withChatGptPlanCatalog(accountProviderConfigSource, chatGptPlan)
+  const remoteLocalLlmRelay = options.remoteLocalLlmRelay;
+  const chatGptPlanCatalogSource = chatGptPlan ?? remoteLocalLlmRelay;
+  const localAccountProviderConfigSource = chatGptPlanCatalogSource
+    ? withChatGptPlanCatalog(accountProviderConfigSource, chatGptPlanCatalogSource)
     : accountProviderConfigSource;
   const accountProviderRuntimeLog = createServiceLogger("account-provider-runtime");
   const modelSelectionConfiguredDefaultSource = new NodeModelSelectionConfigRepository({
@@ -2490,6 +2496,7 @@ export function createLocalServices(options: {
         .additionalDirectories,
     accountProviderConfigSource: localAccountProviderConfigSource,
     chatGptPlan,
+    remoteLocalLlmRelay,
     accountRequestAuthService,
     readRequestVerificationConfig: () =>
       codingPlanSubscriptionService.getRequestVerificationConfig(),
@@ -2649,6 +2656,7 @@ export function createLocalServices(options: {
       // 先拿到尚不存在的 provider_config.json 并发布短暂空 Registry。
       await providerConfigRuntime.start();
       return {
+        ...(await remoteLocalLlmRelay?.getAgentEnv()),
         [ZCODE_PREINSTALLED_TOOLS_AVAILABLE_ENV]:
           !isDesktopAttachedRemote && options.preinstalledToolsBinDir ? "1" : undefined,
         ...(!isDesktopAttachedRemote && options.preinstalledToolsBinDir
@@ -3676,6 +3684,7 @@ export async function createServerHostServices(options: {
   sourceServerId: string;
   zcodeBuiltinProviderConfigFilePath: string;
   providerProvisioningTargetEnabled?: boolean;
+  remoteLocalLlmRelay?: RemoteLocalLlmRelayHub;
   credentialCipherProvider?: CredentialCipher;
   /** 正在进行的受管 worktree 操作（docs/git/worktree.md §6.4）：Core 列入运行中任务清单。 */
   worktreeActivityReporter?: NonNullable<
@@ -3724,6 +3733,7 @@ export async function createServerHostServices(options: {
     providerProvisioningTargetEnabled: options.providerProvisioningTargetEnabled,
     serviceAuthorityMode: "standalone-server",
     topicResourceRelayChannel: options.topicResourceRelayChannel,
+    remoteLocalLlmRelay: options.remoteLocalLlmRelay,
     projectStorageHostId,
     sourceServerWorkspaceService,
     ...(options.worktreeActivityReporter

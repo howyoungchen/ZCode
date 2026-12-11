@@ -528,6 +528,13 @@ export function createSettingServiceWithMigrations(dependencies: SettingServiceD
         const merged = appSettingsSchema.parse({
           ...current,
           ...validatedPatch,
+          // 两个窗口可以同时切换不同供应商。用写锁内的新快照合并各供应商键。
+          ...(validatedPatch.localLlmRelayProviders && {
+            localLlmRelayProviders: {
+              ...current.localLlmRelayProviders,
+              ...validatedPatch.localLlmRelayProviders,
+            },
+          }),
         });
 
         if (writesConnections) {

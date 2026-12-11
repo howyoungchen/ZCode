@@ -14,6 +14,7 @@
     "stage": "pnpm run build && tsx src/packaging/stageCli.ts",
     "stage:remote-assets": "tsx src/packaging/stageRemoteAssetsCli.ts",
     "spike:proxy-stdio-docker": "node scripts/verify-proxy-stdio-docker.mjs",
+    "test:local-llm-relay": "node --import tsx --test --test-isolation=none test/localLlmRelay.test.ts",
     "lint": "oxlint src test"
   },
   "dependencies": {

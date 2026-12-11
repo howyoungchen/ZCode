@@ -3,6 +3,7 @@ import {
   CHATGPT_PLAN_TERMS_URL,
   CHATGPT_PLAN_USAGE_URL,
 } from "@zcode/shared/chatgpt-plan";
+import { CHATGPT_PLAN_PROVIDER_ID } from "@zcode/shared/local-llm-relay";
 import { Button } from "@/components/ui/button.js";
 import {
   Dialog,
@@ -17,6 +18,7 @@ import { usePlatform } from "@/hooks/usePlatform.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { ProviderTemplatePickerHeader } from "@/settings/model-provider-section/ProviderTemplatePicker.js";
 import type { ChatGptPlanConnectionProps, ChatGptPlanSettingsState } from "./contract.js";
+import { LocalLlmRelayToggle } from "./LocalLlmRelayToggle.js";
 
 export function ChatGptPlanConnection({
   connection,
@@ -183,6 +185,7 @@ export function ChatGptPlanConnection({
           </ul>
         </details>
       ) : null}
+      <LocalLlmRelayToggle providerId={CHATGPT_PLAN_PROVIDER_ID} />
     </section>
   );
 }

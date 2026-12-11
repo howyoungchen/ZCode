@@ -4,6 +4,7 @@ import { createTestModelFormatProperties } from "./test-runtime-model.js";
 import { join, resolve } from "node:path";
 import {
   CHATGPT_PLAN_USER_INPUT,
+  LOCAL_LLM_RELAY_GRANT,
   CoreErrorType,
   READ_IMAGE_MAX_BASE64_BYTES,
   READ_IMAGE_TARGET_BYTES,
@@ -4263,6 +4264,7 @@ describe("AgentRuntime session persistence", () => {
     const reasoningLevels: Array<string | undefined> = [];
     const objective = "帮我写一篇 AI 存在意义论文";
     const localTitleAuthorizations: Array<true | undefined> = [];
+    const titleRelayGrants: Array<string | undefined> = [];
     const defaultModel = createTestModelSelection("test-provider/default-model", {});
     const runtime = createTestAgentRuntime(
       sessionId,
@@ -4283,6 +4285,9 @@ describe("AgentRuntime session persistence", () => {
             localTitleAuthorizations.push(
               observation.invocationContext?.traceContext?.[CHATGPT_PLAN_USER_INPUT],
             );
+            titleRelayGrants.push(
+              observation.invocationContext?.traceContext?.[LOCAL_LLM_RELAY_GRANT]?.grant,
+            );
             return {
               finishReason: "stop",
               text: '{"title":"AI 存在意义论文"}',
@@ -4298,7 +4303,10 @@ describe("AgentRuntime session persistence", () => {
     const target = await store.setTarget({ objective, sessionID: sessionId, status: "active" });
     await runtime.recordExternalUserPrompt(objective, {
       goalSummaryTargetID: target.targetID,
-      intent: { [CHATGPT_PLAN_USER_INPUT]: true },
+      intent: {
+        [CHATGPT_PLAN_USER_INPUT]: true,
+        [LOCAL_LLM_RELAY_GRANT]: { grant: "a".repeat(64) },
+      },
     });
     await waitFor(async () => {
       const storedTarget = await store.readTarget({ sessionID: sessionId });
@@ -4317,6 +4325,7 @@ describe("AgentRuntime session persistence", () => {
     expect(modelRequests).toHaveLength(1);
     expect(reasoningLevels).toEqual(["low"]);
     expect(localTitleAuthorizations).toEqual([true]);
+    expect(titleRelayGrants).toEqual(["a".repeat(64)]);
     expect(session?.title).toBe("AI 存在意义论文");
     expect(storedTarget?.summaryTitle).toBe("AI 存在意义论文");
     expect(summaryEvent?.payload).toMatchObject({

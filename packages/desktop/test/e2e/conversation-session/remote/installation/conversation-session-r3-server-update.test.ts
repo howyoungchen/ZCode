@@ -17,6 +17,7 @@ import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { parseRemoteWorkspaceIdentity } from "@zcode/shared";
 import {
+  TID_SSH_ERROR,
   TID_TASK_SETTINGS_BUTTON,
   TID_SETTINGS_BACK_BUTTON,
   TID_SETTINGS_SECTION_NAV,
@@ -125,6 +126,61 @@ async function readRemoteRuntimeReleaseDirs(_config: SSHConnectionConfig): Promi
   return result.stdout.trim().split("\n").filter(Boolean);
 }
 
+async function verifyPackagedArchiveUpdate(): Promise<void> {
+  expect(await browser.electron.execute((electron) => electron.app.isPackaged)).toBe(true);
+  const config = readSSHRuntimeConfig(CASE_MARKER);
+  if (!["localhost", "127.0.0.1"].includes(config.host))
+    throw new Error(`${CASE_MARKER}: 修订回归要求本机隔离 SSH 容器`);
+  const tab = await connectSSHWorkspace({
+    caseMarker: CASE_MARKER,
+    config,
+    workspacePath: config.workspacePaths[0],
+  });
+  const identity = tab.workspaceIdentity!;
+  const sourceId = parseRemoteWorkspaceIdentity(identity)?.sourceServerId;
+  if (!sourceId) throw new Error(`${CASE_MARKER}: 缺少已握手 Source 身份`);
+  await disconnectRemoteSource(sourceId, CASE_MARKER, { workspaceIdentities: [identity] });
+
+  const readCurrent = async () => {
+    const result = await dockerSh('cat "$HOME/.zcode/server/current.json"');
+    expect(result.code).toBe(0);
+    return JSON.parse(result.stdout) as { version: string; archiveSha256?: string };
+  };
+  const before = await readCurrent();
+  expect(before.archiveSha256).toMatch(/^[0-9a-f]{64}$/u);
+  // 模拟旧安装未记录归档身份，保留实际源码版本和可运行的 Core。
+  const legacy = { ...before };
+  delete legacy.archiveSha256;
+  const encodedLegacy = Buffer.from(JSON.stringify(legacy, null, 2)).toString("base64");
+  const stripArchiveIdentity = await dockerSh(
+    `p="$HOME/.zcode/server/current.json"; printf %s '${encodedLegacy}' | base64 -d > "$p.e2e" && mv -- "$p.e2e" "$p"`,
+  );
+  expect(stripArchiveIdentity.code).toBe(0);
+  expect(await readCurrent()).toEqual(legacy);
+
+  await requestRemoteProjectConnection(identity, CASE_MARKER);
+  const errorPanel = $(`[data-testid="${TID_SSH_ERROR}"]`);
+  await browser.waitUntil(
+    async () =>
+      (await errorPanel.isDisplayed()) &&
+      /更新为本机提供的修订|revision provided by this desktop/iu.test(await errorPanel.getText()),
+    { timeout: 60_000, timeoutMsg: `${CASE_MARKER}: 没有等待同版本修订更新` },
+  );
+  expect((await readCurrent()).archiveSha256).toBeUndefined();
+  const update = errorPanel.$("button=更新远端");
+  if (await update.isExisting()) await update.click();
+  else await errorPanel.$("button=Update server").click();
+  await waitForRemoteTab({
+    caseMarker: CASE_MARKER,
+    expectedIdentity: identity,
+    expectedPath: config.workspacePaths[0],
+  });
+  expect(await readCurrent()).toMatchObject({
+    version: before.version,
+    archiveSha256: before.archiveSha256,
+  });
+}
+
 describe(`${CASE_MARKER}: 同版本异 SHA 更新在 running task 下被守卫，显式强制后换代`, () => {
   let provider: SSHLifecycleProvider | null = null;
   const facts: Record<string, unknown> = { scenario: updateScenario, timeline: [] as string[] };
@@ -151,6 +207,11 @@ describe(`${CASE_MARKER}: 同版本异 SHA 更新在 running task 下被守卫�
 
   it("R3A-UPG-03/04 同版本异 SHA 刷新在 running task 下被守卫且保持可用；任务收口后重连原子切换到新 release", async function () {
     this.timeout(35 * 60_000);
+    if (updateScenario === "packaged") {
+      await verifyPackagedArchiveUpdate();
+      await mark("SLP-06-packaged-archive-updated-and-reconnected");
+      return;
+    }
     if (!["cancel", "force", "disconnect", "remove-sibling"].includes(updateScenario))
       throw new Error("未知更新场景");
     if (updateScenario === "remove-sibling") await waitForDefaultWorkspaceReady(30_000);

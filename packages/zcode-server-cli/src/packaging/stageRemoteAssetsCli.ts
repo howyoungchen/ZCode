@@ -1,8 +1,10 @@
+import { SOURCE_SERVER_RELEASE_TARGETS } from "@zcode/shared";
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  SOURCE_SERVER_LINUX_RELEASE_TARGETS,
   SOURCE_SERVER_REMOTE_RELEASE_TARGETS,
   beginSourceServerRemoteReleaseGeneration,
   collectSourceServerRemoteReleaseArchives,
@@ -34,12 +36,13 @@ async function run(
 }
 
 async function main(): Promise<void> {
-  const linuxOnly = process.argv.slice(2).includes("--linux");
+  const args = process.argv.slice(2);
+  const linuxOnly = args.includes("--linux");
   // E2E onPrepare 已在本轮构建 agent bundle 时传入：所有 target 复用它，不再构建第二轮。
-  const callerBuiltAgent = process.argv.slice(2).includes("--skip-agent-build");
-  const targets = linuxOnly
-    ? SOURCE_SERVER_REMOTE_RELEASE_TARGETS.filter((target) => target.startsWith("linux-"))
-    : SOURCE_SERVER_REMOTE_RELEASE_TARGETS;
+  const callerBuiltAgent = args.includes("--skip-agent-build");
+  let targets = SOURCE_SERVER_REMOTE_RELEASE_TARGETS;
+  if (linuxOnly) targets = SOURCE_SERVER_LINUX_RELEASE_TARGETS;
+  else if (args.includes("--all")) targets = SOURCE_SERVER_RELEASE_TARGETS;
   const env = { ...process.env };
   if (linuxOnly) {
     // Linux 开发入口与 dev:desktop 共用 production 默认值，避免远端模型配置退回 test。
