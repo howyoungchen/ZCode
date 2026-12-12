@@ -519,6 +519,13 @@ CUA producer 将模型需要的恢复详情同时写入 content，应用继续�
 schema、description、权限、副作用声明、事件、V4 与 UI 不变；tools 段字节不变。workflow child 仍用创建时的端口。
 合同见根目录 `docs/skills-live-catalog.md`。回归：adapters catalog 端口测试与 core skill 目录 runtime 测试。
 
+### 子代理加载同名本地 Skill（2026-12-12）
+
+子代理用 `Skill("research")` 时，`.zcode/skills` 和 `.agents/skills` 下的两份本地安装可能只提供同一个短名。
+过滤后若匹配项全部是没有限定名的本地 skill，`FilteredSkillPort` 把短名交给父端口一次，沿用主会话的目录顺序。
+有插件或目录限定名参与的多项匹配仍报歧义。工具输入、权限、列表、历史与协议不变，文件路径仍不能充当名称。
+回归见 `packages/core/tests/subagent-explore.test.ts`，覆盖本地同名加载、插件歧义和限定名调用。
+
 ## 会话列表 compact 活动摘要（2026-11-12）
 
 ```text

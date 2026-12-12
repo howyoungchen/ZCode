@@ -123,6 +123,12 @@ sequenceDiagram
 ## 其他入口
 
 - subagent 子会话的列表在启动时从实时快照取一次（经父端口过滤），运行期间不变。subagent 的 `Skill` tool 按调用时的实时快照过滤允许范围，未命中时不 flush：去抖窗口内刚写入的 skill 在 subagent 里报找不到，等下一个 subagent。运行期间新增的 skill 不在 subagent 的列表里，但按名可以加载；运行期间删除的 skill 报找不到。找不到（含 `skills` 白名单之外的名称）与主会话同一文字：过滤后的端口抛 `SkillNotFoundError`，模型收到 `Unknown skill: <name>`，`Did you mean` 只从过滤后的目录里选（2026-11-14，原来是不带标签的 `Skill is not allowed for subagent`）。
+- 子代理只负责判断名称是否可用。多个无前缀的本地安装项（`zcode`、`agents`）同名时，父端口按快照顺序选择正文。同一层 `.zcode` 优先于 `.agents`。多项匹配涉及插件或目录限定名时仍报歧义。
+
+  ```text
+  子代理 Skill → FilteredSkillPort 过滤可见项 → 父 SkillPort 按名读实时目录首项 → 返回一份正文
+  ```
+
 - system prompt 里的 `/<skill-name>` 引导语仍在会话开始时决定（开始时有 skill 才出现）。
 - 会话的 skill 引用目录（`skills/referenceCatalog` 带 sessionId）读实时快照；草稿请求仍按工作区重新扫描。
 - 插件引用 reminder 仍用创建时冻结的插件引用目录，与实时 skill 取交集，所以已停用插件的 skill 不再出现在 reminder 里。

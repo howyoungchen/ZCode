@@ -2365,6 +2365,109 @@ describe("Explore subagent", () => {
     expect(childToolNames).not.toContain("Bash");
   });
 
+  it("uses parent priority for duplicate local skills but keeps plugin aliases ambiguous", async () => {
+    const native = skillMetadata("research", "/home/.zcode/skills/research/SKILL.md");
+    const skills: SkillLoadOutcome["skills"] = [
+      { ...native, scope: "user" },
+      {
+        ...skillMetadata("research", "/home/.agents/skills/research/SKILL.md"),
+        scope: "user",
+        source: "agents",
+      },
+      ...["alpha", "beta"].map((pluginName) => ({
+        ...skillMetadata("review", `/plugins/${pluginName}/skills/review/SKILL.md`),
+        source: "plugin" as const,
+        pluginName,
+        qualifiedName: `${pluginName}:review`,
+      })),
+    ];
+    const loaded: string[] = [];
+    const skillPort: SkillPort = {
+      async discoverSkills() {
+        return { skills, diagnostics: [], totalDiscovered: skills.length };
+      },
+      async loadSkill({ name }) {
+        const metadata = skills.find((item) => item.name === name || item.qualifiedName === name);
+        if (!metadata) throw new Error(`Unexpected skill: ${name}`);
+        loaded.push(name);
+        const content = `instructions from ${metadata.source} ${name}`;
+        return {
+          metadata,
+          content,
+          baseDirectory: metadata.directory,
+          bytesRead: content.length,
+          sizeBytes: content.length,
+          truncated: false,
+        };
+      },
+    };
+    let launched = false;
+    let requested = false;
+    let results = "";
+    const runtime = createTestAgentRuntime(
+      createSessionId(),
+      { mode: "yolo", subagents: { alwaysBackground: false }, titleGeneration: { enabled: false } },
+      {
+        skillPort,
+        eventStore: createTestSessionEventStore(),
+        modelFactory: createTestModelFactory({
+          async generateText(request, observation) {
+            if (observation.invocationContext?.metadata?.querySource !== "subagent") {
+              if (launched) return profileDone();
+              launched = true;
+              return {
+                finishReason: "tool-calls",
+                text: "",
+                usage: {},
+                toolCalls: [
+                  {
+                    id: "spawn",
+                    name: "Agent",
+                    input: {
+                      description: "Check skills",
+                      prompt: "Load skills",
+                      subagent_type: "general-purpose",
+                    },
+                  },
+                ],
+              };
+            }
+            if (!requested) {
+              requested = true;
+              return {
+                finishReason: "tool-calls",
+                text: "",
+                usage: {},
+                toolCalls: ["research", "review", "beta:review", native.path].map(
+                  (skill, index) => ({
+                    id: `load_${index}`,
+                    name: "Skill",
+                    input: { skill },
+                  }),
+                ),
+              };
+            }
+            results = request.messages
+              .filter((message) => message.role === "tool")
+              .map((message) => modelMessageContentToText(message.content))
+              .join("\n");
+            return profileDone();
+          },
+        }),
+      },
+    );
+    try {
+      await runtime.executeTurn("Check subagent skill resolution");
+      expect(results).toContain("instructions from zcode research");
+      expect(results).toContain("Skill name is ambiguous for subagent");
+      expect(results).toContain("instructions from plugin beta:review");
+      expect(results).toContain(`Unknown skill: ${native.path}`);
+      expect(loaded.sort()).toEqual(["beta:review", "research"]);
+    } finally {
+      await runtime.close();
+    }
+  });
+
   it("auto-enables Skill and allows bare aliases for declared plugin skills", async () => {
     const sessionId = createSessionId("runtime-subagent-filtered-skills");
     const eventStore = createTestSessionEventStore();

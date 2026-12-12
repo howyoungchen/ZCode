@@ -42,7 +42,7 @@
 本轮核对确认 skill P0 主线已经落地，本文后续条目仍作为契约基准，但不应再把以下能力当作未实现缺口：
 
 - Contracts：`packages/contracts/src/skills/index.ts` 已定义 `SkillRoot`、`SkillScope`、`SkillMetadata`、`SkillDiagnostic`、`SkillContent`、`SkillLoadOutcome`、`SkillPort` 和 `SkillConfig`；`packages/contracts/src/tools/skill.ts` 已提供 `Skill` tool 的运行时 schema 与 provider JSON schema。
-- Adapter loader：`packages/adapters/src/skills/index.ts` 已通过 Node adapter 发现从 cwd 向上到 worktree root 的 `.zcode/skills`、`.agents/skills`、`.claude/skills` 及对应 user roots，支持 config extra roots、flat YAML frontmatter、未知字段 diagnostics、同名优先级去重、正文按需读取和 100KB 截断。
+- Adapter loader 使用 `packages/adapters/src/skills/index.ts` 和 `roots.ts` 发现用户与项目的 `.zcode/skills`、`.agents/skills`，支持额外目录、flat YAML frontmatter、未知字段诊断、按路径保留安装项、正文按需读取和 100KB 截断。
 - Core runtime：`packages/core/src/context/sections/skills.ts` 已把 skill metadata 渲染为 `meta_user` section，不把正文放进 system prompt；`packages/core/src/tool/handlers/skill.ts` 已通过 `SkillPort` 加载正文，并声明只读、session side effect、runtime input/output schema、result budget、timeout、取消和 trace 传播。
 - Bootstrap / CLI / ZCode app-server：`packages/bootstrap/src/index.ts` 已按 feature gate 和 `skills.*` config 注入 `SkillPort`；`listZCodeSkills()` 复用同一 adapter；`zcode skills` / `zcode skills list` 支持 human、`--json` 和 `--verbose` diagnostics；TUI/command-center 的裸 `/skill` 只读列举 skills，`/skill <name> [task]` 会改写为必须先调用 `Skill` tool 的 prompt；ZCode app-server 暴露 `/skill <skill-name> [task]`，裸 `/skill` 在 ZCode app-server 中返回 usage，不启动模型 turn。
 - Tests：`packages/adapters/tests/skills.test.ts` 覆盖 discovery、正文加载和重复名优先级；`packages/core/tests/skill-tool.test.ts` 与 `packages/core/tests/context-builder.test.ts` 覆盖 metadata 注入和 `Skill` tool；`packages/cli/tests/cli.unit.test.ts` 覆盖 CLI/TUI `/skill`；`packages/bootstrap/tests/zcode-protocol.test.ts` 覆盖 ZCode app-server command 暴露、禁用和 prompt rewrite。
@@ -147,17 +147,9 @@ P0 对未知字段不报错，但写入 diagnostics，避免未来字段被静�
 
 ## Discovery Roots
 
-P0 默认 roots：
-
-1. configured extra roots：`skills.roots[]`，按配置顺序优先。
-2. project native：从 cwd 开始逐级向上到 worktree root 的 `<dir>/.zcode/skills/*/SKILL.md`。
-3. project agent-compatible：从 cwd 开始逐级向上到 worktree root 的 `<dir>/.agents/skills/*/SKILL.md`。
-4. project Claude-compatible：从 cwd 开始逐级向上到 worktree root 的 `<dir>/.claude/skills/*/SKILL.md`。
-5. user native：`~/.zcode/skills/*/SKILL.md`
-6. user agent-compatible：`~/.agents/skills/*/SKILL.md`
-7. user Claude-compatible：`~/.claude/skills/*/SKILL.md`
-
-Project discovery 使用 nearest-first 语义：先检查当前 working directory 的 native / agent-compatible / Claude-compatible roots，再检查父目录，直到包含 `.git` marker 的 worktree root；如果找不到 worktree root，则只使用传入 working directory 的 project roots，避免意外扫描到用户目录或文件系统根。
+`resolveDefaultSkillRoots` 依次登记配置的 `skills.roots[]`、用户目录、项目目录和附加工作目录。
+同一层先登记 `.zcode/skills`，再登记 `.agents/skills`。项目从会话工作目录向上查到最近带 `.git` 的
+worktree 根，找不到时只查工作目录。附加工作目录的 skill 带有 `<目录名>/<技能名>` 限定名。
 
 已实现的额外 roots：
 
@@ -183,18 +175,13 @@ P2 增加：
 - remote URL discovery/cache。
 - admin/managed policy roots。
 
-优先级：
+### 按名加载
 
-1. session override / configured extra roots
-2. nearest project native
-3. nearest project compatible
-4. ancestor project native / compatible，按目录从近到远
-5. user native
-6. user compatible
-7. bundled/system
-8. admin/managed
-
-同名 skill 默认取高优先级项，重复项进入 diagnostics。后续如果引入 plugin namespace，可支持 `plugin:skill-name`。
+目录按根的 `priority` 升序扫描，按路径区分安装项，保留同名项的相对顺序。主会话按
+`name` 或 `qualifiedName` 取第一个匹配项。子代理先应用技能白名单和官方 Computer Use 限制。
+多个匹配项均来自 `zcode` 或 `agents` 且没有限定名时，子代理沿用父端口的优先级。
+例如同一层两份 `research` 的正文不同，主会话和子代理都拿到 `.zcode` 的正文。禁用这一份后可加载 `.agents` 的正文。
+多项匹配包含插件或附加目录限定名时仍拒绝短名歧义。白名单只允许一个插件时，短名按可见的 `plugin:skill` 加载。
 
 ## Context 注入
 

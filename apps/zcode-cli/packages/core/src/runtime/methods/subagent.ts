@@ -1085,6 +1085,14 @@ class FilteredSkillPort implements SkillPort {
       return undefined;
     }
     if (matches.length > 1) {
+      // 本地目录按路径保留同名安装项，.zcode 和 .agents 下的两份技能可能只有同一个短名。
+      // 此时要求限定名会让子代理无名可用，交给父端口按目录优先级加载。插件和附加目录仍须消歧。
+      const localOnly = matches.every(
+        (skill) =>
+          skill.qualifiedName === undefined &&
+          (skill.source === "zcode" || skill.source === "agents"),
+      );
+      if (localOnly) return request.name;
       throw createCoreError(
         CoreErrorType.ToolExecutionFailed,
         "Skill name is ambiguous for subagent; use the fully qualified skill name",
