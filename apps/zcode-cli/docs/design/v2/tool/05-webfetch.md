@@ -198,16 +198,14 @@ ZCode 如果支持 WebFetch 摘要，也应把版权和引用限制放在 `WebFe
 `WebFetch` 专用 `HttpClientPort` 的网络环境要求：
 
 - 显式 `network.httpProxy` 配置优先。
-- 未显式配置时，先读取 `ZCODE_HTTP_PROXY`；再读取 runtime 已封存到
-  `ZCODE_TOOL_ENV_PASSTHROUGH_JSON` 的用户标准代理变量。不得直接继承当前进程里的
-  裸 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY`，因为 runtime 初始化会先清理这些变量，
-  只在明确的工具/网络边界恢复。
-  runtime 封存代理变量按小写优先读取（与 undici 的读取顺序一致）：
-  `https_proxy`、`HTTPS_PROXY`、`http_proxy`、`HTTP_PROXY`、`all_proxy`、`ALL_PROXY`。
-- `network.noProxy` 必须同时对 WebFetch 生效；`ZCODE_NO_PROXY` 和 runtime 封存的
-  `no_proxy` / `NO_PROXY` 可作为 fallback，且小写优先。runtime 封存的 `no_proxy`
-  只参与 WebFetch fallback，不绕过显式 `network.httpProxy` / `ZCODE_HTTP_PROXY`。
-  裸标准环境变量不作为继承输入。
+- 其次读取 `ZCODE_HTTP_PROXY`。公网请求不读取捕获或环境中的标准代理变量。显式 noProxy 命中时沿用直连公网校验。
+- 仅 WebFetch 专用 adapter 支持公网 HTTPS 经 HTTP(S) 代理。目标域名会经同一代理提交给 Google Public DNS（仅域名，不含路径或目标请求头）。IP 字面量直接校验。禁止 DNS 重定向、混合私网结果、解析或隧道失败后的直连。普通公网 adapter 保持拒绝代理。
+- 验收包括代理只收到校验后的目标 IP、目标仍收到原 Host 和 TLS 域名、取消与失败不绕过代理。每跳共享该次请求的超时和取消信号。
+
+```text
+WebFetch 每跳 → adapter 选择代理 → 经代理查 A 和 AAAA → 校验全部地址 → CONNECT 公网 IP → 原域名 TLS 验证 → GET
+```
+
 - 自定义 CA 至少支持 `network.caCertFile` 和 `ZCODE_AGENT_CA_CERT`；标准 CA 变量只由 runtime 派生给受控子进程。
 - WebFetch 自己不得重新解析这些环境变量，必须完全复用 `HttpClientPort` 的统一解析逻辑。
 - WebFetch 通过 `HttpClientPort` 使用普通 HTTP 总请求超时，默认 60000ms；该超时不适用于 provider SSE 等长流式请求。

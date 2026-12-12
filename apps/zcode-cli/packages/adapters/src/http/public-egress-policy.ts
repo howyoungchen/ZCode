@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+import { z } from "zod";
 import type { LookupOptions } from "node:dns";
 import { lookup as defaultDnsLookup } from "node:dns/promises";
 import {
@@ -159,4 +161,38 @@ function createEgressBlockedError(url: string, message: string): Error {
     url,
     message,
   });
+}
+
+const dnsAnswerSchema = z.object({
+  Status: z.literal(0),
+  TC: z.literal(false),
+  Answer: z.array(z.object({ type: z.number(), data: z.string() })).optional(),
+});
+
+// 代理可能使用与本机不同的 DNS（包括虚拟 IP）。仅通过同一代理向固定 HTTPS 解析器查询，
+// 两个地址族都完成后再交给统一公网策略，不能因其中一组失败而采用部分结果。
+export function createProxyDnsLookup(query: (url: URL) => Promise<Uint8Array>): DnsLookup {
+  return async (hostname) => {
+    const results = await Promise.all(
+      ["A", "AAAA"].map(async (type) => {
+        const url = new URL("https://dns.google/resolve");
+        url.searchParams.set("name", hostname);
+        url.searchParams.set("type", type);
+        url.searchParams.set("edns_client_subnet", "0.0.0.0/0");
+        const parsed = dnsAnswerSchema.safeParse(
+          JSON.parse(new TextDecoder().decode(await query(url))),
+        );
+        if (!parsed.success) throw new Error("Invalid or incomplete WebFetch DNS response");
+        return (parsed.data.Answer ?? []).flatMap((record) => {
+          if (record.type !== 1 && record.type !== 28) return [];
+          const family = record.type === 1 ? 4 : 6;
+          if (isIP(record.data) !== family || record.data.includes("%")) {
+            throw new Error("Invalid WebFetch DNS address");
+          }
+          return [{ address: record.data, family }];
+        });
+      }),
+    );
+    return results.flat();
+  };
 }

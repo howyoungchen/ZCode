@@ -2,6 +2,8 @@
 // Node HTTP Client Adapter
 // ============================================================
 
+import { isIP } from "node:net";
+import { checkServerIdentity } from "node:tls";
 import http from "node:http";
 import https from "node:https";
 import { ProxyAgent } from "proxy-agent";
@@ -21,6 +23,7 @@ import {
 } from "../network/http-config.js";
 import {
   createPublicEgressLookup,
+  createProxyDnsLookup,
   defaultPublicDnsLookup,
   resolvePublicEgressAddresses,
   type DnsLookup,
@@ -48,7 +51,10 @@ export class NodeHttpClientAdapter implements HttpClientPort {
   private tlsCaCertificates: Buffer | undefined;
   private tlsCaLoaded = false;
 
-  constructor(private readonly options: NodeHttpClientAdapterOptions = {}) {}
+  constructor(
+    private readonly options: NodeHttpClientAdapterOptions = {},
+    private readonly webFetch = false,
+  ) {}
 
   async request(
     request: HttpClientRequest,
@@ -70,9 +76,6 @@ export class NodeHttpClientAdapter implements HttpClientPort {
       httpProxy: this.options.proxyUrl,
       noProxy: this.options.noProxy,
     });
-    const publicDnsLookup = publicEgress
-      ? (this.options.dnsLookup ?? defaultPublicDnsLookup())
-      : undefined;
     const tlsCaCertificates = this.resolveTlsCaCertificates();
     const egress = buildEgressInfo(proxy, tlsCaCertificates);
     const abortController = new AbortController();
@@ -88,9 +91,38 @@ export class NodeHttpClientAdapter implements HttpClientPort {
 
     try {
       let publicAddresses: DnsLookupAddress[] | undefined;
-      if (publicDnsLookup) {
-        assertPublicEgressProxyBoundary(url, proxy.proxyUrl);
-        publicAddresses = await resolvePublicEgressAddresses(url, publicDnsLookup, {
+      if (publicEgress) {
+        const proxyUrl = proxy.proxyUrl;
+        if (
+          this.webFetch &&
+          !proxyUrl &&
+          !proxy.noProxyMatched &&
+          (this.options.proxyUrl?.trim() || this.options.env?.ZCODE_HTTP_PROXY?.trim())
+        ) {
+          throw new Error("Invalid WebFetch proxy configuration");
+        }
+        assertPublicEgressProxyBoundary(url, proxyUrl, this.webFetch);
+        const lookup =
+          this.options.dnsLookup ??
+          (proxyUrl
+            ? createProxyDnsLookup(async (resolver) => {
+                const signal = abortController.signal;
+                const response = await fetchHttpResponse(
+                  resolver,
+                  { url: resolver.href },
+                  signal,
+                  proxyUrl,
+                  tlsCaCertificates,
+                  undefined,
+                );
+                if (response.status !== 200) {
+                  await response.body?.cancel();
+                  throw new Error("WebFetch DNS request failed");
+                }
+                return readResponseBody(response, 65536, signal, url.href);
+              })
+            : defaultPublicDnsLookup());
+        publicAddresses = await resolvePublicEgressAddresses(url, lookup, {
           signal: abortController.signal,
         });
       }
@@ -121,12 +153,15 @@ export class NodeHttpClientAdapter implements HttpClientPort {
         egress,
       };
     } catch (error) {
-      throw toHttpClientError(error, {
+      const failure = toHttpClientError(error, {
         cancelled: abortController.signal.aborted && !abortState.timedOut,
         proxied: Boolean(proxy.proxyUrl),
         timedOut: abortState.timedOut,
         url: url.toString(),
       });
+      // 并发查询任一失败时终止另一条代理连接。
+      if (publicEgress && proxy.proxyUrl) abortController.abort();
+      throw failure;
     } finally {
       if (timeout) clearTimeout(timeout);
       abortState.unlink();
@@ -154,10 +189,13 @@ export function createNodeHttpClientAdapter(
 export function createNodeWebFetchHttpClientAdapter(
   options: NodeHttpClientAdapterOptions = {},
 ): HttpClientPort {
-  return new NodeHttpClientAdapter({
-    ...options,
-    capturedUserProxyEnvFallback: true,
-  });
+  return new NodeHttpClientAdapter(
+    {
+      ...options,
+      capturedUserProxyEnvFallback: true,
+    },
+    true,
+  );
 }
 
 function fetchHttpResponse(
@@ -180,6 +218,10 @@ function fetchHttpResponse(
   }
 
   const headers = buildHeaders(request);
+  const hostname = url.hostname.replace(/^\[|\]$/g, "");
+  // CONNECT 必须固定到已经校验的 IP，不能让代理再次解析目标域名。TLS 和 Host 仍绑定原站。
+  const pinned = proxyUrl && publicAddresses ? publicAddresses[0]!.address : undefined;
+  if (pinned) headers.set("host", url.host);
   const transport = url.protocol === "https:" ? https : http;
   const agent = createRequestAgent(url, proxyUrl, tlsCaCertificates, signal);
   const lookup = publicAddresses
@@ -187,11 +229,18 @@ function fetchHttpResponse(
     : undefined;
 
   return new Promise((resolve, reject) => {
-    const requestOptions: http.RequestOptions = {
+    const requestOptions: https.RequestOptions = {
       // 公网请求不能复用普通请求的连接，否则会跳过本次地址校验。
       agent: agent ?? (publicAddresses ? false : undefined),
       headers: headersToOutgoing(headers),
-      hostname: url.hostname.replace(/^\[|\]$/g, ""),
+      hostname: pinned ?? hostname,
+      ...(proxyUrl && useCustomTlsAgent ? { ca: tlsCaCertificates } : {}),
+      ...(pinned
+        ? {
+            servername: isIP(hostname) ? "" : hostname,
+            checkServerIdentity: (_host, cert) => checkServerIdentity(hostname, cert),
+          }
+        : {}),
       method: request.method ?? "GET",
       path: `${url.pathname}${url.search}`,
       port: url.port || undefined,
@@ -215,6 +264,11 @@ function fetchHttpResponse(
       },
     );
 
+    if (pinned) {
+      clientRequest.once("proxyConnect", ({ statusCode }: { statusCode: number }) => {
+        if (statusCode !== 200) clientRequest.destroy(new Error("WebFetch proxy CONNECT failed"));
+      });
+    }
     clientRequest.once("error", reject);
     clientRequest.end(request.body ? Buffer.from(request.body) : undefined);
   });
@@ -267,8 +321,18 @@ function createRequestAgent(
   return undefined;
 }
 
-function assertPublicEgressProxyBoundary(url: URL, proxyUrl: string | undefined): void {
+function assertPublicEgressProxyBoundary(
+  url: URL,
+  proxyUrl: string | undefined,
+  webFetch: boolean,
+): void {
   if (!proxyUrl) return;
+  if (
+    webFetch &&
+    url.protocol === "https:" &&
+    ["http:", "https:"].includes(new URL(proxyUrl).protocol)
+  )
+    return;
   // 普通代理会在代理侧解析目标域名，本地 DNS 校验无法证明最终 IP 仍是公网地址。
   throw createHttpClientError({
     code: "egress_blocked",

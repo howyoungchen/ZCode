@@ -10,7 +10,7 @@ WebFetch 字面量与实际连接的 DNS 结果共用公网过滤。工具端禁
 
 工具执行器将完整的当前执行上下文交给 Agent、WebSearch 和 WebFetch 派生调用。CLI 在本次模型请求前经 Host 取授权，受信输入标记保持内存作用域。WebSearch 的本地 wrapper、工具权限与结果持久化继续沿用现有入口。OpenAI Responses 的搜索结果以 URL 来源返回到 wrapper，供应商拒绝由工具结果反馈。
 
-WebFetch 的每次实际 GET 走 HTTP adapter 的公网出口策略，检查决策应用到连接使用的地址。工具按原权限流程处理 URL、重定向、取消与大小限制。代理侧解析无法验证时请求按公网出口策略失败，并报告具体限制。参见 [WebFetch](05-webfetch.md) 和 [WebSearch](13-websearch.md)。
+WebFetch 的每次实际 GET 走 HTTP adapter 的公网出口策略，检查决策应用到连接使用的地址。工具按原权限流程处理 URL、重定向、取消与大小限制。WebFetch 经显式代理做 HTTPS DNS 查询，只允许 CONNECT 到已校验的公网 IP，失败禁止直连。参见 [WebFetch](05-webfetch.md) 和 [WebSearch](13-websearch.md)。
 
 公网分类覆盖 IPv4-translated IPv6。HTTP adapter 只向连接返回已验证的本次 DNS 地址，并支持按调用方要求筛选地址族。WebSearch 同时接受流里的独立来源事件与结构化搜索结果，去掉没有有效 URL 的条目，空标题保持可选。Explore 与父会话共享增强搜索条件，取工具列表和生成提示词时都遵循该条件。
 

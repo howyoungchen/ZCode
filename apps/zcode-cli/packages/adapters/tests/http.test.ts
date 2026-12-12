@@ -17,9 +17,32 @@ import {
   resolveTlsCaCertFile,
 } from "../src/network/http-config.js";
 import { createNetworkProxyFetch } from "../src/network/proxy-fetch.js";
-import { createPublicEgressLookup } from "../src/http/public-egress-policy.js";
+import {
+  createProxyDnsLookup,
+  createPublicEgressLookup,
+} from "../src/http/public-egress-policy.js";
 
 describe("public egress socket lookup", () => {
+  it.each([
+    { Status: 2, TC: false },
+    { Status: 0, TC: true },
+    { Status: 0, TC: false, Answer: [{ type: 28, data: "[2606:4700:4700::1111]" }] },
+  ])(
+    "rejects incomplete or malformed proxy DNS even with a valid A record: %j",
+    async (invalid) => {
+      const lookup = createProxyDnsLookup(async (url) =>
+        Buffer.from(
+          JSON.stringify(
+            url.searchParams.get("type") === "A"
+              ? { Status: 0, TC: false, Answer: [{ type: 1, data: "93.184.216.34" }] }
+              : invalid,
+          ),
+        ),
+      );
+      await expect(lookup("public.example", { all: true, verbatim: true })).rejects.toThrow(/DNS/);
+    },
+  );
+
   it("returns only the requested family from the already approved records", () => {
     const ipv4 = { address: "8.8.8.8", family: 4 };
     const ipv6 = { address: "2606:4700:4700::1111", family: 6 };
@@ -564,6 +587,67 @@ describe("NodeHttpClientAdapter", () => {
       url: "https://public.example/page",
     });
     expect(dnsLookup).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["https://public.example:8443/page", "93.184.216.34:8443"],
+    ["https://[2606:4700:4700::1111]/", "[2606:4700:4700::1111]:443"],
+  ])("pins WebFetch CONNECT and rejects proxy redirects for %s", async (url, target) => {
+    const proxy = http.createServer();
+    const connections: string[] = [];
+    proxy.on("connect", (req, socket) => {
+      connections.push(req.url ?? "");
+      socket.end("HTTP/1.1 302 Found\r\nLocation: https://other.example\r\n\r\n");
+    });
+    try {
+      const adapter = createNodeWebFetchHttpClientAdapter({
+        proxyUrl: await listenServer(proxy),
+        dnsLookup: async () => [{ address: "93.184.216.34", family: 4 }],
+      });
+      await expect(adapter.request({ url, egressPolicy: "public" })).rejects.toMatchObject({
+        code: "proxy_error",
+      });
+      expect(connections).toEqual([target]);
+    } finally {
+      await closeServer(proxy);
+    }
+  });
+
+  it("queries DNS through the explicit WebFetch proxy and never falls back", async () => {
+    const proxy = http.createServer();
+    const connections: string[] = [];
+    proxy.on("connect", (req, socket) => {
+      connections.push(req.url ?? "");
+      socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+    });
+    try {
+      const adapter = createNodeWebFetchHttpClientAdapter({
+        env: { ZCODE_HTTP_PROXY: await listenServer(proxy) },
+      });
+      await expect(
+        adapter.request({ url: "https://public.example/", egressPolicy: "public" }),
+      ).rejects.toMatchObject({ code: "proxy_error" });
+      expect(connections.length).toBeGreaterThan(0);
+      expect(new Set(connections)).toEqual(new Set(["dns.google:443"]));
+    } finally {
+      await closeServer(proxy);
+    }
+  });
+
+  it("rejects mixed WebFetch DNS results before CONNECT", async () => {
+    const adapter = createNodeWebFetchHttpClientAdapter({
+      proxyUrl: "http://127.0.0.1:9",
+      dnsLookup: async () => [
+        { address: "93.184.216.34", family: 4 },
+        { address: "::1", family: 6 },
+      ],
+    });
+    await expect(
+      adapter.request({ url: "https://public.example/", egressPolicy: "public" }),
+    ).rejects.toMatchObject({
+      code: "egress_blocked",
+      message: expect.stringContaining("non-public address"),
+    });
   });
 
   it("ignores captured proxy fallback for public egress and checks DNS once", async () => {
