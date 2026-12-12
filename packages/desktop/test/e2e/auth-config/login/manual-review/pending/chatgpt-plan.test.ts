@@ -1,9 +1,14 @@
 import { writeE2EJsonFileAtomically } from "#e2e/helpers/e2e-atomic-json-file";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { encodeCustomModelValue } from "@zcode/shared";
 import { CHATGPT_PLAN_USAGE_URL, type ChatGptPlanPlatformPort } from "@zcode/shared/chatgpt-plan";
 import {
   TID_CHAT_MODEL_SELECT_TRIGGER,
+  TID_CHAT_THOUGHT_LEVEL_SELECT_TRIGGER,
+  TID_SETTINGS_SECTION_NAV,
+  TID_SUBAGENT_ROW,
+  TID_TASK_SETTINGS_BUTTON,
   TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON,
   TID_MODEL_PROVIDER_NAV_ITEM,
   TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON,
@@ -17,6 +22,10 @@ import type { E2ENetworkCaptureArtifact } from "#e2e/helpers/network-capture-pro
 import { openModelProviderSettings } from "#e2e/helpers/settings-model-provider-boundary";
 import { sel } from "#e2e/helpers/selectors";
 import { selectRegistryProviderModelById } from "#e2e/helpers/upstream-provider";
+import {
+  saveRefreshProfile,
+  setRefreshModelOverride,
+} from "#e2e/helpers/subagent-refresh-settings";
 import { sendV4Prompt, waitForV4AssistantMessageContaining } from "#e2e/helpers/v4-conversation";
 
 const VISIBLE_MODEL = "e2e-visible-model";
@@ -25,7 +34,7 @@ const PLAN_PICKER_ITEM = testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, "chatgpt-plan"
 const PLAN_NAV_ITEM = testId(TID_MODEL_PROVIDER_NAV_ITEM, "chatgpt-plan");
 
 describe("ChatGPT 套餐登录", () => {
-  it("SIWC-01–03 从桌面授权、选模发起推理、退出并复用自己的注册", async () => {
+  it("SIWC-01–03、SIWC-08 从桌面授权、选模发起推理、退出并复用自己的注册", async () => {
     const readPlan = () =>
       browser.execute(async () => {
         const { zcode } = window as typeof window & {
@@ -317,6 +326,34 @@ describe("ChatGPT 套餐登录", () => {
         return (await chatGptPlan.call("read")).catalog?.providerId;
       });
       if (!providerId) throw new Error("ChatGPT 套餐目录缺少连接身份");
+      await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON);
+      const selection = { provider: providerId, model: VISIBLE_MODEL, effort: "high" };
+      await setRefreshModelOverride("Explore", "Explore", selection);
+      await saveRefreshProfile({
+        ...selection,
+        name: "plan-review",
+        description: "Review with the selected plan",
+        prompt: "Review the provided text.",
+        tools: ["Read"],
+      });
+      await clickTestIdByDom(TID_TASK_SETTINGS_BUTTON);
+      await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "subagents"));
+      const savedValue = encodeCustomModelValue(providerId, VISIBLE_MODEL);
+      const expectSelection = async (scope: string) => {
+        await expect($(scope).$(sel(TID_CHAT_MODEL_SELECT_TRIGGER))).toHaveAttribute(
+          "data-model-current-value",
+          savedValue,
+        );
+        await expect($(scope).$(sel(TID_CHAT_THOUGHT_LEVEL_SELECT_TRIGGER))).toHaveAttribute(
+          "aria-label",
+          "High",
+        );
+      };
+      await expectSelection(sel(testId(TID_SUBAGENT_ROW, "Explore")));
+      await clickTestIdByDom(testId(TID_SUBAGENT_ROW, "plan-review"));
+      await expectSelection(
+        `form:has(input[type="text"]):has(${sel(TID_CHAT_MODEL_SELECT_TRIGGER)})`,
+      );
       await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON);
       await selectRegistryProviderModelById(VISIBLE_MODEL, {
         providerId,

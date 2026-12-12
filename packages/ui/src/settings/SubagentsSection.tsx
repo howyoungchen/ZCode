@@ -138,6 +138,7 @@ export interface SubagentFormInitialState {
 }
 
 interface SubagentsSectionProps {
+  chatGptPlanScope: "disabled" | "local" | "local-and-remote";
   onManageModels?: () => void;
   workspacePath?: string | null;
   workspaceIdentity?: string;
@@ -1306,6 +1307,7 @@ function SubagentForm({
 }
 
 export function SubagentsSection({
+  chatGptPlanScope,
   onManageModels,
   workspacePath,
   workspaceIdentity,
@@ -1407,9 +1409,16 @@ export function SubagentsSection({
         : "unavailable";
   const latestRequestIdRef = useRef(0);
   const pluginInventoryWorkspacePath = targetWorkspacePath;
+  // 缺少套餐标签时分组器会隐藏订阅。这里应按设置选中的设备判断，不能沿用当前会话的设备。
+  const chatGptPlanAvailable =
+    chatGptPlanScope === "local-and-remote" ||
+    (chatGptPlanScope === "local" && scope.device.kind === "local");
   const chatModelSelectGroups = useMemo(() => {
     if (!modelSelectionView) return [];
     return buildRegistryModelSelectGroups(ZCODE_AGENT_PROVIDER, modelSelectionView, {
+      ...(chatGptPlanAvailable
+        ? { chatGptPlanLabel: intl.formatMessage({ id: "chatgptPlan.badge" }) }
+        : {}),
       startPlanBadgeLabel: intl.formatMessage({
         id: "settings.modelProvider.connectionMode.startPlanBadge",
       }),
@@ -1420,7 +1429,7 @@ export function SubagentsSection({
         id: "settings.modelProvider.connectionMode.codingPlan",
       }),
     });
-  }, [intl, modelSelectionView]);
+  }, [chatGptPlanAvailable, intl, modelSelectionView]);
   const subagentModelSelectGroups = chatModelSelectGroups;
   const loadAgents = useCallback(
     async (showBlockingLoading: boolean) => {

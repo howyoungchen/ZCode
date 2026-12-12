@@ -2733,6 +2733,7 @@ async function startCodingPlanDataPlaneProxy(specs: readonly string[]) {
                   {
                     slug: "e2e-visible-model",
                     display_name: "E2E Visible Model",
+                    supported_reasoning_levels: [{ effort: "low" }, { effort: "high" }],
                     visibility: "list",
                   },
                   {

@@ -95,6 +95,10 @@ import {
   type CodingPlanUsageSource,
 } from "@/settings/usage-stats/CodingPlanUsagePanel.js";
 import { buildPersonalCodingPlanUsageSource } from "@/lib/codingPlanUsageSources.js";
+import {
+  CHATGPT_PLAN_PROVIDER_ID,
+  isProviderLocalLlmRelayEnabled,
+} from "@zcode/shared/local-llm-relay";
 import { SubagentsSection } from "@/settings/SubagentsSection.js";
 import { AutomationsSection } from "@/settings/AutomationsSection.js";
 import { SegmentPill } from "@/settings/PluginStoreListView.js";
@@ -2242,6 +2246,16 @@ export function SettingsPage({
                             />
                           ) : activeSection === "subagents" ? (
                             <SubagentsSection
+                              chatGptPlanScope={
+                                !platform.chatGptPlan || isWebRemoteControl
+                                  ? "disabled"
+                                  : isProviderLocalLlmRelayEnabled(
+                                        CHATGPT_PLAN_PROVIDER_ID,
+                                        sharedSettings?.localLlmRelayProviders,
+                                      )
+                                    ? "local-and-remote"
+                                    : "local"
+                              }
                               onManageModels={handleOpenModelProviderSettings}
                               workspacePath={activeWorkspacePath}
                               workspaceIdentity={activeWorkspaceIdentity}

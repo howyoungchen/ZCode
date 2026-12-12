@@ -26,12 +26,22 @@ describe("Subagent 有效选择到实际执行", () => {
   const effective = { ...original, providerId: "account:bigmodel-team-coding-plan" };
   const relayGrant = "c".repeat(64);
 
-  it.each(["explicit", "inherit", "inherit-plan", "override", "unavailable"] as const)(
+  it.each(["explicit", "chatgpt", "inherit", "inherit-plan", "override", "unavailable"] as const)(
     "%s：通过 Agent tool 创建真实 child 并检查请求使用的模型",
     async (kind) => {
+      const authorized = kind === "inherit" || kind === "chatgpt";
+      const selected =
+        kind === "chatgpt"
+          ? {
+              providerId: "chatgpt-plan-fixture",
+              modelId: "e2e-visible-model",
+              options: { reasoningLevel: "high" },
+            }
+          : original;
+      const resolved = kind === "chatgpt" ? selected : effective;
       const childSelections: ModelSelection[] = [];
       const resolveEffectiveModelSelection = vi.fn(() => ({
-        effectiveSelection: kind === "unavailable" || kind === "override" ? null : effective,
+        effectiveSelection: kind === "unavailable" || kind === "override" ? null : resolved,
       }));
       let mainCalls = 0;
       const executeTurnSpy = vi.spyOn(AgentRuntime.prototype, "executeTurn");
@@ -50,7 +60,7 @@ describe("Subagent 有效选择到实际执行", () => {
                 source: "user",
                 tools: ["Read"],
                 systemPrompt: "Return a short result.",
-                ...(kind.startsWith("inherit") ? {} : { modelSelection: original }),
+                ...(kind.startsWith("inherit") ? {} : { modelSelection: selected }),
               },
             ],
           },
@@ -66,11 +76,11 @@ describe("Subagent 有效选择到实际执行", () => {
               const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
               if (metadata?.querySource === "subagent") {
                 expect(observation.invocationContext?.traceContext?.[CHATGPT_PLAN_USER_INPUT]).toBe(
-                  kind === "inherit" ? true : undefined,
+                  authorized ? true : undefined,
                 );
                 expect(
                   observation.invocationContext?.traceContext?.[LOCAL_LLM_RELAY_GRANT]?.grant,
-                ).toBe(kind === "inherit" ? relayGrant : undefined);
+                ).toBe(authorized ? relayGrant : undefined);
                 childSelections.push({
                   providerId: observation.model.providerId,
                   modelId: observation.model.modelId,
@@ -116,7 +126,7 @@ describe("Subagent 有效选择到实际执行", () => {
                 subagents: { foregroundModel: "submission", background: "deny" },
               },
             }
-          : kind === "inherit"
+          : authorized
             ? {
                 traceContext: {
                   ...createRootTraceContext(),
@@ -127,10 +137,10 @@ describe("Subagent 有效选择到实际执行", () => {
             : undefined,
       );
       expect(childSelections).toEqual(
-        kind === "unavailable" ? [] : [kind.startsWith("inherit") ? parent : effective],
+        kind === "unavailable" ? [] : [kind.startsWith("inherit") ? parent : resolved],
       );
       expect(resolveEffectiveModelSelection).toHaveBeenCalledTimes(
-        kind === "explicit" || kind === "unavailable" ? 1 : 0,
+        kind === "explicit" || kind === "chatgpt" || kind === "unavailable" ? 1 : 0,
       );
       expect(original.providerId).toBe("account:bigmodel-individual-coding-plan");
       expect(runtime.getSessionModelSelection()).toEqual(parent);
