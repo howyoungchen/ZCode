@@ -603,6 +603,9 @@ noop marker，但 UI/CLI 不能静默移除。queued manual compact 失败或被
 - `modelChange.fromProvider/fromModel` 必须共同存在或共同缺失；前者表示普通 A→B，后者只表示
   Subagent 初始实际模型。renderer 只负责按该结构选择“模型已切换”或“正在使用”文案；source
   缺失时不显示切换箭头，也不在 provider/model 标签后追加“模型”，普通 A→B 展示保持不变。
+  source 缺失且 `marker.toThought` 非空时，必须在模型名后追加当前思考强度（复用思考控件词表，
+  例如“正在使用 X · 思考 高” / “Using X · thinking High”）；`toThought` 为空时保持只有模型名。
+  该后缀只描述后续 turn 实际使用的档位，不代表独立的 thought-only 切换事件。
 
 ### 草稿协作模式默认值
 

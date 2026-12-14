@@ -2737,6 +2737,12 @@ async function startCodingPlanDataPlaneProxy(specs: readonly string[]) {
                     visibility: "list",
                   },
                   {
+                    slug: "e2e-alternate-model",
+                    display_name: "E2E Alternate Model",
+                    supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }],
+                    visibility: "list",
+                  },
+                  {
                     slug: "e2e-hidden-model",
                     display_name: "E2E Hidden Model",
                     visibility: "hidden",

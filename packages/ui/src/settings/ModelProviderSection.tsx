@@ -40,6 +40,7 @@ import {
   useChatGptPlanSettings,
 } from "@/fork-ui/index.js";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
+import { useModelSelectionServiceView } from "@/hooks/useModelSelectionView.js";
 import { useModelProviders } from "@/hooks/useModelProviders.js";
 import { resolveEntitledAccountProviderAccess } from "@/lib/accountProviderAccess.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
@@ -77,6 +78,7 @@ import { sortModelProvidersForDisplay } from "@/lib/modelProviderOrdering.js";
 import { readCodingPlanPurchaseTokenState } from "@/settings/model-provider-section/codingPlanPurchaseAuth.js";
 import { useSettings } from "@/hooks/useSettingService.js";
 import { resolveLogoutProviderFamilyDomain } from "@/lib/providerFamilyDomainSettings.js";
+import type { ModelSelection } from "@zcode/shared/model-selection";
 import {
   addPendingSettingsSectionListener,
   consumePendingSettingsModelProviderTarget,
@@ -286,7 +288,24 @@ export function ModelProviderSection({
   const confirmDialog = useConfirmDialog();
   const platform = usePlatform();
   const chatGptPlan = useChatGptPlanSettings(platform.chatGptPlan);
-  const { oauthService } = useServices();
+  const { modelSelectionService, oauthService } = useServices();
+  const modelSelectionRead = useModelSelectionServiceView(
+    modelSelectionService,
+    Boolean(platform.chatGptPlan),
+  );
+  const modelSelectionView =
+    modelSelectionRead.state.status === "ready" ? modelSelectionRead.state.view : null;
+  const commitModelSelectionView = modelSelectionRead.commit;
+  const handleSaveDefaultModelSelection = useCallback(
+    async (selection: ModelSelection) => {
+      if (!modelSelectionService.setDefault) {
+        throw new Error("Model selection default is unavailable");
+      }
+      const view = await modelSelectionService.setDefault(selection);
+      commitModelSelectionView(view);
+    },
+    [commitModelSelectionView, modelSelectionService],
+  );
   const {
     modelProviders,
     providerTemplates,
@@ -1279,6 +1298,8 @@ export function ModelProviderSection({
         {showChatGptPlan && platform.chatGptPlan ? (
           <ChatGptPlanConnection
             connection={chatGptPlan}
+            modelSelectionView={modelSelectionView}
+            onSaveDefaultModelSelection={handleSaveDefaultModelSelection}
             onBack={
               openingChatGptPlanFromTemplates ? () => setAddProviderView("templates") : undefined
             }

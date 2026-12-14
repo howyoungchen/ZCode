@@ -1,4 +1,6 @@
 import type { ChatGptPlanAction, ChatGptPlanStatus } from "@zcode/shared/chatgpt-plan";
+import type { ModelSelection } from "@zcode/shared/model-selection";
+import type { ModelSelectionView } from "@zcode/provider";
 import type { useConversationStatistics } from "@/hooks/useUsageStats.js";
 
 export interface GenericApiKeyFormProps {
@@ -15,6 +17,8 @@ export interface ChatGptPlanSettingsState {
 
 export interface ChatGptPlanConnectionProps {
   connection: ChatGptPlanSettingsState;
+  modelSelectionView?: ModelSelectionView | null;
+  onSaveDefaultModelSelection?: (selection: ModelSelection) => Promise<void>;
   onBack?: () => void;
   onDisconnect: () => void;
 }

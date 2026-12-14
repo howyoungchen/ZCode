@@ -6414,6 +6414,7 @@ const koKR: Record<string, string> = {
   "chat.contextCompaction.completed": "컨텍스트가 압축되었습니다",
   "chat.modelChange.switched": "모델 전환됨 {from} → {to}",
   "chat.modelChange.using": "{model} 사용 중",
+  "chat.modelChange.withThought": "{model} · 추론 {level}",
   "chat.contextCompaction.completedAuto": "컨텍스트가 자동으로 압축되었습니다",
   "chat.contextCompaction.failed": "컨텍스트 압축 실패",
   "chat.contextCompaction.interrupted": "컨텍스트 압축이 중단되었습니다",
@@ -6513,6 +6514,7 @@ const koKR: Record<string, string> = {
   "chat.toolbar.thoughtLevel.description":
     "에이전트가 답하기 전에 얼마나 생각할지 조정합니다. 강도가 높을수록 대체로 안정적이지만 느립니다.",
   "chat.toolbar.thoughtLevel.value.off": "끄기",
+  "chat.toolbar.thoughtLevel.value.default": "기본값",
   "chat.toolbar.thoughtLevel.value.on": "켜기",
   "chat.toolbar.thoughtLevel.value.minimal": "최소",
   "chat.toolbar.thoughtLevel.value.low": "낮음",
@@ -8887,6 +8889,12 @@ const koKR: Record<string, string> = {
   "chatgptPlan.connected": "ChatGPT에 연결됨",
   "chatgptPlan.refresh": "모델 목록 새로 고침",
   "chatgptPlan.availableModels": "사용 가능한 모델({count}개)",
+  "chatgptPlan.defaultModel": "기본 모델",
+  "chatgptPlan.defaultModelHint":
+    "새 대화와 이 요금제로 전환할 때 사용할 모델과 추론 수준을 선택하세요.",
+  "chatgptPlan.defaultReasoning": "기본 추론 수준",
+  "chatgptPlan.defaultBadge": "기본",
+  "chatgptPlan.saveDefaultFailed": "기본 모델을 저장하지 못했습니다. 다시 시도하세요.",
   "chatgptPlan.waiting": "브라우저에서 계속하세요.",
   "chatgptPlan.terms": "로그인 약관",
   "chatgptPlan.manageUsage": "사용량 관리",

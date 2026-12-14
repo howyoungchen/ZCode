@@ -1,7 +1,9 @@
 import type { Event } from "@zcode/rpc";
 import { ServiceChannels } from "@zcode/shared";
+import { modelSelectionSchema } from "@zcode/shared/model-selection";
 import {
   PersonalProviderImportError,
+  validateModelSelectionOptions,
   type ModelConfigObject,
   type ModelId,
   type ModelSelection,
@@ -107,10 +109,16 @@ export type ProviderSettingsConnectivityTester = (
 export interface IModelSelectionService {
   readonly onDidChange: Event<ModelSelectionView>;
   getView(input?: ModelSelectionViewInput): Promise<ModelSelectionView>;
+  /**
+   * 保存一份完整 Host 默认选择。只读目录投影不实现；写入必须复用配置文件的
+   * defaultModelSelection owner，不建立第二份默认状态。
+   */
+  setDefault?(selection: ModelSelection): Promise<ModelSelectionView>;
 }
 
 export interface ModelSelectionConfiguredDefaultSource {
   read(): Promise<ModelSelection | undefined>;
+  saveConfiguredDefault(selection: ModelSelection): Promise<ModelSelection | undefined>;
   onDidChange?(listener: () => void): () => void;
 }
 
@@ -275,6 +283,31 @@ export function createModelSelectionService(
   };
   const disposeFacade = facade.onDidChange(emit);
   const disposeConfiguredDefault = configuredDefaultSource?.onDidChange?.(emit);
+  const setDefault = configuredDefaultSource
+    ? async (selection: ModelSelection): Promise<ModelSelectionView> => {
+        await ensureReady();
+        if (disposed) throw new Error("ModelSelectionService 已 dispose");
+        const normalized = modelSelectionSchema.parse(selection);
+        const current = await getView();
+        if (disposed) throw new Error("ModelSelectionService 已 dispose");
+        const provider = current.providers.find(
+          (candidate) => candidate.providerId === normalized.providerId,
+        );
+        const model = provider?.models.find(
+          (candidate) => candidate.modelId === normalized.modelId,
+        );
+        if (!provider || !model) throw new Error("Default model is unavailable");
+        const validation = validateModelSelectionOptions(model, normalized);
+        if (!validation.ok) {
+          throw new Error(`Default model selection is invalid: ${validation.code}`);
+        }
+        // 修复原因：ChatGPT 套餐设置此前只展示目录，无法改变 Host preferred。
+        // 复用既有 defaultModelSelection owner，写入后由同一 View 投影回显与选择。
+        await configuredDefaultSource.saveConfiguredDefault(normalized);
+        if (disposed) throw new Error("ModelSelectionService 已 dispose");
+        return getView();
+      }
+    : undefined;
 
   return {
     onDidChange: (listener) => {
@@ -282,6 +315,7 @@ export function createModelSelectionService(
       return { dispose: () => listeners.delete(listener) };
     },
     getView,
+    ...(setDefault ? { setDefault } : {}),
     dispose() {
       if (disposed) return;
       disposed = true;

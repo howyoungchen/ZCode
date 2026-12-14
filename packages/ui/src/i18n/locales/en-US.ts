@@ -5894,6 +5894,12 @@ const enUS: Record<string, string> = {
   "chatgptPlan.connected": "Connected to ChatGPT",
   "chatgptPlan.refresh": "Refresh models",
   "chatgptPlan.availableModels": "Available models ({count})",
+  "chatgptPlan.defaultModel": "Default model",
+  "chatgptPlan.defaultModelHint":
+    "Choose the model and reasoning level to use for new chats and when switching to this plan.",
+  "chatgptPlan.defaultReasoning": "Default reasoning",
+  "chatgptPlan.defaultBadge": "Default",
+  "chatgptPlan.saveDefaultFailed": "Could not save the default model. Try again.",
   "chatgptPlan.waiting": "Continue in your browser.",
   "chatgptPlan.terms": "Sign-in terms",
   "chatgptPlan.manageUsage": "Manage usage",
@@ -7074,6 +7080,7 @@ const enUS: Record<string, string> = {
   "chat.contextCompaction.completed": "Context compressed",
   "chat.modelChange.switched": "Model switched {from} → {to}",
   "chat.modelChange.using": "Using {model}",
+  "chat.modelChange.withThought": "{model} · thinking {level}",
   "chat.contextCompaction.completedAuto": "Context automatically compressed",
   "chat.contextCompaction.failed": "Context compression failed",
   "chat.contextCompaction.interrupted": "Context compression interrupted",
@@ -7172,6 +7179,7 @@ const enUS: Record<string, string> = {
   "chat.toolbar.thoughtLevel.description":
     "Adjust how much the agent thinks before answering. Higher effort is usually steadier but slower.",
   "chat.toolbar.thoughtLevel.value.off": "Off",
+  "chat.toolbar.thoughtLevel.value.default": "Default",
   "chat.toolbar.thoughtLevel.value.on": "On",
   "chat.toolbar.thoughtLevel.value.minimal": "Minimal",
   "chat.toolbar.thoughtLevel.value.low": "Low",

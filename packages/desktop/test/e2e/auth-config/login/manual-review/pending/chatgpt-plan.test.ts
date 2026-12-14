@@ -15,9 +15,11 @@ import {
   TID_MODEL_PROVIDER_TEMPLATE_ITEM,
   TID_MODEL_PROVIDER_TEMPLATE_PICKER,
   TID_SETTINGS_BACK_BUTTON,
+  TID_V4_MODEL_CONFIG,
   testId,
 } from "@zcode/shared/test-ids";
 import { clickTestIdByDom, waitForTestIdByDom } from "#e2e/helpers/desktop-app";
+import { startNewTask } from "#e2e/helpers/conversation-session";
 import type { E2ENetworkCaptureArtifact } from "#e2e/helpers/network-capture-proxy";
 import { openModelProviderSettings } from "#e2e/helpers/settings-model-provider-boundary";
 import { sel } from "#e2e/helpers/selectors";
@@ -29,12 +31,18 @@ import {
 import { sendV4Prompt, waitForV4AssistantMessageContaining } from "#e2e/helpers/v4-conversation";
 
 const VISIBLE_MODEL = "e2e-visible-model";
+const DEFAULT_MODEL = "e2e-alternate-model";
+const DEFAULT_MODEL_NAME = "E2E Alternate Model";
+const DEFAULT_EFFORT = "low";
+const DEFAULT_MODEL_RADIO_TEST_ID = `chatgpt-plan-default-model-${DEFAULT_MODEL}`;
+const DEFAULT_REASONING_TRIGGER_TEST_ID = "chatgpt-plan-default-reasoning";
+const DEFAULT_REASONING_OPTION_TEST_ID = `chatgpt-plan-default-reasoning-${DEFAULT_EFFORT}`;
 const PROMPT = "E2E_CHATGPT_PLAN_HELLO";
 const PLAN_PICKER_ITEM = testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, "chatgpt-plan");
 const PLAN_NAV_ITEM = testId(TID_MODEL_PROVIDER_NAV_ITEM, "chatgpt-plan");
 
 describe("ChatGPT 套餐登录", () => {
-  it("SIWC-01–03、SIWC-08 从桌面授权、选模发起推理、退出并复用自己的注册", async () => {
+  it("SIWC-01–03、SIWC-08–09 从桌面授权、设置默认模型、选模发起推理、退出并复用自己的注册", async () => {
     const readPlan = () =>
       browser.execute(async () => {
         const { zcode } = window as typeof window & {
@@ -319,6 +327,46 @@ describe("ChatGPT 套餐登录", () => {
       await expect($(sel("chatgpt-plan-card"))).not.toHaveText(
         expect.stringContaining("E2E Hidden Model"),
       );
+      await expect($(sel("chatgpt-plan-card"))).toHaveText(
+        expect.stringContaining(DEFAULT_MODEL_NAME),
+      );
+      await waitForTestIdByDom(DEFAULT_MODEL_RADIO_TEST_ID, {
+        timeout: 15000,
+        timeoutMsg: "ChatGPT 套餐可用模型没有同步为 Host Registry 的默认模型选项",
+      });
+      const defaultModelRadio = $(sel(DEFAULT_MODEL_RADIO_TEST_ID));
+      await defaultModelRadio.waitForClickable({ timeout: 15000 });
+      await defaultModelRadio.click();
+      await waitForTestIdByDom(DEFAULT_REASONING_TRIGGER_TEST_ID, {
+        timeout: 15000,
+        timeoutMsg: "选择默认模型后没有出现默认思考强度控件",
+      });
+      const reasoningTrigger = $(sel(DEFAULT_REASONING_TRIGGER_TEST_ID));
+      await reasoningTrigger.waitForClickable({ timeout: 15000 });
+      await reasoningTrigger.click();
+      const reasoningOption = $(sel(DEFAULT_REASONING_OPTION_TEST_ID));
+      await reasoningOption.waitForClickable({ timeout: 15000 });
+      await reasoningOption.click();
+      await browser.waitUntil(
+        async () =>
+          (await $(sel(DEFAULT_REASONING_TRIGGER_TEST_ID)).getAttribute(
+            "data-selected-reasoning",
+          )) === DEFAULT_EFFORT,
+        { timeout: 15000, timeoutMsg: "ChatGPT 套餐默认思考强度没有保存" },
+      );
+
+      // 重开设置验证持久化，再新建任务验证 Host preferred 实际驱动新草稿。
+      await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON);
+      await openModelProviderSettings();
+      await waitForTestIdByDom("chatgpt-plan-card");
+      await clickTestIdByDom("chatgpt-plan-models");
+      await waitForTestIdByDom(DEFAULT_MODEL_RADIO_TEST_ID);
+      await expect($(sel(DEFAULT_MODEL_RADIO_TEST_ID))).toHaveAttribute("aria-checked", "true");
+      await waitForTestIdByDom(DEFAULT_REASONING_TRIGGER_TEST_ID);
+      await expect($(sel(DEFAULT_REASONING_TRIGGER_TEST_ID))).toHaveAttribute(
+        "data-selected-reasoning",
+        DEFAULT_EFFORT,
+      );
       const providerId = await browser.execute(async () => {
         const { chatGptPlan } = Reflect.get(window, "zcode") as {
           chatGptPlan: ChatGptPlanPlatformPort;
@@ -327,6 +375,20 @@ describe("ChatGPT 套餐登录", () => {
       });
       if (!providerId) throw new Error("ChatGPT 套餐目录缺少连接身份");
       await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON);
+      await startNewTask();
+      await browser.waitUntil(
+        async () => {
+          const modelConfig = $(sel(TID_V4_MODEL_CONFIG));
+          return (
+            (await modelConfig.getAttribute("data-model")) === DEFAULT_MODEL &&
+            (await modelConfig.getAttribute("data-thought")) === DEFAULT_EFFORT
+          );
+        },
+        {
+          timeout: 15000,
+          timeoutMsg: "新任务没有采用 ChatGPT 套餐设置的默认模型与思考强度",
+        },
+      );
       const selection = { provider: providerId, model: VISIBLE_MODEL, effort: "high" };
       await setRefreshModelOverride("Explore", "Explore", selection);
       await saveRefreshProfile({
@@ -437,6 +499,16 @@ describe("ChatGPT 套餐登录", () => {
         revocations: 1,
         usageOpens: 1,
       });
+      // 同一注册返登后 Provider ID 不变，持久化的默认模型与档位应重新成为有效默认。
+      await waitForTestIdByDom("chatgpt-plan-models");
+      await clickTestIdByDom("chatgpt-plan-models");
+      await waitForTestIdByDom(DEFAULT_MODEL_RADIO_TEST_ID);
+      await expect($(sel(DEFAULT_MODEL_RADIO_TEST_ID))).toHaveAttribute("aria-checked", "true");
+      await waitForTestIdByDom(DEFAULT_REASONING_TRIGGER_TEST_ID);
+      await expect($(sel(DEFAULT_REASONING_TRIGGER_TEST_ID))).toHaveAttribute(
+        "data-selected-reasoning",
+        DEFAULT_EFFORT,
+      );
       await clickTestIdByDom("chatgpt-plan-disconnect");
       await waitForTestIdByDom("chatgpt-plan-connect");
       expect(await readPlan()).toMatchObject({ phase: "disconnected" });

@@ -1,9 +1,14 @@
+import { useCallback, useRef, useState } from "react";
+import { LoaderCircle } from "lucide-react";
 import {
   CHATGPT_PLAN_CONNECTIONS_URL,
   CHATGPT_PLAN_TERMS_URL,
   CHATGPT_PLAN_USAGE_URL,
 } from "@zcode/shared/chatgpt-plan";
 import { CHATGPT_PLAN_PROVIDER_ID } from "@zcode/shared/local-llm-relay";
+import type { ModelSelection } from "@zcode/shared/model-selection";
+import type { ModelSelectionView } from "@zcode/provider";
+import { thoughtLevelLabelId } from "@/chat-input-toolbar/thoughtLevelLabels.js";
 import { Button } from "@/components/ui/button.js";
 import {
   Dialog,
@@ -13,6 +18,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog.js";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group.js";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select.js";
 import chatGptSignInLogo from "@/assets/provider-icons/chatgpt-sign-in-logo.svg";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -20,8 +33,170 @@ import { ProviderTemplatePickerHeader } from "@/settings/model-provider-section/
 import type { ChatGptPlanConnectionProps, ChatGptPlanSettingsState } from "./contract.js";
 import { LocalLlmRelayToggle } from "./LocalLlmRelayToggle.js";
 
+type ChatGptPlanProvider = ModelSelectionView["providers"][number];
+
+function ChatGptPlanModelDefaults({
+  configuredDefault,
+  onSave,
+  provider,
+}: {
+  configuredDefault?: ModelSelection;
+  onSave: (selection: ModelSelection) => Promise<void>;
+  provider: ChatGptPlanProvider;
+}) {
+  const { intl } = useZCodeIntl();
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const savingRef = useRef(false);
+  const saveSelection = useCallback(
+    async (selection: ModelSelection) => {
+      if (savingRef.current) return;
+      savingRef.current = true;
+      setSaving(true);
+      setFailed(false);
+      try {
+        await onSave(selection);
+      } catch {
+        setFailed(true);
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
+    },
+    [onSave],
+  );
+  const configuredModel = configuredDefault
+    ? provider.models.find((model) => model.modelId === configuredDefault.modelId)
+    : undefined;
+  const reasoningValues = configuredModel
+    ? configuredModel.config.optionSpecs.reasoningLevel.values
+    : [];
+  const configuredReasoningLevel = configuredDefault?.options?.reasoningLevel;
+
+  const handleModelChange = useCallback(
+    (modelId: string) => {
+      if (modelId === configuredDefault?.modelId) return;
+      const model = provider.models.find((candidate) => candidate.modelId === modelId);
+      const reasoningLevel = model?.config.optionSpecs.reasoningLevel.values.at(-1);
+      if (!model || !reasoningLevel) return;
+      void saveSelection({
+        providerId: provider.providerId,
+        modelId: model.modelId,
+        options: { reasoningLevel },
+      });
+    },
+    [configuredDefault?.modelId, provider.models, provider.providerId, saveSelection],
+  );
+
+  const handleReasoningChange = useCallback(
+    (reasoningLevel: string) => {
+      if (!configuredDefault || reasoningLevel === configuredReasoningLevel) return;
+      void saveSelection({
+        providerId: provider.providerId,
+        modelId: configuredDefault.modelId,
+        options: { reasoningLevel },
+      });
+    },
+    [configuredDefault, configuredReasoningLevel, provider.providerId, saveSelection],
+  );
+
+  return (
+    <div className="mt-2 space-y-2" aria-busy={saving || undefined}>
+      <div className="flex items-center gap-2">
+        <p className="min-w-0 flex-1 text-ui-sm text-foreground-subtlest">
+          {intl.formatMessage({ id: "chatgptPlan.defaultModelHint" })}
+        </p>
+        {saving ? (
+          <LoaderCircle
+            aria-hidden="true"
+            className="size-3.5 shrink-0 animate-spin text-foreground-subtle"
+          />
+        ) : null}
+      </div>
+      <RadioGroup
+        aria-label={intl.formatMessage({ id: "chatgptPlan.defaultModel" })}
+        className="max-h-64 gap-0.5 overflow-y-auto rounded-lg border border-input-border bg-input p-1"
+        disabled={saving}
+        onValueChange={handleModelChange}
+        value={configuredDefault?.modelId ?? ""}
+      >
+        {provider.models.map((model) => {
+          const selected = configuredDefault?.modelId === model.modelId;
+          return (
+            <label
+              key={model.modelId}
+              className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 hover:bg-menu-hover"
+            >
+              <RadioGroupItem
+                className="shrink-0"
+                data-testid={`chatgpt-plan-default-model-${model.modelId}`}
+                value={model.modelId}
+              />
+              <span className="min-w-0 flex-1 truncate text-ui-base text-foreground">
+                {model.displayName ?? model.modelId}
+              </span>
+              {selected ? (
+                <span className="shrink-0 rounded-md bg-tag px-1.5 py-0.5 text-ui-xs font-medium text-foreground-subtle">
+                  {intl.formatMessage({ id: "chatgptPlan.defaultBadge" })}
+                </span>
+              ) : null}
+            </label>
+          );
+        })}
+      </RadioGroup>
+      {configuredDefault && configuredModel && reasoningValues.length > 0 ? (
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage({ id: "chatgptPlan.defaultReasoning" })}
+          </span>
+          <Select
+            disabled={saving || reasoningValues.length < 2}
+            onValueChange={handleReasoningChange}
+            value={configuredReasoningLevel}
+          >
+            <SelectTrigger
+              aria-label={intl.formatMessage({ id: "chatgptPlan.defaultReasoning" })}
+              className="min-w-24"
+              data-selected-reasoning={configuredReasoningLevel}
+              data-testid="chatgpt-plan-default-reasoning"
+              size="sm"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end" position="popper">
+              {reasoningValues.map((value) => {
+                const labelId = thoughtLevelLabelId(value);
+                return (
+                  <SelectItem
+                    key={value}
+                    data-testid={`chatgpt-plan-default-reasoning-${value}`}
+                    value={value}
+                  >
+                    {labelId ? intl.formatMessage({ id: labelId }) : value}
+                  </SelectItem>
+                );
+              })}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+      {failed ? (
+        <p
+          className="text-ui-sm text-destructive"
+          data-testid="chatgpt-plan-default-error"
+          role="alert"
+        >
+          {intl.formatMessage({ id: "chatgptPlan.saveDefaultFailed" })}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function ChatGptPlanConnection({
   connection,
+  modelSelectionView,
+  onSaveDefaultModelSelection,
   onBack,
   onDisconnect,
 }: ChatGptPlanConnectionProps) {
@@ -33,6 +208,15 @@ export function ChatGptPlanConnection({
   const connecting = status?.phase === "connecting";
   const disconnecting = status?.phase === "disconnecting";
   const issue = failed ? "unavailable" : status?.issue;
+  const provider = status?.catalog?.providerId
+    ? modelSelectionView?.providers.find(
+        (candidate) => candidate.providerId === status.catalog?.providerId,
+      )
+    : undefined;
+  const configuredDefault =
+    provider && modelSelectionView?.configuredDefaultSelection?.providerId === provider.providerId
+      ? modelSelectionView.configuredDefaultSelection
+      : undefined;
   return (
     <section className="space-y-4" data-testid="chatgpt-plan-card">
       <ProviderTemplatePickerHeader
@@ -178,11 +362,20 @@ export function ChatGptPlanConnection({
               { count: status.catalog.models.length },
             )}
           </summary>
-          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-            {status.catalog.models.map((model) => (
-              <li key={model.id}>{model.name}</li>
-            ))}
-          </ul>
+          {provider && provider.models.length > 0 && onSaveDefaultModelSelection ? (
+            <ChatGptPlanModelDefaults
+              key={provider.providerId}
+              configuredDefault={configuredDefault}
+              onSave={onSaveDefaultModelSelection}
+              provider={provider}
+            />
+          ) : (
+            <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+              {status.catalog.models.map((model) => (
+                <li key={model.id}>{model.name}</li>
+              ))}
+            </ul>
+          )}
         </details>
       ) : null}
       <LocalLlmRelayToggle providerId={CHATGPT_PLAN_PROVIDER_ID} />

@@ -216,6 +216,8 @@ export interface ModelSelectionView extends Partial<EffectiveModelSelectionResul
   readonly revision: number;
   readonly providers: readonly ModelSelectionProviderView[];
   readonly preferredSelection?: ModelSelection;
+  /** 用户显式保存且当前可执行的 Host 默认选择；与 Registry 回落值分开，便于写入入口准确回显。 */
+  readonly configuredDefaultSelection?: ModelSelection;
 }
 
 export class ProviderSettingsFacade {
@@ -583,6 +585,9 @@ export class ModelSelectionFacade {
           .map(projectModelSelectionProviderView),
       ),
       ...(initial.source === "none" ? {} : { preferredSelection: initial.selection }),
+      ...(initial.source === "configured-default"
+        ? { configuredDefaultSelection: initial.selection }
+        : {}),
       ...(input
         ? resolveEffectiveModelSelection({
             selection: input.selection,

@@ -6582,6 +6582,7 @@ const jaJP: Record<string, string> = {
   "chat.contextCompaction.completed": "コンテキストを圧縮しました",
   "chat.modelChange.switched": "モデルを切り替えました {from} → {to}",
   "chat.modelChange.using": "{model}を使用中",
+  "chat.modelChange.withThought": "{model} · 思考 {level}",
   "chat.contextCompaction.completedAuto": "コンテキストを自動的に圧縮しました",
   "chat.contextCompaction.failed": "コンテキストの圧縮に失敗しました",
   "chat.contextCompaction.interrupted": "コンテキストの圧縮が中断されました",
@@ -6684,6 +6685,7 @@ const jaJP: Record<string, string> = {
   "chat.toolbar.thoughtLevel.description":
     "エージェントが回答前にどれだけ考えるかを調整します。強度が高いほど安定しますが、通常は遅くなります。",
   "chat.toolbar.thoughtLevel.value.off": "オフ",
+  "chat.toolbar.thoughtLevel.value.default": "デフォルト",
   "chat.toolbar.thoughtLevel.value.on": "オン",
   "chat.toolbar.thoughtLevel.value.minimal": "最小",
   "chat.toolbar.thoughtLevel.value.low": "低",
@@ -9117,6 +9119,13 @@ const jaJP: Record<string, string> = {
   "chatgptPlan.connected": "ChatGPT に接続済み",
   "chatgptPlan.refresh": "モデル一覧を更新",
   "chatgptPlan.availableModels": "利用可能なモデル（{count}）",
+  "chatgptPlan.defaultModel": "デフォルトモデル",
+  "chatgptPlan.defaultModelHint":
+    "新しい会話やこのプランに切り替えたときに使うモデルと思考レベルを選択します。",
+  "chatgptPlan.defaultReasoning": "デフォルトの思考レベル",
+  "chatgptPlan.defaultBadge": "デフォルト",
+  "chatgptPlan.saveDefaultFailed":
+    "デフォルトモデルを保存できませんでした。もう一度お試しください。",
   "chatgptPlan.waiting": "ブラウザーで続行してください。",
   "chatgptPlan.terms": "ログイン条件",
   "chatgptPlan.manageUsage": "使用量を管理",

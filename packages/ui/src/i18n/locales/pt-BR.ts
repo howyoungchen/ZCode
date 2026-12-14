@@ -6973,6 +6973,7 @@ const ptBR: Record<string, string> = {
   "chat.contextCompaction.completed": "Contexto comprimido",
   "chat.modelChange.switched": "Modelo alterado {from} → {to}",
   "chat.modelChange.using": "Usando {model}",
+  "chat.modelChange.withThought": "{model} · raciocínio {level}",
   "chat.contextCompaction.completedAuto": "Contexto comprimido automaticamente",
   "chat.contextCompaction.failed": "Falha ao comprimir o contexto",
   "chat.contextCompaction.interrupted": "Compressão de contexto interrompida",
@@ -7072,6 +7073,7 @@ const ptBR: Record<string, string> = {
   "chat.toolbar.thoughtLevel.description":
     "Ajuste quanto o agente pensa antes de responder. Um esforço maior costuma ser mais estável, porém mais lento.",
   "chat.toolbar.thoughtLevel.value.off": "Desativado",
+  "chat.toolbar.thoughtLevel.value.default": "Padrão",
   "chat.toolbar.thoughtLevel.value.on": "Ativado",
   "chat.toolbar.thoughtLevel.value.minimal": "Mínimo",
   "chat.toolbar.thoughtLevel.value.low": "Baixo",

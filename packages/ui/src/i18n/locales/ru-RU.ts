@@ -6568,6 +6568,7 @@ const ruRU: Record<string, string> = {
   "chat.contextCompaction.completed": "Контекст сжат",
   "chat.modelChange.switched": "Модель переключена: {from} → {to}",
   "chat.modelChange.using": "Используется {model}",
+  "chat.modelChange.withThought": "{model} · размышление {level}",
   "chat.contextCompaction.completedAuto": "Контекст сжат автоматически",
   "chat.contextCompaction.failed": "Не удалось сжать контекст",
   "chat.contextCompaction.interrupted": "Сжатие контекста прервано",
@@ -6670,6 +6671,7 @@ const ruRU: Record<string, string> = {
   "chat.toolbar.thoughtLevel.description":
     "Насколько долго агент думает перед ответом. Более высокий уровень обычно надёжнее, но медленнее.",
   "chat.toolbar.thoughtLevel.value.off": "Выкл.",
+  "chat.toolbar.thoughtLevel.value.default": "По умолчанию",
   "chat.toolbar.thoughtLevel.value.on": "Вкл.",
   "chat.toolbar.thoughtLevel.value.minimal": "Минимальный",
   "chat.toolbar.thoughtLevel.value.low": "Низкий",
@@ -9085,6 +9087,12 @@ const ruRU: Record<string, string> = {
   "chatgptPlan.connected": "Подключено к ChatGPT",
   "chatgptPlan.refresh": "Обновить список моделей",
   "chatgptPlan.availableModels": "Доступные модели ({count})",
+  "chatgptPlan.defaultModel": "Модель по умолчанию",
+  "chatgptPlan.defaultModelHint":
+    "Выберите модель и уровень размышления для новых чатов и при переключении на этот план.",
+  "chatgptPlan.defaultReasoning": "Уровень размышления по умолчанию",
+  "chatgptPlan.defaultBadge": "По умолчанию",
+  "chatgptPlan.saveDefaultFailed": "Не удалось сохранить модель по умолчанию. Повторите попытку.",
   "chatgptPlan.waiting": "Продолжите в браузере.",
   "chatgptPlan.terms": "Условия входа",
   "chatgptPlan.manageUsage": "Управление использованием",

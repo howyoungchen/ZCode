@@ -318,8 +318,11 @@ async function configureCustomSubagentReasoningOverride() {
   expect(await form.getText()).toMatch(
     /Select a reasoning effort supported by this model|请选择当前模型支持的推理档位/u,
   );
-  // 非法历史档位会禁用保存按钮；强行点击只会触发 WebDriver 拦截，不能证明产品拒绝保存。
-  expect(await form.$('button[type="submit"]').isEnabled()).toBe(false);
+  // #441 后保存按钮只在保存中禁用；非法历史档位由提交校验阻止写盘。
+  // 旧断言仍等待 disabled，会在进入 child marker 回归前直接失败。
+  const saveButton = form.$('button[type="submit"]');
+  expect(await saveButton.isEnabled()).toBe(true);
+  await saveButton.click();
   expect(await form.isDisplayed()).toBe(true);
   expect(await readFile(CUSTOM_AGENT_PATH, "utf8")).toBe(initialMarkdown);
 
@@ -799,8 +802,10 @@ async function assertInitialChildModelMarker(stage: "cold" | "live") {
     }
   }
 
-  const expectedZh = `正在使用 ${UPSTREAM_ALTERNATE_PROVIDER_NAME}/${UPSTREAM_ALTERNATE_MODEL}`;
-  const expectedEn = `Using ${UPSTREAM_ALTERNATE_PROVIDER_NAME}/${UPSTREAM_ALTERNATE_MODEL}`;
+  // 修复依据：child 首轮的无切换箭头 modelChange 必须同时展示实际思考强度；
+  // 子代理覆盖为 high，而父会话与目标模型默认都是 max，可区分继承、默认回退和漏渲染。
+  const expectedZh = `正在使用 ${UPSTREAM_ALTERNATE_PROVIDER_NAME}/${UPSTREAM_ALTERNATE_MODEL} · 思考 高`;
+  const expectedEn = `Using ${UPSTREAM_ALTERNATE_PROVIDER_NAME}/${UPSTREAM_ALTERNATE_MODEL} · thinking High`;
   // cold pane 默认恢复到底部；timeline 使用虚拟列表时，首轮顶部 marker 可能尚未挂载。
   // 断言的是持久化后的首个模型事实，因此先滚到目标 child timeline 顶部再读取 DOM。
   await browser.execute((expectedChildSessionId) => {
@@ -820,7 +825,7 @@ async function assertInitialChildModelMarker(stage: "cold" | "live") {
       },
       {
         timeout: 30000,
-        timeoutMsg: `${stage} child 没有以无切换箭头的精简文案展示初始模型 ${UPSTREAM_ALTERNATE_MODEL}`,
+        timeoutMsg: `${stage} child 没有以无切换箭头的精简文案展示初始模型与思考强度 ${UPSTREAM_ALTERNATE_MODEL}/${GENERAL_EFFORT}`,
       },
     );
   } catch (error) {

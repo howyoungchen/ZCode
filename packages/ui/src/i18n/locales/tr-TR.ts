@@ -6951,6 +6951,7 @@ const trTR: Record<string, string> = {
   "chat.contextCompaction.completed": "Bağlam sıkıştırıldı",
   "chat.modelChange.switched": "Model değiştirildi: {from} → {to}",
   "chat.modelChange.using": "{model} kullanılıyor",
+  "chat.modelChange.withThought": "{model} · düşünme düzeyi: {level}",
   "chat.contextCompaction.completedAuto": "Bağlam otomatik olarak sıkıştırıldı",
   "chat.contextCompaction.failed": "Bağlam sıkıştırılamadı",
   "chat.contextCompaction.interrupted": "Bağlam sıkıştırma kesintiye uğradı",
@@ -7049,6 +7050,7 @@ const trTR: Record<string, string> = {
   "chat.toolbar.thoughtLevel.description":
     "Ajanın yanıt vermeden önce ne kadar düşüneceğini ayarlayın. Daha yüksek çaba düzeyi genellikle daha tutarlı yanıtlar sağlar, ancak yanıt vermek daha uzun sürer.",
   "chat.toolbar.thoughtLevel.value.off": "Kapalı",
+  "chat.toolbar.thoughtLevel.value.default": "Varsayılan",
   "chat.toolbar.thoughtLevel.value.on": "Açık",
   "chat.toolbar.thoughtLevel.value.minimal": "En düşük",
   "chat.toolbar.thoughtLevel.value.low": "Düşük",

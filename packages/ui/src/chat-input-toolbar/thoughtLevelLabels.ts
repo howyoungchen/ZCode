@@ -12,6 +12,7 @@ const THOUGHT_LEVEL_LABEL_IDS: Record<string, string> = {
   enabled: "chat.toolbar.thoughtLevel.value.on",
   on: "chat.toolbar.thoughtLevel.value.on",
   true: "chat.toolbar.thoughtLevel.value.on",
+  default: "chat.toolbar.thoughtLevel.value.default",
   low: "chat.toolbar.thoughtLevel.value.low",
   minimal: "chat.toolbar.thoughtLevel.value.minimal",
   medium: "chat.toolbar.thoughtLevel.value.medium",

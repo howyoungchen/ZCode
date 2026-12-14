@@ -31,6 +31,7 @@ ZCode 通用版的桌面用户可在 **设置 → 模型供应商 → 添加供�
 - 套餐模型的 WebSearch 能力表示 ZCode 可以构造并解析搜索请求。模型及账号的搜索权限由上游裁决，拒绝时返回对应错误。
 - 同一个 Responses 流处理器兼容缺少 `Content-Type` 的事件流，仍须解析 SSE 帧并在流结束前收到有效的 `response.completed`。显式返回其它媒体类型时视为协议错误。
 - 套餐调用前在模型选择器旁提供「管理用量」入口。宽度充足时显示套餐和入口文字。空间不足时入口随工具栏收为图标，保留提示和无障碍名称。入口通过平台能力打开 ChatGPT 用量页面，键盘可操作。额度限制提示用户前往 ChatGPT 管理用量，遇到撤销或续期终止错误提示重新连接。OpenAI 依据用户在 ChatGPT 中的设置和套餐规则决定配额与积分使用。登录、退出或服务错误均不得将请求转到 API Key 路径。
+- 「可用模型」同时提供默认模型与默认思考强度设置。候选模型、展示名和可选档位只读取本机 Host `ModelSelectionView`，不从账号目录另造一份元数据；档位保留 Registry 原始顺序与 `default` 选项。模型与档位作为一条完整 `ModelSelection` 写入既有 `provider_config.json` 的 `defaultModelSelection`，不新增 ChatGPT 专属偏好或第二写入路径。设置后新的空草稿（无 Recent）与 Composer 切换到该 ChatGPT 套餐连接时采用该模型与档位；已有 Session、队列中的提交和正在执行的 turn 不被改写。模型被撤下或连接断开时该默认不可执行，按现有规则回落到其他可用 Provider；原注册返登后恢复。换用另一 ChatGPT 账号会得到新的连接 Provider ID，旧默认不会串到新账号。
 
 [模型调用与列表](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) · [Responses 预览限制](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) · [界面指引](https://developers.openai.com/siwc/ui-ux-guidelines) · [官方登录按钮标志](https://developers.openai.com/assets/siwc/chatgpt-logo-white.svg)
 
@@ -100,6 +101,7 @@ sequenceDiagram
 | SIWC-06 | 受信本机输入发起 Agent、WebFetch 摘要和 WebSearch                                                                       | 子请求逐次取得授权，搜索结果返回可引用链接。缺少受信授权时在发出请求前停止                                                       | CLI 合成协议与工具回归                                            |
 | SIWC-07 | 本机队列自动提升、本机恢复 Goal、远端向冷套餐会话提交                                                                   | 本机执行获得当前授权，冷恢复项需本机手动发送，远端请求无准入或队列写入                                                           | CLI 协议回归                                                      |
 | SIWC-08 | 合成回调拒绝、目录 401 后旋转凭据、首次目录失败并重启                                                                   | 浏览器收到完整结果页，目录以新 token 重试，空目录重启后恢复                                                                      | 桌面合成回放                                                      |
+| SIWC-09 | 连接后在「可用模型」选择另一模型与档位，重开设置并从 Composer 切到该 ChatGPT 套餐连接；随后断开并返登同账号             | 完整默认模型与档位持久化并在重开时保留；切到该连接时 Composer 采用该模型与档位；断开时回落，返登同连接恢复，换账号不沿用旧默认   | 桌面 E2E，合成授权与模型目录                                      |
 
 ```mermaid
 sequenceDiagram
@@ -126,6 +128,31 @@ sequenceDiagram
 模型供应商设置层挂载一个连接状态读者。订阅建立后发出 read，订阅事件优先于并行 read 或操作回执。切换平台端口时释放订阅并丢弃旧回执。连接详情与首次确认弹窗共享同一投影，弹窗独立于详情视图的挂载周期。
 
 SIWC 回放先使用仅含损坏 JSON 的隔离 ChatGPT 套餐凭据文件，确认设置读取返回本地存储错误。原子替换为自动重置产生的空对象后，同一 Main 进程可以再次读取并开始授权。
+
+### 默认模型与默认思考强度
+
+默认选择的唯一所有者仍是 Local Host 的 Personal Provider Config（`defaultModelSelection`），
+读取投影为 `ModelSelectionView.configuredDefaultSelection`，写入命令为
+`IModelSelectionService.setDefault(selection)`。`ChatGptPlanConnection` 只渲染传入的本机 Host
+`ModelSelectionView` 与保存回调，不持有第二份已提交默认值。保存中禁用模型与档位控件；
+失败保留原值并显示错误，成功后以写入返回的权威 View 收敛，不等待广播事件。
+
+```text
+设置页点击默认模型/档位
+  → ModelSelectionService.setDefault(完整 ModelSelection)
+  → 校验当前 Host Registry（模型存在且档位受支持）
+  → NodeModelSelectionConfigRepository.saveConfiguredDefault
+  → provider_config.json（唯一持久化 owner）
+  → Provider Registry / ModelSelectionView 刷新
+      ├─ 设置页：configuredDefaultSelection → 默认标记与档位选择
+      ├─ 新任务（无 Recent）：preferredSelection → 草稿模型与档位
+      └─ Composer 切到 ChatGPT 套餐：采用该显式默认模型与档位
+```
+
+写入前按当前 Host Registry 校验，拒绝不存在的模型或不支持的档位；失效或并发旧目录不会写入
+无效默认。若模型从目录撤下、套餐断开或账号切换，`configuredDefaultSelection` 缺席，
+`preferredSelection` 按既有 Registry 顺序回落，不自动改写持久化的旧默认；同一连接返登且模型
+恢复时默认重新生效。
 
 ## v4.2 队列提升与数据目录
 

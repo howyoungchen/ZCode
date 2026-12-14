@@ -171,6 +171,9 @@ publisher(parent) -> parent timeline/index/legacy delivery
 - 运行中 child 在打开后持续追加 text/reasoning/tool/status，非激活和隐藏 parent 分组也不中断。
 - 运行中 child 发生 provider retry 时，详情当前 turn 底部显示统一的 `x/total` 状态并在有效进展后消失；输入区保持不存在。
 - 改动后新建 child 的首个 turn 显示实际解析模型，完整冷启后仍恢复；旧 child 不回填，Main 首轮不新增 marker。
+- 新建 child 首轮的无切换箭头 `modelChange` 同时展示实际思考强度：`toThought` 非空时显示
+  “正在使用 X · 思考 高” / “Using X · thinking High”（档位词复用思考控件词表），
+  为空时仅显示模型名；该事实只来自 child 自身持久化投影，父 Agent 卡不镜像。
 - 切换父 task 只切换 child tab 可见组；workspace 共享 tab 不随 session 切换。
 - child raw event 不改变父 topic sequence/活跃时间；parent mirror 状态仍正常更新。
 - local/remote workspace identity 隔离，桌面与普通 Web 使用右侧 tab，手机 `/remote` 使用现有抽屉。

@@ -6918,6 +6918,7 @@ const idID: Record<string, string> = {
   "chat.contextCompaction.completed": "Konteks telah dikompresi",
   "chat.modelChange.switched": "Model berganti: {from} → {to}",
   "chat.modelChange.using": "Menggunakan {model}",
+  "chat.modelChange.withThought": "{model} · tingkat penalaran {level}",
   "chat.contextCompaction.completedAuto": "Konteks telah dikompresi secara otomatis",
   "chat.contextCompaction.failed": "Kompresi konteks gagal",
   "chat.contextCompaction.interrupted": "Kompresi konteks terputus",
@@ -7015,6 +7016,7 @@ const idID: Record<string, string> = {
   "chat.toolbar.thoughtLevel.description":
     "Atur seberapa dalam agen berpikir sebelum menjawab. Intensitas yang lebih tinggi biasanya menghasilkan jawaban yang lebih konsisten, tetapi membutuhkan waktu lebih lama.",
   "chat.toolbar.thoughtLevel.value.off": "Nonaktif",
+  "chat.toolbar.thoughtLevel.value.default": "Default",
   "chat.toolbar.thoughtLevel.value.on": "Aktif",
   "chat.toolbar.thoughtLevel.value.minimal": "Minimal",
   "chat.toolbar.thoughtLevel.value.low": "Rendah",

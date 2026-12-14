@@ -6698,6 +6698,7 @@ const hiIN: Record<string, string> = {
   "chat.contextCompaction.completed": "कॉन्टेक्स्ट कंप्रेस हो गया",
   "chat.modelChange.switched": "मॉडल बदला: {from} → {to}",
   "chat.modelChange.using": "{model} इस्तेमाल हो रहा है",
+  "chat.modelChange.withThought": "{model} · सोचने का स्तर {level}",
   "chat.contextCompaction.completedAuto": "कॉन्टेक्स्ट अपने आप कंप्रेस हो गया",
   "chat.contextCompaction.failed": "कॉन्टेक्स्ट कंप्रेस नहीं हो सका",
   "chat.contextCompaction.interrupted": "कॉन्टेक्स्ट कंप्रेशन बीच में रुक गया",
@@ -6792,6 +6793,7 @@ const hiIN: Record<string, string> = {
   "chat.toolbar.thoughtLevel.description":
     "तय करें कि जवाब देने से पहले एजेंट कितना सोचे। ऊँचा स्तर आम तौर पर ज़्यादा भरोसेमंद जवाब देता है, लेकिन इसमें ज़्यादा समय लगता है।",
   "chat.toolbar.thoughtLevel.value.off": "बंद",
+  "chat.toolbar.thoughtLevel.value.default": "डिफ़ॉल्ट",
   "chat.toolbar.thoughtLevel.value.on": "चालू",
   "chat.toolbar.thoughtLevel.value.minimal": "न्यूनतम",
   "chat.toolbar.thoughtLevel.value.low": "कम",

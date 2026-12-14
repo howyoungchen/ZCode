@@ -16,9 +16,10 @@ import {
   buildRegistryModelSelectGroups,
   type ModelProviderGroupLabelOptions,
 } from "@/lib/modelSelectionGroups.js";
-import { decodeCustomModelValue } from "@/lib/zcodeCustomModelValue.js";
+import { decodeCustomModelValue, encodeCustomModelValue } from "@/lib/zcodeCustomModelValue.js";
 import { logger } from "@/logger.js";
 import type { ModelSelectionView, ProviderSettingsView } from "@zcode/services";
+import { isChatGptPlanProvider } from "@zcode/shared/chatgpt-plan";
 import {
   parseRemoteWorkspaceIdentity,
   resolveModelProviderFamilySpecByProviderId,
@@ -237,7 +238,21 @@ export function useComposerConnectionSwitch({
             : await target.modelSelectionService.getView());
         if (!stillCurrent()) return;
         const source = decodeCustomModelValue(normalizedValue);
-        const model = chooseConnectionModel(readGroup(view)?.items ?? [], source?.modelName);
+        // 修复原因：显式默认此前只在空草稿回落时生效，切到该 Provider 仍选首模型/默认档位。
+        // 仅对 ChatGPT 套餐连接采用该显式默认；其他 Provider 保持原有选模与同账号迁移规则。
+        const configuredDefault =
+          isChatGptPlanProvider(connection.providerId) &&
+          view.configuredDefaultSelection?.providerId === connection.providerId
+            ? view.configuredDefaultSelection
+            : undefined;
+        const configuredModelValue = configuredDefault
+          ? encodeCustomModelValue(configuredDefault.providerId, configuredDefault.modelId)
+          : undefined;
+        const groupItems = readGroup(view)?.items ?? [];
+        const model =
+          (configuredModelValue
+            ? groupItems.find((item) => item.value === configuredModelValue)
+            : undefined) ?? chooseConnectionModel(groupItems, source?.modelName);
         if (!model) throw new Error("Selected connection has no available models");
         const modelId = decodeCustomModelValue(model.value)?.modelName ?? model.name;
         logger.debug("[composer-connection] 连接同步完成", {
@@ -257,9 +272,14 @@ export function useComposerConnectionSwitch({
           providerId: connection.providerId,
           modelId,
         });
+        const configuredReasoningLevel =
+          configuredDefault && model.value === configuredModelValue
+            ? configuredDefault.options?.reasoningLevel
+            : undefined;
         await onSelectModel(
           model.value,
-          sameAccountModel ? currentReasoningLevel : selection?.options?.reasoningLevel,
+          configuredReasoningLevel ??
+            (sameAccountModel ? currentReasoningLevel : selection?.options?.reasoningLevel),
         );
         if (waitForPresentation) {
           // 原因：重选同连接可能没有目录事件；每次显式读取当前展示 owner，不消费旧失败回执。

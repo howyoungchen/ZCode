@@ -23,6 +23,8 @@ export interface ModelSelectionRead {
   state: ModelSelectionState;
   reload(): void;
   refresh(): Promise<ModelSelectionRefreshResult>;
+  /** 提交 mutation 返回的权威 View；不依赖异步 onDidChange 事件才能收敛 UI。 */
+  commit(view: ModelSelectionView): void;
 }
 
 interface OwnedModelSelectionState {
@@ -100,6 +102,7 @@ export function useModelSelectionServiceView(
   ownedRef.current = owned;
   const generationRef = useRef(0);
   const readRef = useRef<(() => Promise<ModelSelectionRefreshResult>) | null>(null);
+  const commitRef = useRef<(view: ModelSelectionView) => void>(() => {});
   const ownerMatches =
     owned.service === normalizedService &&
     owned.enabled === enabled &&
@@ -158,6 +161,7 @@ export function useModelSelectionServiceView(
         state: { status: "ready", view: candidate },
       });
     };
+    commitRef.current = commit;
     const read = (): Promise<ModelSelectionRefreshResult> => {
       cancelRetry();
       const request = ++requestId;
@@ -221,6 +225,7 @@ export function useModelSelectionServiceView(
     return () => {
       generationRef.current += 1;
       if (readRef.current === read) readRef.current = null;
+      if (commitRef.current === commit) commitRef.current = () => {};
       cancelRetry();
       subscription.dispose();
     };
@@ -236,6 +241,7 @@ export function useModelSelectionServiceView(
           : Promise.reject(new Error("Model selection owner unavailable")),
       [],
     ),
+    commit: useCallback((view) => commitRef.current(view), []),
   };
 }
 

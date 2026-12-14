@@ -49,6 +49,7 @@ import type {
 } from "@zcode/shared/zcode-protocol-v4";
 import { TID_V4_ROW, testId } from "@zcode/shared/test-ids";
 import type { ModelSelectionView } from "@zcode/services";
+import { thoughtLevelLabelId } from "@/chat-input-toolbar/thoughtLevelLabels.js";
 import { resolveProviderLabel } from "@/lib/registryProviderView.js";
 import { formatModelChangeLabel } from "@/v4/composer/modelTriggerDisplay.js";
 import { MessageResponse, type MessageFileLinkTarget } from "@/components/ai-elements/message.js";
@@ -318,10 +319,25 @@ export const ConversationTimelineMarkerDivider = memo(function ConversationTimel
         const toProvider = resolveProviderLabel(marker.toProvider, modelSelectionView);
         const to = formatModelChangeLabel(marker.toProvider, toProvider, marker.toModel, intl);
         if (marker.fromProvider === undefined || marker.fromModel === undefined) {
+          // 修复原因：source-less marker 已持久化 toThought，旧渲染只读模型导致点开子代理看不到档位。
+          // 档位只附在首次模型事实上；普通 A→B 仍保持原展示，thought-only 不单独生成 marker。
+          const rawThought = marker.toThought.trim();
+          const thoughtLabelId = rawThought ? thoughtLevelLabelId(rawThought) : undefined;
+          const thoughtLabel = !rawThought
+            ? undefined
+            : thoughtLabelId
+              ? intl.formatMessage({ id: thoughtLabelId })
+              : rawThought;
+          const modelLabel = thoughtLabel
+            ? intl.formatMessage(
+                { id: "chat.modelChange.withThought" },
+                { model: to, level: thoughtLabel },
+              )
+            : to;
           return {
             // source-less 表示首次使用的模型事实，不是模型切换，因此不显示切换箭头。
             icon: null,
-            label: intl.formatMessage({ id: "chat.modelChange.using" }, { model: to }),
+            label: intl.formatMessage({ id: "chat.modelChange.using" }, { model: modelLabel }),
             running: false,
           };
         }
