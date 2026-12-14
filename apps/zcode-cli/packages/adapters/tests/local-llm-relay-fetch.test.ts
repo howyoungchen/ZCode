@@ -1,6 +1,7 @@
 import {
   createModelInputAuthorization,
   createRootTraceContext,
+  createSessionId,
   runWithModelInvocationContext,
 } from "@zcode/contracts";
 import { ModelConfigRules, ProviderConfigMap, ProviderConfigResolver } from "@zcode/provider";
@@ -172,6 +173,7 @@ describe("remote model transport", () => {
   it("uses the sentinel through the AI SDK and leaves a second 401 to the original error path", async () => {
     const providerId = "chatgpt-plan-fixture";
     const modelId = "model-a";
+    const sessionId = createSessionId();
     const {
       registryProviders: [provider],
     } = new ProviderConfigResolver().resolve({
@@ -192,6 +194,7 @@ describe("remote model transport", () => {
         chatGptPlanInput: true,
       });
       expect(requestMeta(init).headers.authorization).toBeUndefined();
+      expect(requestMeta(init).headers["session-id"]).toBe(sessionId.slice("sess_".length));
       expect(await new Response(init?.body).json()).toMatchObject({ stream: true, store: false });
       return Response.json(
         { error: { message: "fixture refreshed token rejected" } },
@@ -211,7 +214,10 @@ describe("remote model transport", () => {
     });
     await expect(
       runWithModelInvocationContext(
-        { traceContext: traceContext(), refreshRuntimeHeadersBeforeAttempt: refresh },
+        {
+          traceContext: { ...traceContext(), sessionId },
+          refreshRuntimeHeadersBeforeAttempt: refresh,
+        },
         () => Array.fromAsync(model.streamText({ messages: [{ role: "user", content: "test" }] })),
       ),
     ).rejects.toThrow(/Provider authentication failed/i);

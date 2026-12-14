@@ -38,11 +38,13 @@ import { createLocalLlmRelayFetch } from "./local-llm-relay/local-llm-relay-fetc
 import { createProviderEndpointRoutingFetch } from "./provider-endpoint-routing-fetch.js";
 import { normalizeModelTlsFailure } from "./failure-tls.js";
 import {
+  CHATGPT_PLAN_SESSION_HEADER,
   CHATGPT_PLAN_TURN_STATE_HEADER,
   type ChatGptPlanTurn,
   mergeModelRequestHeaders,
   withoutModelAuthHeaders,
   withoutContextOwnedModelHeaders,
+  withoutPlanRoutingHeaders,
 } from "./model-request-headers.js";
 
 export type AiSdkProviderKind = "openai" | "anthropic" | "openai-compatible" | "google";
@@ -106,6 +108,8 @@ export interface AiSdkResolvedModel {
 interface ChatGptPlanAttempt {
   turn?: ChatGptPlanTurn;
   cache?: {
+    sessionIdSent: boolean;
+    cacheKeyMatchesSession: boolean | null;
     turnStateSent: boolean;
     turnStateReceived: boolean;
     cachedTokens: number | null;
@@ -282,7 +286,11 @@ export class AiSdkModelExecution {
     optionValues: ModelOptionValues | undefined,
     planTurn?: ChatGptPlanTurn,
   ): AiSdkResolvedModel {
-    const providerConfig = applyModelRequestAuth(snapshot.providerConfig, requestAuth);
+    const authenticated = applyModelRequestAuth(snapshot.providerConfig, requestAuth);
+    const providerConfig =
+      authenticated.access.type === "chatgpt-plan"
+        ? { ...authenticated, headers: withoutPlanRoutingHeaders(authenticated.headers) }
+        : authenticated;
     // Model 创建时的 Provider 事实必须被冻结在当前 binding 中。若按 providerId 缓存
     // factory，配置更新后创建的新 Model 会错误复用旧 Endpoint / Header / API Key。
     const rawRequestBodyCapture: RawRequestBodyCapture = {};
@@ -1285,6 +1293,11 @@ export function createChatGptPlanResponsesFetch(
     const requestHeaders = new Headers(
       init.headers ?? (input instanceof Request ? input.headers : undefined),
     );
+    // 套餐实测只发 x-session-id 时，每次响应的缓存键都会变化。把当前会话的规范化
+    // 归因值同步到 Responses 识别的 session-id，换轮时仍复用它，不依赖单轮路由头。
+    const sessionId = requestHeaders.get("x-session-id");
+    if (sessionId) requestHeaders.set(CHATGPT_PLAN_SESSION_HEADER, sessionId);
+    else requestHeaders.delete(CHATGPT_PLAN_SESSION_HEADER);
     const sentState = attempt?.turn?.state;
     if (sentState) requestHeaders.set(CHATGPT_PLAN_TURN_STATE_HEADER, sentState);
     else requestHeaders.delete(CHATGPT_PLAN_TURN_STATE_HEADER);
@@ -1346,7 +1359,13 @@ export function createChatGptPlanResponsesFetch(
             if (receivedState && !init.signal?.aborted) attempt.turn?.accept(receivedState);
             // SDK 把未上报的 cached_tokens 归一为 0，且可能忽略写入数。仅在原始终帧区分缺失和零。
             const details = asRecord(asRecord(completed.usage)?.input_tokens_details);
+            const cacheKey = completed.prompt_cache_key;
             attempt.cache = {
+              sessionIdSent: Boolean(sessionId),
+              cacheKeyMatchesSession:
+                sessionId && typeof cacheKey === "string" && cacheKey
+                  ? cacheKey === sessionId
+                  : null,
               turnStateSent: Boolean(sentState),
               turnStateReceived: Boolean(receivedState),
               cachedTokens: planCacheTokens(details?.cached_tokens),

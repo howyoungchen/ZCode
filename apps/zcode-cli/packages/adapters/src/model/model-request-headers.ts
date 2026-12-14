@@ -1,7 +1,14 @@
 import { ModelApiOperation, type ModelTextRequest } from "@zcode/contracts";
 
 const MODEL_AUTH_HEADER_NAMES = new Set(["authorization", "x-api-key"]);
+export const CHATGPT_PLAN_SESSION_HEADER = "session-id";
 export const CHATGPT_PLAN_TURN_STATE_HEADER = "x-codex-turn-state";
+const PLAN_ROUTING_HEADERS = new Set([
+  "x-session-id",
+  CHATGPT_PLAN_SESSION_HEADER,
+  "session_id",
+  CHATGPT_PLAN_TURN_STATE_HEADER,
+]);
 export const MODEL_QUERY_SOURCE_HEADER = "x-zcode-query-source";
 /** 会话能力标签（docs/design/v2/model/session-features-header.md）。 */
 export const MODEL_SESSION_FEATURES_HEADER = "x-zcode-session-features";
@@ -13,6 +20,13 @@ const MODEL_CONTEXT_OWNED_HEADER_NAMES = new Set([
   MODEL_SESSION_FEATURES_HEADER,
   MODEL_ANOMALY_GUARD_HEADER,
 ]);
+
+/** SDK 会合并默认头和单次请求头。先清除套餐的静态路由值，避免不同会话共用同一个缓存键。 */
+export function withoutPlanRoutingHeaders(headers: Readonly<Record<string, string>> | undefined) {
+  return Object.fromEntries(
+    Object.entries(headers ?? {}).filter(([name]) => !PLAN_ROUTING_HEADERS.has(name.toLowerCase())),
+  );
+}
 
 /** 只允许套餐模型的 Agent step 在同一轮内复用服务端返回的路由。 */
 export class ChatGptPlanTurns {

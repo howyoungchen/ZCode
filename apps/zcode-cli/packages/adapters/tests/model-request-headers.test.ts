@@ -114,7 +114,7 @@ describe("模型 Header 合并与绑定边界", () => {
 
 const TURN_STATE = "x-codex-turn-state";
 
-function planResponse(state?: string, details?: Record<string, number>) {
+function planResponse(state?: string, details?: Record<string, number>, cacheKey?: string) {
   const headers = new Headers({ "content-type": "text/event-stream" });
   if (state) headers.set(TURN_STATE, state);
   const response = {
@@ -122,6 +122,7 @@ function planResponse(state?: string, details?: Record<string, number>) {
     created_at: 1,
     model: "model-a",
     status: "completed",
+    prompt_cache_key: cacheKey,
     output: [
       {
         type: "message",
@@ -144,7 +145,10 @@ function planResponse(state?: string, details?: Record<string, number>) {
   });
 }
 
-function planFixture(reply: (index: number) => Response | Promise<Response>, staticState?: string) {
+function planFixture(
+  reply: (index: number, headers: Headers) => Response | Promise<Response>,
+  defaultHeaders?: Record<string, string>,
+) {
   const requests: Headers[] = [];
   const logs: LogContext[] = [];
   const statuses: unknown[] = [];
@@ -162,15 +166,16 @@ function planFixture(reply: (index: number) => Response | Promise<Response>, sta
     env: { ZCODE_RUNTIME_ENV: "test" },
     retry: { maxAttempts: 1 },
     logger,
-    defaultHeaders: staticState ? { "X-Codex-Turn-State": staticState } : undefined,
+    defaultHeaders,
     statusSink: {
       publish: async (event) => {
         statuses.push(event);
       },
     },
     transport: async (_, init) => {
-      requests.push(new Headers(init?.headers));
-      return reply(requests.length);
+      const headers = new Headers(init?.headers);
+      requests.push(headers);
+      return reply(requests.length, headers);
     },
   });
   const signal = new AbortController().signal;
@@ -196,7 +201,7 @@ function planFixture(reply: (index: number) => Response | Promise<Response>, sta
     });
     return async (
       options: {
-        session?: typeof sessionId;
+        session?: typeof sessionId | null;
         turn?: typeof turnId | null;
         signal?: AbortSignal;
         source?: string;
@@ -204,7 +209,7 @@ function planFixture(reply: (index: number) => Response | Promise<Response>, sta
       } = {},
     ) => {
       const traceContext = createRootTraceContext({
-        sessionId: options.session ?? sessionId,
+        sessionId: options.session === null ? undefined : (options.session ?? sessionId),
         turnId: options.turn === null ? undefined : (options.turn ?? turnId),
         queryId: createQueryId(),
         attributes: { querySource: options.source ?? "main_turn" },
@@ -239,6 +244,40 @@ function planFixture(reply: (index: number) => Response | Promise<Response>, sta
 }
 
 describe("ChatGPT 套餐同轮路由", () => {
+  it("跨轮复用当前会话的 session-id，缺少会话时不使用静态值", async () => {
+    const { bind, requests, logs, statuses } = planFixture(
+      (index, headers) =>
+        planResponse(
+          "route",
+          { cached_tokens: 0 },
+          index === 2 ? "different-server-key" : (headers.get("x-session-id") ?? undefined),
+        ),
+      { "Session-ID": "static", "X-Session-Id": "stale", session_id: "legacy" },
+    );
+    const run = bind();
+    const session = createSessionId();
+    const other = createSessionId();
+    await run({ session });
+    await run({ session, generate: true });
+    await run({ session, turn: createTurnId(), signal: new AbortController().signal });
+    await run({ session: other, source: "subagent" });
+    await run({ session, turn: null });
+    await run({ session: null, generate: true });
+    const id = session.slice("sess_".length);
+    const expected = [id, id, id, other.slice("sess_".length), id, null];
+    expect(requests.map((h) => h.get("session-id"))).toEqual(expected);
+    expect(requests.map((h) => h.get("x-session-id"))).toEqual(expected);
+    expect(requests.some((h) => h.has("session_id"))).toBe(false);
+    expect(requests.map((h) => h.get(TURN_STATE))).toEqual([null, "route", null, null, null, null]);
+    expect(logs.filter((log) => log.planCache).map((log) => log.planCache)).toMatchObject(
+      [true, false, true, true, true, null].map((cacheKeyMatchesSession) => ({
+        cacheKeyMatchesSession,
+        sessionIdSent: cacheKeyMatchesSession !== null,
+      })),
+    );
+    expect(JSON.stringify({ logs, statuses })).not.toContain("different-server-key");
+  });
+
   it("只采用首个有效响应头，续请求继续使用当前鉴权，原始缓存字段区分零和缺失", async () => {
     const usage: (Record<string, number> | undefined)[] = [
       undefined,
@@ -247,7 +286,7 @@ describe("ChatGPT 套餐同轮路由", () => {
     ];
     const { bind, states, requests, logs, statuses } = planFixture(
       (index) => planResponse("opaque-" + index, usage[index - 1]),
-      "injected-static",
+      { "X-Codex-Turn-State": "injected-static" },
     );
     const run = bind();
     await run();
@@ -260,14 +299,33 @@ describe("ChatGPT 套餐同轮路由", () => {
       "Bearer fixture-2",
     ]);
     expect(JSON.stringify({ logs, statuses })).not.toContain("opaque-");
+    const session = { sessionIdSent: true, cacheKeyMatchesSession: null };
     expect(
       logs
         .filter((log) => log.event?.match(/^model\.sdk\.(generate|stream)\.completed$/))
         .map((log) => log.planCache),
     ).toEqual([
-      { turnStateSent: false, turnStateReceived: true, cachedTokens: null, cacheWriteTokens: null },
-      { turnStateSent: true, turnStateReceived: true, cachedTokens: 0, cacheWriteTokens: null },
-      { turnStateSent: true, turnStateReceived: true, cachedTokens: 22784, cacheWriteTokens: 512 },
+      {
+        ...session,
+        turnStateSent: false,
+        turnStateReceived: true,
+        cachedTokens: null,
+        cacheWriteTokens: null,
+      },
+      {
+        ...session,
+        turnStateSent: true,
+        turnStateReceived: true,
+        cachedTokens: 0,
+        cacheWriteTokens: null,
+      },
+      {
+        ...session,
+        turnStateSent: true,
+        turnStateReceived: true,
+        cachedTokens: 22784,
+        cacheWriteTokens: 512,
+      },
     ]);
   });
 
@@ -311,7 +369,7 @@ describe("ChatGPT 套餐同轮路由", () => {
   it("401 和无头响应不能占用首值，晚到的并发响应不能覆盖已接纳的路由", async () => {
     const late = Promise.withResolvers<Response>();
     const started = Promise.withResolvers<void>();
-    const { bind, states, statuses } = planFixture((index) => {
+    const { bind, requests, states, statuses } = planFixture((index) => {
       if (index === 1)
         return Response.json(
           { error: { message: "expired" } },
@@ -336,6 +394,8 @@ describe("ChatGPT 套餐同轮路由", () => {
     await pending;
     await run();
     expect(states()).toEqual([null, null, null, null, "winner"]);
+    expect(requests[0]!.get("session-id")).toBeTruthy();
+    expect(new Set(requests.map((h) => h.get("session-id"))).size).toBe(1);
     expect(JSON.stringify(statuses)).not.toContain("opaque-rejected");
   });
 });

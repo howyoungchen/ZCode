@@ -47,6 +47,7 @@ describe.each(providerKinds)("%s query source HTTP header", (providerKind) => {
     for (const request of requests) {
       const source = request.headers.get(QUERY_SOURCE_HEADER);
       expect(request.headers.get("x-session-id")).toBe(source);
+      expect(request.headers.has("session-id")).toBe(false);
       expect(request.headers.get("x-zcode-session-type")).toBe("main");
       expect(request.headers.get("x-static-marker")).toBe("preserved");
       expect(await request.json()).not.toHaveProperty("querySource");
@@ -74,6 +75,7 @@ describe.each(providerKinds)("%s query source HTTP header", (providerKind) => {
     const staticHeaders = {
       "X-Request-ID": "static-request",
       "X-Session-ID": "static-session",
+      "Session-ID": "custom-provider-session",
       "X-ZCode-Session-Type": "other",
       "X-ZCode-Trace-ID": "static-trace",
     };
@@ -90,6 +92,7 @@ describe.each(providerKinds)("%s query source HTTP header", (providerKind) => {
       : {
           "X-Request-ID": started.requestId,
           "X-Session-ID": "compact",
+          "Session-ID": "custom-provider-session",
           "X-ZCode-Session-Type": "main",
           "X-ZCode-Trace-ID": started.traceId,
         };

@@ -62,7 +62,12 @@ Personal Provider + 手动套餐 Key → AI SDK Model 绑定 Access 与端点
 请求期 apiKeyId 仍只来自账号 owner，普通请求不因版本装配产生额外等待。
 桌面 continuous 与手机 replayable 继续进入原有 CLI，不增加 runtime、队列或协议字段。
 
-#### 套餐同轮路由和缓存诊断
+#### 套餐会话缓存、同轮路由和缓存诊断
+
+ChatGPT 套餐的 Responses 请求使用 `session-id` 维持会话级缓存路由。CLI adapter 在最终请求上复用现有归因头 `x-session-id` 的规范化值。两者使用同一个运行时会话身份。只发 `x-session-id` 时，服务端可能为同一会话的每次请求返回不同的 `prompt_cache_key`。
+
+- 只对 `chatgpt-plan` 生效。会话身份来自当前调用上下文，重试、切换工具、跨轮和恢复同一会话时保持一致。子会话使用自己的会话 ID。没有会话时省略，禁止借用静态配置、临时请求 ID 或全局默认值。普通 API Key 和其他供应商保留原有自定义头。
+- 会话标识不依赖本轮信号或服务端返回值。保持请求体不变，不追加 `prompt_cache_key`。完成事件的 `planCache` 记录 `sessionIdSent` 和 `cacheKeyMatchesSession`，后者只比较服务端返回的缓存键和发出的会话标识，任一缺失时为 `null`。不记录缓存键原值，是否命中仍以 `cached_tokens` 为准。
 
 同一轮 Agent 连续调用工具时，套餐可能在 Responses 响应头返回 `x-codex-turn-state`。CLI 的 AI SDK adapter 在本轮第一次成功完成的响应中取得有效值后，原样带给同轮后续请求。该值只提示路由，不能替代鉴权或对话历史，也不保证实际命中。HTTP 仍发送完整历史、`store: false` 和 `stream: true`，不添加 `previous_response_id` 或 `prompt_cache_retention`。
 
@@ -77,16 +82,16 @@ sequenceDiagram
     participant A as CLI 套餐 adapter
     participant P as Responses
     R->>A: 本轮信号、会话及模型身份
-    A->>P: 首次请求和完整历史
+    A->>P: 首次请求携带 session-id 和完整历史
     P-->>A: 可选路由头和完成事件
     A->>A: 本轮首次有效值仅写一次
     R->>A: 工具续轮或同轮重试
-    A->>P: 当前鉴权、完整历史和已接纳的路由头
+    A->>P: 同一 session-id、当前鉴权、完整历史和已接纳的路由头
     R->>A: 新轮使用独立信号
-    A->>P: 不携带上轮路由头
+    A->>P: 保留 session-id，省略上轮的 x-codex-turn-state
 ```
 
-验收用合成 SSE 通过真实 adapter 检查工具续轮、静态头覆盖、换轮、并发隔离、失败重试、脱敏和缺失用量。真实套餐验证需按同模型同任务比较后续请求的 `cachedTokens` 与输入 tokens。合成回放只验证客户端行为。
+验收用合成 SSE 通过真实 adapter 检查流式和非流式请求、工具续轮、静态头覆盖、无会话、换轮、并发隔离、失败重试、脱敏和缺失用量。真实套餐对照在同模型、同请求体下只改变 `session-id`，比较响应缓存键的稳定性和后续请求的 `cachedTokens` 占输入 tokens 的比例。合成回放只验证客户端行为。
 
 ### 动态实现
 
