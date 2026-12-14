@@ -5,7 +5,7 @@ import { ModelErrorCode, ModelFailureReason as ModelFailureReasonValue } from "@
 import { AiSdkModelAdapterError } from "./errors.js";
 import type { ClassifiedModelFailure } from "./failure-classifier.js";
 import { detectProviderBusinessFinishError } from "./provider-finish-business-error.js";
-import type { AiSdkGenerateTextResult } from "./runner-runtime.js";
+import type { AiSdkGenerateTextResult, ResolvedAiSdkModel } from "./runner-runtime.js";
 import { normalizeUsage } from "./runner-normalization.js";
 import { asRecord, stringProperty } from "./runner-record.js";
 import { modelStatusContextToLogContext, type ModelStatusContext } from "./runner-status.js";
@@ -22,6 +22,8 @@ type GenerateTextResultWithMetadata = AiSdkGenerateTextResult & {
   };
   steps?: unknown[];
 };
+
+type PlanCacheDiagnostics = NonNullable<ResolvedAiSdkModel["planAttempt"]>["cache"];
 
 interface StreamDiagnostics {
   chunkCounts: Record<string, number>;
@@ -101,6 +103,7 @@ export function getGenerateTextResultMetadata(
 
 export function logGenerateTextDiagnostics(input: {
   attempt: number;
+  planCache?: PlanCacheDiagnostics;
   completedAt: number;
   logger?: Logger;
   result: AiSdkGenerateTextResult;
@@ -115,6 +118,7 @@ export function logGenerateTextDiagnostics(input: {
     ...modelStatusContextToLogContext(input.statusContext, input.attempt),
     durationMs: input.completedAt - input.startedAt,
     event: "model.sdk.generate.completed",
+    planCache: input.planCache,
     finishReason: input.result.finishReason,
     module: "adapters.model",
     providerMetadataKeys: objectKeys(input.result.providerMetadata),
@@ -224,6 +228,7 @@ function summarizeRawFinishChunkPreview(chunk: unknown): Record<string, unknown>
 
 export function logStreamDiagnostics(input: {
   attempt: number;
+  planCache?: PlanCacheDiagnostics;
   diagnostics: StreamDiagnostics;
   durationMs: number;
   emittedError: boolean;
@@ -239,6 +244,7 @@ export function logStreamDiagnostics(input: {
     emittedError: input.emittedError,
     emittedEvent: input.emittedEvent,
     event: "model.sdk.stream.completed",
+    planCache: input.planCache,
     errorChunkCount: input.diagnostics.errorChunkCount,
     finishReason: input.diagnostics.finishReason,
     lastChunkType: input.diagnostics.lastChunkType,

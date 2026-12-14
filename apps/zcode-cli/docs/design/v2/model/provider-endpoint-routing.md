@@ -62,6 +62,32 @@ Personal Provider + 手动套餐 Key → AI SDK Model 绑定 Access 与端点
 请求期 apiKeyId 仍只来自账号 owner，普通请求不因版本装配产生额外等待。
 桌面 continuous 与手机 replayable 继续进入原有 CLI，不增加 runtime、队列或协议字段。
 
+#### 套餐同轮路由和缓存诊断
+
+同一轮 Agent 连续调用工具时，套餐可能在 Responses 响应头返回 `x-codex-turn-state`。CLI 的 AI SDK adapter 在本轮第一次成功完成的响应中取得有效值后，原样带给同轮后续请求。该值只提示路由，不能替代鉴权或对话历史，也不保证实际命中。HTTP 仍发送完整历史、`store: false` 和 `stream: true`，不添加 `previous_response_id` 或 `prompt_cache_retention`。
+
+- Runtime 为每轮创建独立的 `turnAbortSignal`。Adapter 用原始信号弱引用本轮状态，按套餐连接 Provider ID、模型、session、turn 和 Agent 请求来源隔离。物理尝试的取消信号、请求 ID、query ID 和轮换的短期凭据都不作为轮次身份。信号或身份不完整时省略路由头。
+- 只有主循环、子代理和工作流子会话的 Agent step 参与。标题、压缩、网页工具等旁路请求不读写主轮状态。其他供应商沿用原处理。套餐请求忽略静态同名头，登录、退出和更换账号沿用现有授权与连接身份检查。
+- 每个作用域只接受第一个非空值。无头、失败、中断和取消不写入。旧请求晚到也不能覆盖已接纳的值或写入新轮。新轮、冷恢复使用新信号，状态随原作用域释放。经本机转发时只透传 HTTP 头，Desktop 和 relay 不维护副本。
+- 路由值不进入 SDK 响应、日志、model-io、会话事件或 SQLite。每次物理请求的 `model.sdk.stream.completed` / `model.sdk.generate.completed` 记录 `planCache`，包含路由头发出和收到的布尔值，以及原始 `usage.input_tokens_details` 中的缓存读取和写入 tokens。缺失或无效记为 `null`，显式零保留为 `0`。该诊断不改变用量统计或账单口径。
+
+```mermaid
+sequenceDiagram
+    participant R as Runtime 本轮
+    participant A as CLI 套餐 adapter
+    participant P as Responses
+    R->>A: 本轮信号、会话及模型身份
+    A->>P: 首次请求和完整历史
+    P-->>A: 可选路由头和完成事件
+    A->>A: 本轮首次有效值仅写一次
+    R->>A: 工具续轮或同轮重试
+    A->>P: 当前鉴权、完整历史和已接纳的路由头
+    R->>A: 新轮使用独立信号
+    A->>P: 不携带上轮路由头
+```
+
+验收用合成 SSE 通过真实 adapter 检查工具续轮、静态头覆盖、换轮、并发隔离、失败重试、脱敏和缺失用量。真实套餐验证需按同模型同任务比较后续请求的 `cachedTokens` 与输入 tokens。合成回放只验证客户端行为。
+
 ### 动态实现
 
 ZCode CLI 在模型请求发生时按需读取：

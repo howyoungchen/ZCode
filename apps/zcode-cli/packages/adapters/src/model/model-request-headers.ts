@@ -1,4 +1,7 @@
+import { ModelApiOperation, type ModelTextRequest } from "@zcode/contracts";
+
 const MODEL_AUTH_HEADER_NAMES = new Set(["authorization", "x-api-key"]);
+export const CHATGPT_PLAN_TURN_STATE_HEADER = "x-codex-turn-state";
 export const MODEL_QUERY_SOURCE_HEADER = "x-zcode-query-source";
 /** 会话能力标签（docs/design/v2/model/session-features-header.md）。 */
 export const MODEL_SESSION_FEATURES_HEADER = "x-zcode-session-features";
@@ -10,6 +13,60 @@ const MODEL_CONTEXT_OWNED_HEADER_NAMES = new Set([
   MODEL_SESSION_FEATURES_HEADER,
   MODEL_ANOMALY_GUARD_HEADER,
 ]);
+
+/** 只允许套餐模型的 Agent step 在同一轮内复用服务端返回的路由。 */
+export class ChatGptPlanTurns {
+  // 每次 SDK 请求和重试都会重建 fetch，不能把状态存在单次 fetch 或共享的 provider transport 上。
+  // core 在 turn 开始时创建独立信号，所有工具续轮共用它，冷恢复及新轮即使 ID 相同也不会串用。
+  readonly #turns = new WeakMap<AbortSignal, Map<string, ChatGptPlanTurn>>();
+
+  resolve(
+    request: ModelTextRequest,
+    providerId: string,
+    modelId: string,
+  ): ChatGptPlanTurn | undefined {
+    const signal = request.abortSignal;
+    const { sessionId, turnId } = request.traceContext ?? {};
+    const source = request.metadata?.querySource;
+    if (
+      !signal ||
+      signal.aborted ||
+      !sessionId ||
+      !turnId ||
+      (source !== "main_turn" && source !== "subagent" && source !== "workflow_child") ||
+      (request.modelCall?.operation && request.modelCall.operation !== ModelApiOperation.AgentStep)
+    )
+      return undefined;
+
+    const key = JSON.stringify([providerId, modelId, sessionId, turnId, source]);
+    let scopes = this.#turns.get(signal);
+    if (!scopes) {
+      scopes = new Map();
+      this.#turns.set(signal, scopes);
+    }
+    let turn = scopes.get(key);
+    if (!turn) {
+      turn = new ChatGptPlanTurn(signal);
+      scopes.set(key, turn);
+    }
+    return turn;
+  }
+}
+
+export class ChatGptPlanTurn {
+  #state?: string;
+
+  constructor(private readonly signal: AbortSignal) {}
+
+  get state(): string | undefined {
+    return this.signal.aborted ? undefined : this.#state;
+  }
+
+  accept(state: string): void {
+    // 同轮响应可能给出不同值，先完成的有效响应决定本轮路由，晚到的响应不能覆盖它。
+    if (!this.signal.aborted && state) this.#state ??= state;
+  }
+}
 
 /** 请求用途和会话能力由调用上下文拥有，不能从 Provider 静态配置或 SDK 默认 header 继承。 */
 export function withoutContextOwnedModelHeaders(

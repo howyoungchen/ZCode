@@ -274,6 +274,7 @@ export async function runGenerateText(input: {
         // 必须在 adapter 返回前识别并重试一次，否则 core 只能收到最终空响应错误。
         logGenerateTextDiagnostics({
           attempt,
+          planCache: resolved.planAttempt?.cache,
           completedAt,
           logger: input.logger,
           result,
@@ -320,6 +321,7 @@ export async function runGenerateText(input: {
       });
       logGenerateTextDiagnostics({
         attempt,
+        planCache: resolved.planAttempt?.cache,
         completedAt,
         logger: input.logger,
         result,

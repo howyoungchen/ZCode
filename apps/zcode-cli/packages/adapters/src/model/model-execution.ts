@@ -38,6 +38,8 @@ import { createLocalLlmRelayFetch } from "./local-llm-relay/local-llm-relay-fetc
 import { createProviderEndpointRoutingFetch } from "./provider-endpoint-routing-fetch.js";
 import { normalizeModelTlsFailure } from "./failure-tls.js";
 import {
+  CHATGPT_PLAN_TURN_STATE_HEADER,
+  type ChatGptPlanTurn,
   mergeModelRequestHeaders,
   withoutModelAuthHeaders,
   withoutContextOwnedModelHeaders,
@@ -93,6 +95,7 @@ export interface AiSdkResolvedModel {
   model: LanguageModel;
   providerKind: AiSdkProviderKind;
   chatGptPlan?: boolean;
+  planAttempt?: ChatGptPlanAttempt;
   providerOptions?: Record<string, unknown>;
   rawRequestBodyCapture?: RawRequestBodyCapture;
   requestObservations?: ModelRequestSecurityPort;
@@ -100,11 +103,22 @@ export interface AiSdkResolvedModel {
   streamTiming?: { firstContentAt?: number };
 }
 
+interface ChatGptPlanAttempt {
+  turn?: ChatGptPlanTurn;
+  cache?: {
+    turnStateSent: boolean;
+    turnStateReceived: boolean;
+    cachedTokens: number | null;
+    cacheWriteTokens: number | null;
+  };
+}
+
 export interface AiSdkBoundModelResolution {
   readonly resolved: AiSdkResolvedModel;
   resolveRequest(input: {
     readonly options: ModelOptionValues;
     readonly requestAuth?: ModelRequestAuth;
+    readonly planTurn?: ChatGptPlanTurn;
   }): AiSdkResolvedModel;
 }
 
@@ -227,8 +241,8 @@ export class AiSdkModelExecution {
     return {
       // 这里只构造不执行请求的基础 Model；真正请求必须通过 resolveRequest 绑定完整 options。
       resolved: this.resolveSnapshot(snapshot, undefined, undefined, undefined),
-      resolveRequest: ({ options, requestAuth }) =>
-        this.resolveSnapshot(snapshot, requestAuth, optionMaps, options),
+      resolveRequest: ({ options, requestAuth, planTurn }) =>
+        this.resolveSnapshot(snapshot, requestAuth, optionMaps, options, planTurn),
     };
   }
 
@@ -266,12 +280,15 @@ export class AiSdkModelExecution {
     requestAuth: ModelRequestAuth | undefined,
     optionMaps: CompiledModelOptionMaps | undefined,
     optionValues: ModelOptionValues | undefined,
+    planTurn?: ChatGptPlanTurn,
   ): AiSdkResolvedModel {
     const providerConfig = applyModelRequestAuth(snapshot.providerConfig, requestAuth);
     // Model 创建时的 Provider 事实必须被冻结在当前 binding 中。若按 providerId 缓存
     // factory，配置更新后创建的新 Model 会错误复用旧 Endpoint / Header / API Key。
     const rawRequestBodyCapture: RawRequestBodyCapture = {};
     const streamTiming: NonNullable<AiSdkResolvedModel["streamTiming"]> = {};
+    const planAttempt =
+      providerConfig.access.type === "chatgpt-plan" ? { turn: planTurn } : undefined;
     const factory = this.createFactory(
       snapshot.providerId,
       snapshot.modelId,
@@ -282,6 +299,7 @@ export class AiSdkModelExecution {
       streamTiming,
       snapshot.supportsJsonSchemaOutput,
       snapshot.providerConfig.access?.type === "zhipu-account" ? requestAuth?.apiKeyId : undefined,
+      planAttempt,
     );
     return {
       baseURL: providerConfig.baseURL,
@@ -291,6 +309,7 @@ export class AiSdkModelExecution {
       model: factory(snapshot.modelId.toString()),
       providerKind: providerConfig.kind,
       chatGptPlan: providerConfig.access.type === "chatgpt-plan",
+      planAttempt,
       providerOptions: withProtocolReplayOptions(providerConfig, optionMaps, optionValues),
       rawRequestBodyCapture,
       requestObservations: this.requestSecurity,
@@ -308,6 +327,7 @@ export class AiSdkModelExecution {
     streamTiming: NonNullable<AiSdkResolvedModel["streamTiming"]>,
     supportsJsonSchemaOutput: boolean,
     apiKeyId?: string,
+    planAttempt?: ChatGptPlanAttempt,
   ): LanguageModelFactory {
     const apiKey = this.resolveApiKey(providerConfig);
     const isChatGptPlan = providerConfig.access.type === "chatgpt-plan";
@@ -350,7 +370,7 @@ export class AiSdkModelExecution {
       streamTiming,
     };
     const fetch = isChatGptPlan
-      ? createChatGptPlanResponsesFetch(requestTransport, businessErrorOptions)
+      ? createChatGptPlanResponsesFetch(requestTransport, businessErrorOptions, planAttempt)
       : createProviderBusinessErrorFetch({ ...businessErrorOptions, fetch: requestTransport });
     const optionFetch =
       optionMaps && optionValues
@@ -1226,36 +1246,8 @@ const UNSUPPORTED_PLAN_FIELDS = [
 export function createChatGptPlanResponsesFetch(
   fetch: ProviderFetch,
   options: Pick<ProviderBusinessErrorFetchOptions, "providerId" | "providerKind" | "streamTiming">,
+  attempt?: ChatGptPlanAttempt,
 ): ProviderFetch {
-  const fetchAndDetectBusinessErrors = createProviderBusinessErrorFetch({
-    ...options,
-    fetch: async (input, init) => {
-      const response = await fetch(input, init);
-      if (!response.ok) return response;
-      const contentType = response.headers.get("content-type");
-      if (
-        !response.body ||
-        (contentType !== null &&
-          contentType.split(";", 1)[0]?.trim().toLowerCase() !== "text/event-stream")
-      ) {
-        void response.body?.cancel().catch(() => {});
-        throw new ModelProtocolError(
-          ModelErrorCode.InvalidModelResponse,
-          "Expected a ChatGPT plan event stream.",
-        );
-      }
-      if (contentType !== null) return response;
-
-      // 套餐可能省略 Content-Type。先补头再识别业务错误和首字，避免走小响应整包读取。
-      const headers = new Headers(response.headers);
-      headers.set("content-type", "text/event-stream");
-      return new Response(response.body, {
-        headers,
-        status: response.status,
-        statusText: response.statusText,
-      });
-    },
-  });
   return async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     const body = typeof init?.body === "string" ? safeParseRecord(init.body) : undefined;
@@ -1289,8 +1281,25 @@ export function createChatGptPlanResponsesFetch(
         return message?.role === "system" ? { ...message, role: "developer" } : item;
       }),
     ];
+    // SDK 默认头和静态配置不能决定本轮路由。只在套餐最终请求上携带本轮已经接纳的值。
+    const requestHeaders = new Headers(
+      init.headers ?? (input instanceof Request ? input.headers : undefined),
+    );
+    const sentState = attempt?.turn?.state;
+    if (sentState) requestHeaders.set(CHATGPT_PLAN_TURN_STATE_HEADER, sentState);
+    else requestHeaders.delete(CHATGPT_PLAN_TURN_STATE_HEADER);
+    let receivedState: string | null = null;
+    const fetchAndDetectBusinessErrors = createProviderBusinessErrorFetch({
+      ...options,
+      fetch: async (url, request) => {
+        const upstream = await fetch(url, request);
+        receivedState = upstream.headers.get(CHATGPT_PLAN_TURN_STATE_HEADER);
+        return preparePlanResponse(upstream);
+      },
+    });
     const response = await fetchAndDetectBusinessErrors(input, {
       ...init,
+      headers: requestHeaders,
       redirect: "error",
       body: JSON.stringify({ ...body, store: false, stream: true }),
     });
@@ -1333,6 +1342,17 @@ export function createChatGptPlanResponsesFetch(
               "ChatGPT plan stream ended without response.completed.",
             );
           }
+          if (attempt) {
+            if (receivedState && !init.signal?.aborted) attempt.turn?.accept(receivedState);
+            // SDK 把未上报的 cached_tokens 归一为 0，且可能忽略写入数。仅在原始终帧区分缺失和零。
+            const details = asRecord(asRecord(completed.usage)?.input_tokens_details);
+            attempt.cache = {
+              turnStateSent: Boolean(sentState),
+              turnStateReceived: Boolean(receivedState),
+              cachedTokens: planCacheTokens(details?.cached_tokens),
+              cacheWriteTokens: planCacheTokens(details?.cache_write_tokens),
+            };
+          }
         },
       }),
     );
@@ -1347,6 +1367,37 @@ export function createChatGptPlanResponsesFetch(
     headers.set("content-type", "application/json");
     return new Response(JSON.stringify(completed), { status: response.status, headers });
   };
+}
+
+function planCacheTokens(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function preparePlanResponse(response: Response): Response {
+  const headers = new Headers(response.headers);
+  // SDK 的失败异常也会携带响应头，须在业务错误识别和日志采集前移除原值。
+  headers.delete(CHATGPT_PLAN_TURN_STATE_HEADER);
+  if (response.ok) {
+    const contentType = headers.get("content-type");
+    if (
+      !response.body ||
+      (contentType !== null &&
+        contentType.split(";", 1)[0]?.trim().toLowerCase() !== "text/event-stream")
+    ) {
+      void response.body?.cancel().catch(() => {});
+      throw new ModelProtocolError(
+        ModelErrorCode.InvalidModelResponse,
+        "Expected a ChatGPT plan event stream.",
+      );
+    }
+    // 套餐可能省略 Content-Type。先补头再识别业务错误和首字，避免走小响应整包读取。
+    if (contentType === null) headers.set("content-type", "text/event-stream");
+  }
+  return new Response(response.body, {
+    headers,
+    status: response.status,
+    statusText: response.statusText,
+  });
 }
 
 function trimSseFieldValue(value: string): string {

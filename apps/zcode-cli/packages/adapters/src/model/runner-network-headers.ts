@@ -1,8 +1,11 @@
 import { requestSecuritySensitiveHeaders } from "@zcode/shared";
+import { CHATGPT_PLAN_TURN_STATE_HEADER } from "./model-request-headers.js";
+
 const HEADER_REDACTION_VALUE = "[redacted]";
 
 const redactedHeaderNames = new Set([
   ...requestSecuritySensitiveHeaders,
+  CHATGPT_PLAN_TURN_STATE_HEADER,
   "authorization",
   "proxy-authorization",
   "cookie",

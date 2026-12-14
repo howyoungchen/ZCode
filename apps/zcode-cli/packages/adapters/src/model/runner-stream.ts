@@ -636,6 +636,7 @@ export async function* runStreamText(input: {
             // flush 前进入一次 adapter retry，避免 core 把第一次 attempt 当成已完成。
             logStreamDiagnostics({
               attempt,
+              planCache: resolved.planAttempt?.cache,
               diagnostics,
               durationMs: completedAt - startedAt,
               emittedError,
@@ -670,6 +671,7 @@ export async function* runStreamText(input: {
 
       logStreamDiagnostics({
         attempt,
+        planCache: resolved.planAttempt?.cache,
         diagnostics,
         durationMs: Date.now() - startedAt,
         emittedError,

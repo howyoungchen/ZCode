@@ -52,6 +52,7 @@ import {
 import { resolveModelRequestCapabilities } from "./tool-search.js";
 import { createModel, type ModelExecutionRequest } from "./model.js";
 import { refreshOffPeakRequestAuth } from "./off-peak-request-auth.js";
+import { ChatGptPlanTurns } from "./model-request-headers.js";
 
 export type { AiSdkModelRetryOptions } from "./retry-policy.js";
 export type {
@@ -94,6 +95,7 @@ export interface CreateAiSdkModelOptions {
 
 export class AiSdkModelAdapter {
   private readonly execution: AiSdkModelExecution;
+  private readonly planTurns = new ChatGptPlanTurns();
   private readonly runtime: AiSdkModelRuntime;
   private readonly env: EnvRecord;
   private readonly debugDir?: string;
@@ -268,6 +270,9 @@ export class AiSdkModelAdapter {
       optionValues: Required<ModelOptions>,
     ): ((requestAuth?: ModelRequestAuth) => ResolvedAiSdkModel) => {
       const maxOutputTokens = requireMaxOutputTokens(optionValues);
+      const planTurn = resolved.chatGptPlan
+        ? this.planTurns.resolve(request, resolved.providerId, resolved.modelId)
+        : undefined;
       return request.refreshRuntimeHeadersBeforeAttempt
         ? (requestAuth) => ({
             ...assertSameBoundModel(
@@ -278,6 +283,7 @@ export class AiSdkModelAdapter {
                   reasoningLevel: optionValues.reasoningLevel,
                 },
                 requestAuth,
+                planTurn,
               }),
             ),
             properties,
