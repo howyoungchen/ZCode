@@ -8,7 +8,9 @@
 | SIWC-04、SIWC-05 | [ChatGPT 套餐规格](../fork/chatgpt-plan.md#影响与验收边界)     | 来源门禁、短期凭据和额度处理                                                                                                         | 桌面回放验证凭据续期与旋转。CLI 回归验证凭据缺失、额度耗尽和流中断处理                                         |
 | SIWC-06          | [ChatGPT 套餐规格](../fork/chatgpt-plan.md#影响与验收边界)     | 受信输入派生 Agent、网页提取与搜索，验证派生鉴权、搜索工具投影和 URL 引用。桌面主请求抓包核对两个网页工具                            | CLI 合成回归及 Linux Electron 回放通过，产物 `packages/desktop/.e2e-artifacts/desktop-e2e-20261204-115027-369` |
 | SIWC-08          | `auth-config/login/manual-review/pending/chatgpt-plan.test.ts` | 连接后内置与自定义子代理可选套餐模型和推理强度，重开检查                                                                             | 候选用例，Linux Electron 合成回放 1/1 通过                                                                     |
-| SIWC-09          | `auth-config/login/manual-review/pending/chatgpt-plan.test.ts` | 在可用模型设置默认模型与思考强度，重开设置、新任务和同连接返登后保持并生效                                                           | 候选用例，Linux Electron 合成回放 1/1 通过                                                                     |
+| SIWC-09          | `auth-config/login/manual-review/pending/chatgpt-plan.test.ts` | 设置默认模型与思考强度，重开设置、新任务、从普通 API 切回套餐和同连接返登后保持并生效                                                | 候选用例，Linux Electron 合成回放通过                                                                          |
+| SIWC-10          | `auth-config/login/manual-review/pending/chatgpt-plan.test.ts` | 桌面默认套餐时，新建定时任务自动选中普通 API 并允许提交。后台派发区分跟随默认、显式选择和已固定的重试                                | Bot 首发另由 `conversation-session/session-control/conversation-session-bot-continuous-worker.test.ts` 验证    |
+| SIWC-11          | `auth-config/login/manual-review/pending/chatgpt-plan.test.ts` | 持有 Personal 配置文件锁，在新默认等待写入时撤下模型或档位。保存失败，磁盘和 Host 均保留上一个有效默认                               | 隔离目录使用真实文件锁与合成模型目录                                                                           |
 
 代理回归产物位于 `packages/desktop/.e2e-artifacts/desktop-e2e-20261204094207835-p26636-65e6f440c17b3cc6`。旧构建在浏览器回调后停在连接失败。修复后抓包确认已鉴权的目录请求通过设置页代理且未携带 Session Cookie，后续推理和退出均通过。
 

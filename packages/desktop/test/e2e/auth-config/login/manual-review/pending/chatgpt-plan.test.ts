@@ -1,9 +1,26 @@
 import { writeE2EJsonFileAtomically } from "#e2e/helpers/e2e-atomic-json-file";
-import { readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { MutableAccountProviderConfigSource } from "@zcode/provider";
+import {
+  createNodeModelSelectionFacade,
+  NodeModelSelectionConfigRepository,
+  NodeProviderRegistryRuntime,
+} from "@zcode/provider-node";
+import { createModelSelectionService } from "@zcode/services/node";
+import { withFileLock } from "@zcode/shared/node";
 import { encodeCustomModelValue } from "@zcode/shared";
+import { resolveAutomationSubmissionModelSelection } from "#src/host/automationModelSelection.js";
 import { CHATGPT_PLAN_USAGE_URL, type ChatGptPlanPlatformPort } from "@zcode/shared/chatgpt-plan";
 import {
+  TID_AUTOMATIONS_OPEN,
+  TID_AUTOMATION_CREATE_MANUALLY,
+  TID_AUTOMATION_FORM_PROMPT,
+  TID_AUTOMATION_FORM_SUBMIT,
+  TID_AUTOMATION_FORM_TITLE,
+  TID_AUTOMATION_FREQUENCY_OPTION,
+  TID_AUTOMATION_SCHEDULE_ADD,
+  TID_CHAT_MODEL_SELECT_GROUP,
   TID_CHAT_MODEL_SELECT_TRIGGER,
   TID_CHAT_THOUGHT_LEVEL_SELECT_TRIGGER,
   TID_SETTINGS_SECTION_NAV,
@@ -18,12 +35,23 @@ import {
   TID_V4_MODEL_CONFIG,
   testId,
 } from "@zcode/shared/test-ids";
-import { clickTestIdByDom, waitForTestIdByDom } from "#e2e/helpers/desktop-app";
+import {
+  clickTestIdByDom,
+  clickTestIdByWebDriver,
+  getE2EAppDataPaths,
+  setInputValueByTestIdDom,
+  waitForTestIdByDom,
+} from "#e2e/helpers/desktop-app";
 import { startNewTask } from "#e2e/helpers/conversation-session";
+import { removeCustomProviderFromPersonalConfig } from "#e2e/helpers/custom-openai-provider-store";
+import { seedPersonalProviderConfig } from "#e2e/helpers/model-provider-restart-config";
 import type { E2ENetworkCaptureArtifact } from "#e2e/helpers/network-capture-proxy";
 import { openModelProviderSettings } from "#e2e/helpers/settings-model-provider-boundary";
 import { sel } from "#e2e/helpers/selectors";
-import { selectRegistryProviderModelById } from "#e2e/helpers/upstream-provider";
+import {
+  openComposerProviderList,
+  selectRegistryProviderModelById,
+} from "#e2e/helpers/upstream-provider";
 import {
   saveRefreshProfile,
   setRefreshModelOverride,
@@ -41,8 +69,60 @@ const PROMPT = "E2E_CHATGPT_PLAN_HELLO";
 const PLAN_PICKER_ITEM = testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, "chatgpt-plan");
 const PLAN_NAV_ITEM = testId(TID_MODEL_PROVIDER_NAV_ITEM, "chatgpt-plan");
 
+const API_PROVIDER = "e2e-personal-api";
+const API_MODEL = "e2e-api-model";
+
+function seedApi(configFile: string) {
+  return seedPersonalProviderConfig(configFile, {
+    id: API_PROVIDER,
+    label: "E2E API",
+    apiFormat: "anthropic-messages",
+    apiKey: "fixture",
+    baseURL: "https://api.example.invalid",
+    models: [{ id: API_MODEL, reasoningLevel: { values: ["low", "high"], map: "{}" } }],
+  });
+}
+
+async function verifyMixedProviderDefaults(planProviderId: string) {
+  await seedApi(getE2EAppDataPaths().configFile);
+  try {
+    // 只切换供应商，不点模型项，才能验证切回套餐时是否采用保存的模型与档位。
+    const switchProvider = async (id: string, expected: string) => {
+      if ((await $(sel(TID_CHAT_MODEL_SELECT_TRIGGER)).getAttribute("aria-expanded")) !== "true")
+        await clickTestIdByWebDriver(TID_CHAT_MODEL_SELECT_TRIGGER);
+      await openComposerProviderList();
+      await clickTestIdByWebDriver(testId(TID_CHAT_MODEL_SELECT_GROUP, `registry-provider:${id}`));
+      await expect($(sel(TID_V4_MODEL_CONFIG))).toHaveAttribute("data-model", expected);
+    };
+    await switchProvider(API_PROVIDER, API_MODEL);
+    await switchProvider(planProviderId, DEFAULT_MODEL);
+    await expect($(sel(TID_V4_MODEL_CONFIG))).toHaveAttribute("data-thought", DEFAULT_EFFORT);
+    if ((await $(sel(TID_CHAT_MODEL_SELECT_TRIGGER)).getAttribute("aria-expanded")) === "true")
+      await browser.keys("Escape");
+
+    await clickTestIdByDom(TID_AUTOMATIONS_OPEN);
+    await clickTestIdByDom(TID_AUTOMATION_CREATE_MANUALLY);
+    await clickTestIdByWebDriver("automation-project-select");
+    await $('//*[@role="option" and normalize-space(.)="ZCodeProject"]').click();
+    await clickTestIdByWebDriver(TID_AUTOMATION_SCHEDULE_ADD);
+    await clickTestIdByWebDriver(testId(TID_AUTOMATION_FREQUENCY_OPTION, "daily"));
+    await setInputValueByTestIdDom(TID_AUTOMATION_FORM_TITLE, "E2E SIWC-10");
+    await setInputValueByTestIdDom(TID_AUTOMATION_FORM_PROMPT, "E2E SIWC-10 prompt");
+    await expect($(sel(TID_CHAT_MODEL_SELECT_TRIGGER))).toHaveAttribute(
+      "data-model-current-value",
+      encodeCustomModelValue(API_PROVIDER, API_MODEL),
+    );
+    await expect($(sel(TID_AUTOMATION_FORM_SUBMIT))).toBeEnabled();
+    await clickTestIdByDom("settings-breadcrumb-section");
+    await waitForTestIdByDom(TID_AUTOMATION_CREATE_MANUALLY);
+  } finally {
+    await removeCustomProviderFromPersonalConfig(API_PROVIDER);
+  }
+  await startNewTask();
+}
+
 describe("ChatGPT 套餐登录", () => {
-  it("SIWC-01–03、SIWC-08–09 从桌面授权、设置默认模型、选模发起推理、退出并复用自己的注册", async () => {
+  it("SIWC-01–03、SIWC-08–10 从桌面授权、设置默认模型、验证定时任务选模、发起推理、退出并复用自己的注册", async () => {
     const readPlan = () =>
       browser.execute(async () => {
         const { zcode } = window as typeof window & {
@@ -389,6 +469,7 @@ describe("ChatGPT 套餐登录", () => {
           timeoutMsg: "新任务没有采用 ChatGPT 套餐设置的默认模型与思考强度",
         },
       );
+      await verifyMixedProviderDefaults(providerId);
       const selection = { provider: providerId, model: VISIBLE_MODEL, effort: "high" };
       await setRefreshModelOverride("Explore", "Explore", selection);
       await saveRefreshProfile({
@@ -545,6 +626,103 @@ describe("ChatGPT 套餐登录", () => {
       expect(await $(sel(PLAN_NAV_ITEM)).isExisting()).toBe(false);
     } finally {
       await action("restore");
+    }
+  });
+
+  it("SIWC-10–11 定时任务按可用范围派发，等待配置锁时撤下的模型或档位不能覆盖已保存默认", async () => {
+    const home = await mkdtemp(join(getE2EAppDataPaths().homeDir, "plan-default-"));
+    const personalFilePath = join(home, "provider_config.json");
+    const accountSource = new MutableAccountProviderConfigSource();
+    const runtime = new NodeProviderRegistryRuntime({
+      personalFilePath,
+      zcodeBuiltinFilePath: resolve("../../config/provider/zcode-builtin.json"),
+      accountSource,
+      watch: false,
+      personalPollingIntervalMs: false,
+    });
+    const defaults = new NodeModelSelectionConfigRepository({
+      personalRepository: runtime.personalRepository,
+    });
+    let notifyQueued: (() => void) | undefined;
+    const modelSelectionService = createModelSelectionService(
+      createNodeModelSelectionFacade(runtime.registryService),
+      undefined,
+      {
+        read: () => defaults.read(),
+        saveConfiguredDefault: (...args) => {
+          const saving = defaults.saveConfiguredDefault(...args);
+          notifyQueued?.();
+          return saving;
+        },
+      },
+    );
+    try {
+      await runtime.start();
+      const providerId = "chatgpt-plan-default-fixture";
+      const setCatalog = async (
+        ids: string[],
+        reasoningEfforts: ("low" | "high")[] = ["low", "high"],
+      ) => {
+        accountSource.replace({
+          ...(await accountSource.read()),
+          revision: crypto.randomUUID(),
+          chatGptPlan: {
+            revision: crypto.randomUUID(),
+            providerId,
+            models: ids.map((id) => ({ id, name: id, reasoningEfforts })),
+          },
+        });
+        await runtime.registryService.refresh("plan-e2e-catalog");
+      };
+      await setCatalog([DEFAULT_MODEL, VISIBLE_MODEL]);
+      const saved = {
+        providerId,
+        modelId: DEFAULT_MODEL,
+        options: { reasoningLevel: DEFAULT_EFFORT },
+      };
+      await modelSelectionService.setDefault!(saved);
+      const dispatch = { modelSelectionService, readSelection: async () => undefined };
+      await expect(resolveAutomationSubmissionModelSelection(dispatch)).rejects.toThrow("首选模型");
+      await seedApi(personalFilePath);
+      await runtime.registryService.refresh("plan-e2e-api");
+      expect(await resolveAutomationSubmissionModelSelection(dispatch)).toEqual({
+        providerId: API_PROVIDER,
+        modelId: API_MODEL,
+        options: { reasoningLevel: "high" },
+      });
+      await expect(
+        resolveAutomationSubmissionModelSelection({ modelSelectionService, selection: saved }),
+      ).rejects.toThrow("模型选择不可用");
+      expect(
+        await resolveAutomationSubmissionModelSelection({ ...dispatch, fixedSelection: saved }),
+      ).toEqual(saved);
+
+      // 用真实文件锁固定顺序，等写入已发起再刷新目录，确保覆盖锁前校验通过的窗口。
+      for (const { remaining, error } of [
+        { remaining: [DEFAULT_MODEL], error: "unavailable" },
+        { remaining: [DEFAULT_MODEL, VISIBLE_MODEL], error: "reasoning-level-not-supported" },
+      ]) {
+        await setCatalog([DEFAULT_MODEL, VISIBLE_MODEL]);
+        const { pending } = await withFileLock(personalFilePath, async () => {
+          const queued = Promise.withResolvers<void>();
+          notifyQueued = queued.resolve;
+          const pending = modelSelectionService.setDefault!({
+            providerId,
+            modelId: VISIBLE_MODEL,
+            options: { reasoningLevel: "high" },
+          });
+          await Promise.race([queued.promise, pending]);
+          await setCatalog(remaining, ["low"]);
+          return { pending };
+        });
+        await expect(pending).rejects.toThrow(error);
+        expect(await defaults.read()).toEqual(saved);
+        expect((await modelSelectionService.getView()).configuredDefaultSelection).toEqual(saved);
+      }
+    } finally {
+      modelSelectionService.dispose();
+      defaults.dispose();
+      runtime.dispose();
     }
   });
 });

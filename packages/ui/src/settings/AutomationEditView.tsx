@@ -1459,7 +1459,7 @@ export function AutomationEditView({
     selectionOwner.services.modelSelectionService,
     Boolean(selectedWorkspace) && selectionOwner.connectionKind !== "remote-waiting",
     selectedWorkspace ? "remote-waiting" : "missing-target",
-    { selection: originalSelection },
+    { selection: originalSelection, excludeChatGptPlan: true },
   );
   const modelSelectionView =
     modelSelectionRead.state.status === "ready" ? modelSelectionRead.state.view : null;

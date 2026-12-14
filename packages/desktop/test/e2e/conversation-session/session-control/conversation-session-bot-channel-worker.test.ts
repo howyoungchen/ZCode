@@ -57,10 +57,9 @@ describe.skip("BOT-E2E-MN-02/FN-01 actual channel reply tool chain", () => {
       ],
     };
     try {
-      const host = (cleanup = await createBotWorkerIntegration(
-        replay.baseUrl,
-        "E2E_CHANNEL_DONE_first",
-      ));
+      const host = (cleanup = await createBotWorkerIntegration(replay.baseUrl, {
+        dropTextContaining: "E2E_CHANNEL_DONE_first",
+      }));
       await host.bot.service.handleInboundMessage({
         ...input,
         text: "/enable",

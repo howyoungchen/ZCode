@@ -85,7 +85,10 @@ describe("BOT-E2E-GR-02/PS-01 actual worker lifecycle", () => {
     const platform = installBotPlatformFixture();
     let cleanup: Awaited<ReturnType<typeof createBotWorkerIntegration>> | undefined;
     try {
-      const host = (cleanup = await createBotWorkerIntegration(replay.baseUrl));
+      // SIWC-10：桌面默认是套餐，未指定模型的 Bot 首发仍应使用普通 API。
+      const host = (cleanup = await createBotWorkerIntegration(replay.baseUrl, {
+        useChatGptPlanDefault: true,
+      }));
       const actor: BotActor = {
         ...groupActor,
         chatType: "private",
@@ -105,6 +108,7 @@ describe("BOT-E2E-GR-02/PS-01 actual worker lifecycle", () => {
         timeout: 45000,
       });
       const taskId = host.bot.readState().bots["bot-worker"]!.activeTaskId!;
+      expect(await host.task.getTaskModelSelection({ taskId })).toEqual(host.modelSelection);
       await host.task.sendPrompt({
         taskId,
         content: "E2E_BOT_PRIVATE_NEXT",

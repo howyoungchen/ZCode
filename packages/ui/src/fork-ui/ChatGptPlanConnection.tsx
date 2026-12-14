@@ -7,7 +7,7 @@ import {
 } from "@zcode/shared/chatgpt-plan";
 import { CHATGPT_PLAN_PROVIDER_ID } from "@zcode/shared/local-llm-relay";
 import type { ModelSelection } from "@zcode/shared/model-selection";
-import type { ModelSelectionView } from "@zcode/provider";
+import { completeNewModelSelection, type ModelSelectionView } from "@zcode/provider";
 import { thoughtLevelLabelId } from "@/chat-input-toolbar/thoughtLevelLabels.js";
 import { Button } from "@/components/ui/button.js";
 import {
@@ -76,16 +76,13 @@ function ChatGptPlanModelDefaults({
   const handleModelChange = useCallback(
     (modelId: string) => {
       if (modelId === configuredDefault?.modelId) return;
-      const model = provider.models.find((candidate) => candidate.modelId === modelId);
-      const reasoningLevel = model?.config.optionSpecs.reasoningLevel.values.at(-1);
-      if (!model || !reasoningLevel) return;
-      void saveSelection({
-        providerId: provider.providerId,
-        modelId: model.modelId,
-        options: { reasoningLevel },
-      });
+      const selection = completeNewModelSelection(
+        { providers: [provider] },
+        { providerId: provider.providerId, modelId },
+      );
+      if (selection) void saveSelection(selection);
     },
-    [configuredDefault?.modelId, provider.models, provider.providerId, saveSelection],
+    [configuredDefault?.modelId, provider, saveSelection],
   );
 
   const handleReasoningChange = useCallback(

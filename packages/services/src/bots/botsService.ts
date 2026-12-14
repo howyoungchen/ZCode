@@ -2356,8 +2356,8 @@ export function createBotsService(
   ): Promise<ModelSelectionView | null> {
     const service = await resolveModelSelectionServiceForContext(context).catch(() => null);
     if (!service) return null;
-    return service.getView
-      .call(service, selection ? { selection } : undefined)
+    return service
+      .getView({ selection: selection ?? null, excludeChatGptPlan: true })
       .catch((error: unknown) => {
         botsLogger.warn(
           undefined,

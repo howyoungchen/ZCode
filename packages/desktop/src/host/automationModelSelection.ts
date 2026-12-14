@@ -12,15 +12,19 @@ export async function resolveAutomationSubmissionModelSelection(params: {
   if (params.fixedSelection) return params.fixedSelection;
   // Scheduler 的快照可能早于 Host 单向导入；首次执行用持久层校验后的新版意图。
   const selection = params.readSelection ? await params.readSelection() : params.selection;
+  // 旧任务跟随 Host 默认时也要与表单使用同一候选范围，不能继承桌面套餐。
+  const view = await params.modelSelectionService.getView({
+    selection: selection ?? null,
+    excludeChatGptPlan: true,
+  });
   if (selection) {
-    const view = await params.modelSelectionService.getView({ selection });
     if (view.selectionIssue || !view.effectiveSelection?.options?.reasoningLevel) {
       throw new Error("Automation 模型选择不可用，请重新选择模型与思考档位");
     }
     return view.effectiveSelection;
   }
 
-  const preferredSelection = (await params.modelSelectionService.getView()).preferredSelection;
+  const { preferredSelection } = view;
   if (!preferredSelection?.options?.reasoningLevel) {
     throw new Error("Automation 无法从目标 Host 解析首选模型");
   }

@@ -21,12 +21,14 @@ export class NodeModelSelectionConfigRepository {
 
   async saveConfiguredDefault(
     selection: ModelSelection | undefined,
+    assertCurrent?: () => void,
   ): Promise<ModelSelection | undefined> {
     this.#assertNotDisposed();
-    const snapshot = await this.#personal.update((current) => ({
-      ...current,
-      defaultModelSelection: selection,
-    }));
+    const snapshot = await this.#personal.update((current) => {
+      this.#assertNotDisposed();
+      assertCurrent?.();
+      return { ...current, defaultModelSelection: selection };
+    });
     return snapshot.defaultModelSelection;
   }
 

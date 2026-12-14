@@ -5,6 +5,7 @@ import {
   ApiKeyAccessConfig,
   ModelConfig,
   ModelPropertiesConfig,
+  MutableAccountProviderConfigSource,
   ProviderApiConfig,
   ProviderConfig,
 } from "@zcode/provider";
@@ -19,6 +20,7 @@ import {
   getDataBaseDir,
   setDataBaseDir,
 } from "@zcode/services/node";
+import type { ChatGptPlanCatalog } from "@zcode/shared/chatgpt-plan";
 import { TaskIndexRepo } from "../../../../services/src/session/taskIndexRepo.js";
 import { createZCodeTaskIndexSyncer } from "../../../../services/src/zcode-agent/zcodeTaskIndexSyncer.js";
 import { getE2EAppDataPaths } from "./desktop-app.js";
@@ -28,7 +30,16 @@ import {
 } from "../bots/helpers/bots-service-harness.js";
 
 /** 真实 Host/CLI，只有模型 HTTP、飞书 HTTP 和 Bot 配置存储使用隔离夹具。 */
-export async function createBotWorkerIntegration(baseUrl: string, dropTextContaining?: string) {
+export async function createBotWorkerIntegration(
+  baseUrl: string,
+  {
+    dropTextContaining,
+    useChatGptPlanDefault,
+  }: {
+    dropTextContaining?: string;
+    useChatGptPlanDefault?: boolean;
+  } = {},
+) {
   const home = await mkdtemp(join(getE2EAppDataPaths().homeDir, "bot-worker-"));
   const workspacePath = join(home, "workspace");
   await mkdir(workspacePath, { recursive: true });
@@ -51,7 +62,7 @@ export async function createBotWorkerIntegration(baseUrl: string, dropTextContai
     const modelSelection = {
       providerId: "e2e-bot-worker",
       modelId: "e2e-bot-model",
-      options: { reasoningLevel: "disabled" },
+      options: { reasoningLevel: useChatGptPlanDefault ? "enabled" : "disabled" },
     };
     const personal = new NodePersonalProviderConfigRepository({
       filePath: personalFilePath,
@@ -87,7 +98,14 @@ export async function createBotWorkerIntegration(baseUrl: string, dropTextContai
     }));
     personal.dispose();
     const builtin = resolve("../../config/provider/zcode-builtin.json");
+    const accountSource = new MutableAccountProviderConfigSource();
+    const plan: ChatGptPlanCatalog = {
+      providerId: "chatgpt-plan-bot-fixture",
+      revision: crypto.randomUUID(),
+      models: [{ id: "plan-model", name: "Plan Model", reasoningEfforts: ["low", "high"] }],
+    };
     const runtime = new NodeProviderRegistryRuntime({
+      accountSource,
       personalFilePath,
       zcodeBuiltinFilePath: builtin,
       watch: false,
@@ -95,13 +113,31 @@ export async function createBotWorkerIntegration(baseUrl: string, dropTextContai
     });
     cleanup.push(() => runtime.dispose());
     await runtime.start();
+    if (useChatGptPlanDefault) {
+      accountSource.replace({
+        ...(await accountSource.read()),
+        revision: crypto.randomUUID(),
+        chatGptPlan: plan,
+      });
+      await runtime.registryService.refresh("bot-e2e-plan");
+    }
     const facade = createNodeModelSelectionFacade(runtime.registryService);
+    const configuredDefault = useChatGptPlanDefault
+      ? {
+          providerId: plan.providerId,
+          modelId: plan.models[0]!.id,
+          options: { reasoningLevel: "low" },
+        }
+      : modelSelection;
     const modelSelectionService = {
       getView: async (input?: ModelSelectionViewInput) =>
-        facade.getView(modelSelection, undefined, input),
+        facade.getView(configuredDefault, undefined, input),
     };
     const selected = await modelSelectionService.getView({ selection: modelSelection });
-    if (!selected.preferredSelection || !selected.effectiveSelection) {
+    if (
+      selected.configuredDefaultSelection?.providerId !== configuredDefault.providerId ||
+      !selected.effectiveSelection
+    ) {
       throw new Error(
         JSON.stringify({
           stage: "fixture-model",
@@ -129,7 +165,10 @@ export async function createBotWorkerIntegration(baseUrl: string, dropTextContai
             workspacePath,
             mode: "draft",
             activeTaskId: null,
-            draftOptions: { provider: "glm", modelSelection },
+            draftOptions: {
+              provider: "glm",
+              modelSelection: useChatGptPlanDefault ? undefined : modelSelection,
+            },
             updatedAt: Date.now(),
           },
         },
@@ -169,6 +208,7 @@ export async function createBotWorkerIntegration(baseUrl: string, dropTextContai
         },
       }),
       modelSelectionReadinessSource: modelSelectionService,
+      accountProviderConfigSource: accountSource,
       channelReplyExecutor: async (request) => {
         reverseReplies.push(request);
         return bot.service.replyToChannel!(request);

@@ -118,7 +118,11 @@ export interface IModelSelectionService {
 
 export interface ModelSelectionConfiguredDefaultSource {
   read(): Promise<ModelSelection | undefined>;
-  saveConfiguredDefault(selection: ModelSelection): Promise<ModelSelection | undefined>;
+  /** 取得 Personal 写锁后，在更新配置前同步校验选择。 */
+  saveConfiguredDefault(
+    selection: ModelSelection,
+    assertCurrent: () => void,
+  ): Promise<ModelSelection | undefined>;
   onDidChange?(listener: () => void): () => void;
 }
 
@@ -288,22 +292,22 @@ export function createModelSelectionService(
         await ensureReady();
         if (disposed) throw new Error("ModelSelectionService 已 dispose");
         const normalized = modelSelectionSchema.parse(selection);
-        const current = await getView();
-        if (disposed) throw new Error("ModelSelectionService 已 dispose");
-        const provider = current.providers.find(
-          (candidate) => candidate.providerId === normalized.providerId,
-        );
-        const model = provider?.models.find(
-          (candidate) => candidate.modelId === normalized.modelId,
-        );
-        if (!provider || !model) throw new Error("Default model is unavailable");
-        const validation = validateModelSelectionOptions(model, normalized);
-        if (!validation.ok) {
-          throw new Error(`Default model selection is invalid: ${validation.code}`);
-        }
-        // 修复原因：ChatGPT 套餐设置此前只展示目录，无法改变 Host preferred。
-        // 复用既有 defaultModelSelection owner，写入后由同一 View 投影回显与选择。
-        await configuredDefaultSource.saveConfiguredDefault(normalized);
+        // 等待文件锁期间模型或档位可能被撤下。持锁时只读已应用的 Registry，
+        // 避免再次异步读取同一份 Personal 配置，也避免旧选择覆盖有效默认。
+        await configuredDefaultSource.saveConfiguredDefault(normalized, () => {
+          if (disposed) throw new Error("ModelSelectionService 已 dispose");
+          const provider = facade
+            .getView()
+            .providers.find((candidate) => candidate.providerId === normalized.providerId);
+          const model = provider?.models.find(
+            (candidate) => candidate.modelId === normalized.modelId,
+          );
+          if (!model) throw new Error("Default model is unavailable");
+          const validation = validateModelSelectionOptions(model, normalized);
+          if (!validation.ok) {
+            throw new Error(`Default model selection is invalid: ${validation.code}`);
+          }
+        });
         if (disposed) throw new Error("ModelSelectionService 已 dispose");
         return getView();
       }

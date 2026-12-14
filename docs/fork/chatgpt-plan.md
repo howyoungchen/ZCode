@@ -102,6 +102,8 @@ sequenceDiagram
 | SIWC-07 | 本机队列自动提升、本机恢复 Goal、远端向冷套餐会话提交                                                                   | 本机执行获得当前授权，冷恢复项需本机手动发送，远端请求无准入或队列写入                                                           | CLI 协议回归                                                      |
 | SIWC-08 | 合成回调拒绝、目录 401 后旋转凭据、首次目录失败并重启                                                                   | 浏览器收到完整结果页，目录以新 token 重试，空目录重启后恢复                                                                      | 桌面合成回放                                                      |
 | SIWC-09 | 连接后在「可用模型」选择另一模型与档位，重开设置并从 Composer 切到该 ChatGPT 套餐连接；随后断开并返登同账号             | 完整默认模型与档位持久化并在重开时保留；切到该连接时 Composer 采用该模型与档位；断开时回落，返登同连接恢复，换账号不沿用旧默认   | 桌面 E2E，合成授权与模型目录                                      |
+| SIWC-10 | 普通 API 与套餐共存，桌面将套餐设为默认。Bot 未指定模型，新建定时任务或旧任务跟随 Host 默认                             | Bot 与定时任务选中可用的非套餐模型和档位。只有套餐时无候选，显式失效选择不改投其他模型。桌面切回套餐仍使用保存的模型和档位       | Bot 真实 Worker 回放、桌面表单与 Host 派发验收                    |
+| SIWC-11 | 保存新默认时等待 Personal 文件锁，期间目录撤下目标模型或档位                                                            | 持锁校验拒绝保存，磁盘和设置页仍保留上一个有效默认                                                                               | 隔离 Personal 仓库与可切换的合成目录                              |
 
 ```mermaid
 sequenceDiagram
@@ -140,14 +142,22 @@ SIWC 回放先使用仅含损坏 JSON 的隔离 ChatGPT 套餐凭据文件，确
 ```text
 设置页点击默认模型/档位
   → ModelSelectionService.setDefault(完整 ModelSelection)
-  → 校验当前 Host Registry（模型存在且档位受支持）
   → NodeModelSelectionConfigRepository.saveConfiguredDefault
+  → Personal 仓库取得文件锁并读取最新配置
+  → 同步校验当前 Host Registry（模型可见、档位受支持，失败时中止更新）
   → provider_config.json（唯一持久化 owner）
   → Provider Registry / ModelSelectionView 刷新
       ├─ 设置页：configuredDefaultSelection → 默认标记与档位选择
-      ├─ 新任务（无 Recent）：preferredSelection → 草稿模型与档位
-      └─ Composer 切到 ChatGPT 套餐：采用该显式默认模型与档位
+      ├─ 桌面新任务（无 Recent）：preferredSelection → 草稿模型与档位
+      ├─ Composer 切到 ChatGPT 套餐：采用该显式默认模型与档位
+      └─ Bot / 定时任务：先排除 ChatGPT 套餐，再解析候选、首选和显式选择
 ```
+
+主动更换默认模型时由 `completeNewModelSelection` 补齐初始档位。用户另选档位后按原值保存。
+Bot 和定时任务通过 `getView({ selection, excludeChatGptPlan: true })` 读取目标 Host 的同一份
+Registry 投影。此参数只缩小选择范围，不授予推理权限。无显式选择时按该范围内的有效默认或
+Registry 顺序推荐，若无候选则阻止提交。显式失效的选择保留原意图，已固定的派发重试沿用原选择。
+所有入口共享持久化的默认值，读取受限视图不写回配置。
 
 写入前按当前 Host Registry 校验，拒绝不存在的模型或不支持的档位；失效或并发旧目录不会写入
 无效默认。若模型从目录撤下、套餐断开或账号切换，`configuredDefaultSelection` 缺席，

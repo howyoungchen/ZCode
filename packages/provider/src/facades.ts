@@ -210,6 +210,8 @@ export interface ModelSelectionProviderView extends Pick<
 
 export interface ModelSelectionViewInput {
   readonly selection: ModelSelection | null;
+  /** 仅缩小候选和选择解析范围。实际请求仍由 Host / CLI 按输入来源鉴权。 */
+  readonly excludeChatGptPlan?: boolean;
 }
 
 export interface ModelSelectionView extends Partial<EffectiveModelSelectionResult> {
@@ -558,7 +560,17 @@ export class ModelSelectionFacade {
   ): ModelSelectionView {
     // 账号事实与候选从同一已应用快照读取；不把最新 Settings 配给旧 Registry。
     const snapshot = input ? requireSnapshot(this.#source) : this.#source.getSnapshot();
-    const registry = snapshot?.registry ?? this.#source.getView();
+    const source = snapshot?.registry ?? this.#source.getView();
+    // 桌面保存的套餐默认对 Bot 和定时任务不可执行。先限定目录，避免菜单排除了
+    // 套餐，首选或显式选择却仍然解析到同一个套餐。
+    const registry = input?.excludeChatGptPlan
+      ? {
+          ...source,
+          providers: source.providers.filter(
+            (provider) => provider.config.access.type !== "chatgpt-plan",
+          ),
+        }
+      : source;
     const resolveLegacyReasoningLevel =
       snapshot && this.#resolveLegacyReasoningLevel
         ? (selection: ModelSelection) => this.#resolveLegacyReasoningLevel!(snapshot, selection)
