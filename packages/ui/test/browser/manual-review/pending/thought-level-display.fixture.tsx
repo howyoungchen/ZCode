@@ -1,9 +1,13 @@
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { IServiceAccessor } from "@zcode/services";
-import type { IPlatformService, ZCodeConfigOption } from "@zcode/shared";
+import { isLocale, type IPlatformService, type ZCodeConfigOption } from "@zcode/shared";
+import { ComposerEffortHeading } from "@/chat-input-toolbar/ComposerEffortHeading.js";
 import { ThoughtLevelCycleControl } from "@/chat-input-toolbar/ThoughtLevelCycleControl.js";
-import { getNextThoughtLevelValue } from "@/chat-input-toolbar/thoughtLevelOptions.js";
+import {
+  getNextThoughtLevelValue,
+  getThoughtLevelLabel,
+} from "@/chat-input-toolbar/thoughtLevelOptions.js";
 import { TooltipProvider } from "@/components/ui/tooltip.js";
 import { PlatformProvider } from "@/hooks/usePlatform.js";
 import { ServiceProvider } from "@/hooks/useServices.js";
@@ -29,11 +33,14 @@ const values = [
   "extra-high",
   "extra_high",
   "default",
+  "enabled",
+  "custom",
 ];
 const options = values.map((value) => ({
   value,
-  name: value === "default" ? "Provider default" : value,
+  name: value === "custom" ? "Provider custom" : value,
 }));
+const locale = params.get("locale");
 const noop = () => {};
 
 function Fixture() {
@@ -68,7 +75,18 @@ function Fixture() {
   return (
     <main className="min-h-screen bg-background p-4 text-ui-base text-foreground space-y-4">
       <div className="@container/composer rounded-xl border border-border p-3 space-y-3">
-        <p>Composer</p>
+        <p data-testid="models-heading">
+          {intl.formatMessage({ id: "chat.toolbar.combined.models" })}
+        </p>
+        <ComposerEffortHeading
+          label={intl.formatMessage({ id: "chat.toolbar.combined.effort" })}
+          value={getThoughtLevelLabel(
+            intl,
+            undefined,
+            option,
+            options.find((entry) => entry.value === value)!,
+          )}
+        />
         <div data-testid="select" ref={selectRef}>
           <ThoughtLevelCycleControl
             intl={intl}
@@ -92,7 +110,7 @@ function Fixture() {
         </div>
       </div>
       <div data-testid="subagent" className="rounded-xl border border-border p-3 space-y-3">
-        <p>Subagent</p>
+        <p>{intl.formatMessage({ id: "chat.toolbar.thoughtLevel.label" })}</p>
         <SubagentReasoningField
           disabled={false}
           intl={intl}
@@ -110,7 +128,7 @@ function Fixture() {
 createRoot(document.getElementById("root")!).render(
   <ServiceProvider services={services}>
     <PlatformProvider platform={platform}>
-      <ZCodeIntlProvider initialLocale={params.get("locale") === "zh-CN" ? "zh-CN" : "en-US"}>
+      <ZCodeIntlProvider initialLocale={isLocale(locale) ? locale : "en-US"}>
         <TooltipProvider>
           <Fixture />
         </TooltipProvider>

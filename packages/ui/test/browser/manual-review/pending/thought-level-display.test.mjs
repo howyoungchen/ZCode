@@ -54,13 +54,30 @@ after(async () => {
   await server?.close();
 });
 
+const modelHeadings = {
+  "zh-CN": "模型",
+  "en-US": "Models",
+  "ja-JP": "モデル",
+  "ko-KR": "모델",
+  "es-ES": "Modelos",
+  "pt-BR": "Modelos",
+  "ru-RU": "Модели",
+  "id-ID": "Model",
+  "hi-IN": "मॉडल",
+  "tr-TR": "Modeller",
+};
+
 for (const width of [390, 1200]) {
   for (const theme of ["light", "dark"]) {
-    for (const locale of ["zh-CN", "en-US"]) {
+    const locales =
+      width === 1200 && theme === "light" ? Object.keys(modelHeadings) : ["zh-CN", "en-US"];
+    for (const locale of locales) {
       test(`TL-01/02 ${width}/${theme}/${locale}`, async () => {
         const page = await browser.newPage({
           viewport: { width, height: 850 },
           hasTouch: width === 390,
+          // 截取稳定的英文档位，避免把滚动切换中的两行半截文字误当作最终展示。
+          reducedMotion: "reduce",
         });
         const errors = [];
         page.on("pageerror", (error) => errors.push(String(error)));
@@ -74,40 +91,39 @@ for (const width of [390, 1200]) {
           );
           assert.equal(await page.getByTestId("value").textContent(), value);
         };
-        const label =
-          locale === "zh-CN"
-            ? [
-                "关闭",
-                "极低",
-                "低",
-                "中",
-                "高",
-                "极高",
-                "最高",
-                "极致",
-                "极高",
-                "极高",
-                "Provider default",
-              ]
-            : [
-                "Off",
-                "Minimal",
-                "Low",
-                "Medium",
-                "High",
-                "Extra high",
-                "Max",
-                "Ultra",
-                "Extra high",
-                "Extra high",
-                "Provider default",
-              ];
+        const label = [
+          "Off",
+          "Minimal",
+          "Low",
+          "Medium",
+          "High",
+          "Extra high",
+          "Max",
+          "Ultra",
+          "Extra high",
+          "Extra high",
+          "Default",
+          "On",
+          "Provider custom",
+        ];
         try {
           await page.goto(`${origin}fixture?${new URLSearchParams({ theme, locale })}`);
           const trigger = page.getByTestId("select").getByRole("combobox");
           await trigger.waitFor();
+          assert.equal(
+            await page.getByTestId("models-heading").textContent(),
+            modelHeadings[locale],
+          );
           assert.equal(await trigger.getAttribute("aria-label"), label[1]);
+          assert.equal(await page.getByText("Effort", { exact: true }).count(), 1);
+          assert.equal(await page.getByTestId("composer-thought-value").innerText(), "Minimal");
+          assert.equal(await page.getByText("Reasoning effort", { exact: true }).count(), 1);
           assert.equal(await page.getByTestId("committed").textContent(), "");
+          if (width === 1200) {
+            // 悬停并操作同一个触发器，避免下方循环按钮的 Tooltip 挡住选择框。
+            await trigger.hover();
+            assert.equal(await page.getByRole("tooltip").textContent(), "Thought level");
+          }
           await activate(trigger);
           await page.getByRole("listbox").waitFor();
           assert.deepEqual(await page.getByRole("option").allTextContents(), label);
@@ -134,7 +150,13 @@ for (const width of [390, 1200]) {
           await waitValue("extra_high");
           await page.keyboard.press("Control+t");
           await waitValue("default");
-          assert.equal(await trigger.getAttribute("aria-label"), "Provider default");
+          assert.equal(await trigger.getAttribute("aria-label"), "Default");
+          await page.keyboard.press("Control+t");
+          await waitValue("enabled");
+          assert.equal(await trigger.getAttribute("aria-label"), "On");
+          await page.keyboard.press("Control+t");
+          await waitValue("custom");
+          assert.equal(await trigger.getAttribute("aria-label"), "Provider custom");
           await page.keyboard.press("Control+t");
           await waitValue("nothink");
           assert.equal(await trigger.getAttribute("aria-label"), label[0]);
@@ -170,7 +192,9 @@ for (const width of [390, 1200]) {
             await activate(page.getByTestId("chat-thought-level-select-item-low"));
           }
           await waitValue("low");
+          await page.getByRole("listbox").waitFor({ state: "hidden" });
           assert.equal(await trigger.getAttribute("aria-label"), label[2]);
+          assert.equal(await page.getByTestId("composer-thought-value").innerText(), "Low");
           await page.screenshot({
             animations: "disabled",
             path: join(artifacts, `${width}-${theme}-${locale}-selected.png`),

@@ -423,9 +423,11 @@ describe("ChatGPT 套餐登录", () => {
       });
       const reasoningTrigger = $(sel(DEFAULT_REASONING_TRIGGER_TEST_ID));
       await reasoningTrigger.waitForClickable({ timeout: 15000 });
+      await expect(reasoningTrigger).toHaveAttribute("aria-label", "Default reasoning");
       await reasoningTrigger.click();
       const reasoningOption = $(sel(DEFAULT_REASONING_OPTION_TEST_ID));
       await reasoningOption.waitForClickable({ timeout: 15000 });
+      await expect(reasoningOption).toHaveText("Low");
       await reasoningOption.click();
       await browser.waitUntil(
         async () =>

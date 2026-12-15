@@ -89,16 +89,17 @@ describe("模型 Provider Turbo 重启恢复 E2E", () => {
         const slider = $('[data-testid="composer-thought-slider"]');
         await slider.waitForDisplayed();
         expect(await slider.getAttribute("max")).toBe("1");
+        expect(await slider.getAttribute("aria-label")).toBe("Effort");
         await slider.click();
         await browser.keys("Home");
         await browser.waitUntil(async () => (await slider.getValue()) === "0");
-        expect(await slider.getAttribute("aria-valuetext")).toMatch(/Off|关闭/);
+        expect(await slider.getAttribute("aria-valuetext")).toBe("Off");
         await browser.keys("End");
         await browser.waitUntil(async () => (await slider.getValue()) === "1");
-        expect(await slider.getAttribute("aria-valuetext")).toMatch(/On|开启/);
+        expect(await slider.getAttribute("aria-valuetext")).toBe("On");
       } else {
         await $('[data-testid="composer-thought-value"]').waitForDisplayed();
-        expect(await $('[data-testid="composer-thought-value"]').getText()).toMatch(/On|开启/);
+        expect(await $('[data-testid="composer-thought-value"]').getText()).toBe("On");
         expect(await $('[data-testid="composer-thought-slider"]').isExisting()).toBe(false);
         expect(await $('[data-testid="composer-effort-shortcut"]').isExisting()).toBe(false);
       }
