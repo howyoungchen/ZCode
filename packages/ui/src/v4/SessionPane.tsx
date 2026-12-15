@@ -5702,14 +5702,17 @@ export function SessionPane({
     return lease?.store.loadOlder();
   }, [lease]);
 
-  const handleLoadAllOlder = useCallback(() => {
-    return lease
-      ? lease.store.loadAllOlder()
-      : Promise.resolve({
-          status: "stale" as const,
-          logEpoch: snapshot?.logEpoch ?? "unknown",
-        });
-  }, [lease, snapshot?.logEpoch]);
+  const handleLoadAllOlder = useCallback(
+    (purpose?: "export") => {
+      return lease
+        ? lease.store.loadAllOlder(purpose)
+        : Promise.resolve({
+            status: "stale" as const,
+            logEpoch: snapshot?.logEpoch ?? "unknown",
+          });
+    },
+    [lease, snapshot?.logEpoch],
+  );
 
   useEffect(() => {
     if (!shareActive || !sessionId || !hasOlderRows(snapshot)) return;
@@ -5869,6 +5872,11 @@ export function SessionPane({
       disposed = true;
     };
   }, [compactForRemoteControl, conversationShareService, importedShareContextId, workspacePath]);
+  // 切换会话时上一份异步读取结果可能还在 state 里；展示和导出都只能使用当前关联的前文。
+  const visibleImportedShare =
+    !compactForRemoteControl && importedShare?.contextId === importedShareContextId
+      ? importedShare
+      : null;
   // normalizeConversationShareMarkdown 在 artifactNames 里找不到匹配名字时，会把正文里的
   // 文件引用替换成空字符串（直接删掉）。不接这份映射，只读块里的文件引用会静默消失。
   const importedShareArtifactNames = useMemo(
@@ -7118,19 +7126,28 @@ export function SessionPane({
                     loadingOlder={timelineSnapshot ? state.loadingOlder : false}
                     onLoadOlder={handleLoadOlder}
                     onLoadAllOlder={state.editPresentation ? undefined : handleLoadAllOlder}
+                    exportEnabled={Boolean(
+                      sessionId &&
+                      focused &&
+                      !selectionSideChat &&
+                      !state.editPresentation &&
+                      timelineSnapshot,
+                    )}
                     turnNavigatorDirectoryRevision={state.turnNavigatorDirectoryRevision}
                     bottomDock={conversationBottomDock}
                     hideTurnNavigator={shareSelectionPanelVisible && !compactForRemoteControl}
                     backgroundScrollLocked={false}
+                    headerRows={visibleImportedShare?.rows}
                     headerSlot={
                       // unsupportedRowCount 也要开这个门：整份副本的行都被本 build 跳过时
                       // rows 为空，但只读块必须留下来显示「需要更新 ZCode」，不能整块消失。
-                      importedShare &&
-                      (importedShare.rows.length > 0 || importedShare.unsupportedRowCount > 0) ? (
+                      visibleImportedShare &&
+                      (visibleImportedShare.rows.length > 0 ||
+                        visibleImportedShare.unsupportedRowCount > 0) ? (
                         <ConversationShareImportNotice
-                          rows={importedShare.rows}
-                          contentBlocks={importedShare.contentBlocks}
-                          unsupportedRowCount={importedShare.unsupportedRowCount}
+                          rows={visibleImportedShare.rows}
+                          contentBlocks={visibleImportedShare.contentBlocks}
+                          unsupportedRowCount={visibleImportedShare.unsupportedRowCount}
                           artifactNames={importedShareArtifactNames}
                           artifactWorkspaceRelativePaths={
                             importedShareArtifactWorkspaceRelativePaths

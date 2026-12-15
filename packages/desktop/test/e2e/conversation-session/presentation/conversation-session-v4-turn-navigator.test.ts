@@ -1,6 +1,8 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { TID_WORKSPACE_MORE_BUTTON } from "@zcode/shared/test-ids";
 import {
   clearAppData,
+  clickTestIdByWebDriver,
   restoreElectronRendererContentSize,
   setCurrentElectronRendererContentSize,
 } from "#e2e/helpers/desktop-app";
@@ -216,6 +218,50 @@ describe("v4 Conversation Turn Navigator", () => {
       ).toBeLessThanOrEqual(0.5);
     } finally {
       await restoreElectronRendererContentSize(originalContentSize);
+    }
+  });
+
+  it("从标题菜单导出完整历史的 Markdown 和多页 PDF，不限于虚拟列表当前窗口", async function () {
+    this.timeout(120000);
+    await prepareV4ConversationE2E({ skipProvider: true });
+    const size = await setCurrentElectronRendererContentSize(920, 640);
+    const dialog = await browser.electron.mock("dialog", "showSaveDialog");
+    try {
+      await selectV4TaskById(NAV_HISTORY_SESSION);
+      await waitForV4TimelineContaining(navHistoryPrompt(NAV_HISTORY_COUNT), 60000);
+      for (const format of ["md", "pdf"]) {
+        const filePath = resolveE2ERuntimePath(CASE_NAME, `history.${format}`);
+        await dialog.mockResolvedValueOnce({ canceled: false, filePath });
+        await clickTestIdByWebDriver(TID_WORKSPACE_MORE_BUTTON);
+        await clickTestIdByWebDriver(`conversation-export-${format}`);
+        await browser.waitUntil(
+          async () => Boolean((await readFile(filePath).catch(() => null))?.length),
+          {
+            timeout: 45000,
+            timeoutMsg: `没有收到 ${format} 文件`,
+          },
+        );
+        const file = await readFile(filePath);
+        if (format === "md") {
+          const text = file.toString("utf8");
+          expect(text.match(/^## User$/gm)).toHaveLength(NAV_HISTORY_COUNT);
+          expect(text.match(/^## Assistant$/gm)).toHaveLength(NAV_HISTORY_COUNT);
+          expect(text).toContain(navHistoryPrompt(1));
+          expect(text.indexOf(navHistoryPrompt(32))).toBeGreaterThan(
+            text.indexOf(navHistoryPrompt(1)),
+          );
+          expect(text.trimEnd().endsWith(`Completed turn ${NAV_HISTORY_COUNT}.`)).toBe(true);
+        } else {
+          const pdf = file.toString("latin1");
+          expect(pdf.startsWith("%PDF-")).toBe(true);
+          expect((pdf.match(/\/Type\s*\/Page\b/g) ?? []).length).toBeGreaterThan(2);
+        }
+      }
+      await scrollV4TimelineToTop();
+      await waitForV4TimelineContaining(navHistoryPrompt(1), 15000);
+    } finally {
+      await browser.electron.restoreAllMocks();
+      await restoreElectronRendererContentSize(size);
     }
   });
 

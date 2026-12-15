@@ -1996,6 +1996,7 @@ const zhCN: Record<string, string> = {
   "browser.responsive.preset.custom": "自定义",
   "browser.export.png": "导出为 PNG",
   "browser.export.pdf": "导出为 PDF",
+  "conversation.exportAs": "导出为 {format}",
   "browser.export.success": "已导出到 {path}",
   "browser.export.failed": "导出失败，请重试",
   "browser.responsive.fitToWindow": "适应窗口",

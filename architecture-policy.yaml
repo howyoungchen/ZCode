@@ -1196,6 +1196,21 @@ modules:
     layers:
       adapters: .
     owner: conversation
+  - id: conversation-export
+    roots:
+      - packages/ui/src/conversation-export
+    managed: true
+    requires:
+      - shared
+      - ui
+    publicEntrypoints:
+      - packages/ui/src/conversation-export/index.ts
+      - packages/ui/src/conversation-export/contract.ts
+    layers:
+      contract: contract.ts
+      ui: .
+    owner: conversation
+
   # conversation-share-interaction：由 architecture:adopt 登记
   - id: conversation-share-interaction
     roots:

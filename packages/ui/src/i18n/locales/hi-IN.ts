@@ -2067,6 +2067,7 @@ const hiIN: Record<string, string> = {
   "browser.responsive.preset.custom": "कस्टम",
   "browser.export.png": "PNG के रूप में एक्सपोर्ट करें",
   "browser.export.pdf": "PDF के रूप में एक्सपोर्ट करें",
+  "conversation.exportAs": "{format} के रूप में एक्सपोर्ट करें",
   "browser.export.success": "{path} पर एक्सपोर्ट हो गया",
   "browser.export.failed": "एक्सपोर्ट नहीं हो सका। फिर कोशिश करें।",
   "browser.responsive.fitToWindow": "विंडो में फ़िट करें",

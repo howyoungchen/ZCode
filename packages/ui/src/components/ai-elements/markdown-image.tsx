@@ -255,7 +255,8 @@ export function MarkdownImage({
       : resolvedSrc;
   if (!resolvedSrc) return null;
   if ((artifactRef || localImageLink) && !displaySrc) {
-    const failed = artifactRef ? artifactImageFailed : localImageFailed;
+    // 没有文件服务就不会发起本地读取，不能让预览和等待预览的打印版永远停在加载态。
+    const failed = artifactRef ? artifactImageFailed : !services || localImageFailed;
     return (
       <div
         aria-label={failed ? intl.formatMessage({ id: "codeViewer.imageUnavailable" }) : undefined}

@@ -1724,6 +1724,7 @@ const jaJP: Record<string, string> = {
   "browser.responsive.preset.custom": "カスタム",
   "browser.export.png": "PNG としてエクスポート",
   "browser.export.pdf": "PDF としてエクスポート",
+  "conversation.exportAs": "{format} としてエクスポート",
   "browser.export.success": "{path} にエクスポートしました",
   "browser.export.failed": "エクスポートに失敗しました。もう一度お試しください。",
   "browser.responsive.dimensionRangeError": "{min} から {max}までの整数を入力してください",

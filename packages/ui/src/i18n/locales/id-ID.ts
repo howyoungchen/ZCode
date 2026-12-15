@@ -2136,6 +2136,7 @@ const idID: Record<string, string> = {
   "browser.responsive.preset.custom": "Kustom",
   "browser.export.png": "Ekspor sebagai PNG",
   "browser.export.pdf": "Ekspor sebagai PDF",
+  "conversation.exportAs": "Ekspor sebagai {format}",
   "browser.export.success": "Diekspor ke {path}",
   "browser.export.failed": "Ekspor gagal. Coba lagi.",
   "browser.responsive.fitToWindow": "Sesuaikan dengan jendela",

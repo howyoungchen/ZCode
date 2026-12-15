@@ -42,6 +42,7 @@ import { useGlobalTaskList } from "@/hooks/useGlobalTaskList.js";
 import { useWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { useTaskListItemContextActions } from "@/useTaskListItemContextActions.js";
 import { TaskActionMenuContent } from "@/TaskActionMenuContent.js";
+import { ConversationExportMenuItems } from "@/conversation-export/index.js";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -672,6 +673,15 @@ export function WorkspaceHeaderTitleSection({
                   />
                   <DropdownMenuSeparator />
                 </>
+              ) : null}
+              {activeTaskId ? (
+                <ConversationExportMenuItems
+                  workspacePath={workspaceAbsPath}
+                  workspaceIdentity={workspaceIdentity}
+                  remoteSessionId={remoteSessionId}
+                  sessionId={activeTaskId}
+                  title={activeTaskTitle}
+                />
               ) : null}
               <TaskActionMenuContent
                 intl={intl}

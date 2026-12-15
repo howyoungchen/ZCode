@@ -1406,7 +1406,7 @@ export class ConversationProjectionStore {
    * 已加载的几十轮。这里按协议上限分页读取，但等全部页成功后只换一次 snapshot，
    * 避免每 200 行重建一次 timeline render units 与两个 virtualizer。
    */
-  async loadAllOlder(): Promise<ConversationTurnNavigatorHydrationResult> {
+  async loadAllOlder(purpose?: "export"): Promise<ConversationTurnNavigatorHydrationResult> {
     const stale = (logEpoch = this.state.snapshot?.logEpoch ?? "unknown") => ({
       status: "stale" as const,
       logEpoch,
@@ -1417,7 +1417,9 @@ export class ConversationProjectionStore {
     // 终态必须同时匹配 logEpoch 与 directoryRevision。logEpoch 表示日志代际，
     // 不表示内容静止——real-user query 增删会递增 revision 使终态失效，允许重新探测。
     const directoryRevision = this.state.turnNavigatorDirectoryRevision;
+    // 目录的「不足两问」终态可能没有合并探测页。导出只认真实的分支起点。
     if (
+      purpose !== "export" &&
       this.turnNavigatorHydrationTerminal?.logEpoch === snapshot.logEpoch &&
       this.turnNavigatorHydrationTerminal.directoryRevision === directoryRevision
     ) {
@@ -1493,7 +1495,7 @@ export class ConversationProjectionStore {
         (count, row) => (row.kind === "userInput" && row.origin === "realUser" ? count + 1 : count),
         0,
       );
-      if (realUserQueryCount < 2) {
+      if (realUserQueryCount < 2 && purpose !== "export") {
         if (preserveIncompleteLeadingTurn) {
           const window = mergeOlderRows(current.rows.window, this.shareRows(olderRows));
           if (window === null) return stale(initialLogEpoch);
@@ -1528,6 +1530,9 @@ export class ConversationProjectionStore {
       }
       const window = mergeOlderRows(current.rows.window, this.shareRows(olderRows));
       if (window === null) return stale(initialLogEpoch);
+      if (purpose === "export" && window[0]?.rowId !== current.rows.firstRowId) {
+        return { status: "retryable-failure", logEpoch: initialLogEpoch };
+      }
       committed = true;
       this.setState({
         loadingOlder: false,

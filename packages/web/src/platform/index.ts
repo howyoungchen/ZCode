@@ -16,6 +16,22 @@ async function resolveFeedbackUrl(): Promise<string | undefined> {
   return (await resolveWebHelpConfig()).feedback_url;
 }
 
+// 部分浏览器的 print() 在预览关闭前就返回，过早移除打印版会把整套应用印出来。
+async function showPrintDialog(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return;
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const finish = () => resolve();
+  window.addEventListener("afterprint", finish);
+  signal.addEventListener("abort", finish);
+  try {
+    window.print();
+    await promise;
+  } finally {
+    window.removeEventListener("afterprint", finish);
+    signal.removeEventListener("abort", finish);
+  }
+}
+
 export function createWebPlatform(options?: {
   externalWebRemoteControlProxy?: WebRemoteControlPlatformProxy;
 }): IPlatformService {
@@ -25,6 +41,8 @@ export function createWebPlatform(options?: {
     canSelectFilePath: false,
     canOpenLocalFiles: false,
     saveFile: saveBrowserFile,
+    showPrintDialog:
+      typeof window.print === "function" && "onafterprint" in window ? showPrintDialog : undefined,
     // Web 端无法打开系统目录选择框
     selectDirectory: () => Promise.resolve(null),
     // Web 端无法打开系统文件选择框

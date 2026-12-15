@@ -1702,6 +1702,7 @@ const ruRU: Record<string, string> = {
   "browser.responsive.preset.custom": "Свой размер",
   "browser.export.png": "Экспорт в PNG",
   "browser.export.pdf": "Экспорт в PDF",
+  "conversation.exportAs": "Экспорт в {format}",
   "browser.export.success": "Экспортировано в {path}",
   "browser.export.failed": "Не удалось экспортировать. Повторите попытку.",
   "browser.responsive.dimensionRangeError": "Введите целое число от {min} до {max}",

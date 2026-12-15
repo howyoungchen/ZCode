@@ -1668,6 +1668,7 @@ const koKR: Record<string, string> = {
   "browser.responsive.preset.custom": "사용자 지정",
   "browser.export.png": "PNG로 내보내기",
   "browser.export.pdf": "PDF로 내보내기",
+  "conversation.exportAs": "{format}(으)로 내보내기",
   "browser.export.success": "{path}(으)로 내보냈습니다",
   "browser.export.failed": "내보내기에 실패했습니다. 다시 시도하세요.",
   "browser.responsive.dimensionRangeError": "{min}에서 {max} 사이의 정수를 입력하세요",

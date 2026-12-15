@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import { parseConversationShareContext } from "@/lib/conversationShareContext.js";
+import { parseComposerPromptContexts } from "@/v4/composer/composerPromptContexts.js";
 
 /**
  * 用户消息里的引擎附加文本。
@@ -20,6 +22,18 @@ export function splitUserInputEpilogue(
     return { body: text };
   }
   return { body: text.slice(0, epilogueStart), epilogue: text.slice(epilogueStart) };
+}
+
+// 气泡和导出共用正文边界。尾注不参与引用解析，历史消息的旧分享 URL 尾块也不能作为正文输出。
+export function projectUserInput(
+  text: string,
+  epilogueStart: number | undefined,
+  workspace: Parameters<typeof parseComposerPromptContexts>[1],
+) {
+  const { body, epilogue } = splitUserInputEpilogue(text, epilogueStart);
+  const prompt = parseComposerPromptContexts(body, workspace);
+  const { visibleContent } = parseConversationShareContext(prompt.visibleContent);
+  return { ...prompt, visibleContent, epilogue };
 }
 
 /**

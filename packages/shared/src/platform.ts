@@ -878,6 +878,9 @@ export interface IPlatformService {
    */
   printPageToPdf?(): Promise<PrintPageToPdfResult>;
 
+  /** Web 等待浏览器打印结束或调用方取消，无法确认是否保存。 */
+  showPrintDialog?(signal: AbortSignal): Promise<void>;
+
   /**
    * 麦克风系统权限（仅 Desktop 实现）。macOS 未询问过时弹出系统授权；
    * openSettings 只打开固定的系统设置地址，返回 false 表示当前系统没有可跳转的页面。

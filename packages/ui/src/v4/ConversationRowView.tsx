@@ -118,20 +118,16 @@ import {
 } from "@/v4/conversationRowContext.js";
 import { toolCallRowToLegacyNode } from "@/v4/toolCallRowAdapter.js";
 import { CodeCommentAttachmentChip } from "@/v4/composer/CodeCommentAttachmentChip.js";
-import {
-  countComposerPromptContexts,
-  parseComposerPromptContexts,
-} from "@/v4/composer/composerPromptContexts.js";
+import { countComposerPromptContexts } from "@/v4/composer/composerPromptContexts.js";
 import { WebElementContextAttachmentChip } from "@/v4/composer/WebElementContextAttachmentChip.js";
 import { ConversationSelectionReferenceChip } from "@/v4/composer/ConversationSelectionReferenceChip.js";
 import { PptxElementReferenceChip } from "@/v4/composer/PptxElementReferenceChip.js";
 import { useOpenPptxElementReference } from "@/v4/composer/useOpenPptxElementReference.js";
 import { BotGroupSourceLabel } from "@/v4/BotGroupSourceLabel.js";
-import { splitUserInputEpilogue } from "@/v4/ConversationUserInputEpilogue.js";
+import { projectUserInput } from "@/v4/ConversationUserInputEpilogue.js";
 import { ConversationHookDetailsAction } from "@/v4/ConversationHookDetailsAction.js";
 import { ConversationTimelineMarkerDivider } from "@/v4/ConversationShareReadonlyTimeline.js";
 import { formatMessageTimeLabel } from "@/v4/messageTimeLabel.js";
-import { parseConversationShareContext } from "@/lib/conversationShareContext.js";
 import { resolveAttachmentPreviewKind } from "@/lib/chatAttachmentMetadata.js";
 import { isAbsoluteFilePath } from "@/lib/path.js";
 import {
@@ -884,6 +880,11 @@ const UserInputAttachmentList = memo(function UserInputAttachmentList({
         }
         data-v4-user-input-attachment-pill={isThumbnail ? undefined : "true"}
         data-v4-user-input-media-attachment={isThumbnail ? "true" : undefined}
+        data-v4-image-loading={
+          isThumbnail && isImage && sessionId && readAttachment && !thumbnailUrl && !isUnavailable
+            ? "true"
+            : undefined
+        }
         className={cn(
           isThumbnail &&
             (isEditingAttachment
@@ -1067,25 +1068,21 @@ const SingleUserInputRowView = memo(function SingleUserInputRowView({
   status?: string;
 }) {
   const { intl } = useZCodeIntl();
-  // 引擎尾注折叠：正文只到 epilogueStart，
-  // 之后的引擎文本折进气泡底部的披露。提示词上下文解析也只看正文——尾注里没有用户引用。
-  const { body: bodyText, epilogue } = splitUserInputEpilogue(row.text, row.epilogueStart);
   const parsedPrompt = useMemo(
     () => ({
-      ...parseComposerPromptContexts(bodyText, {
+      ...projectUserInput(row.text, row.epilogueStart, {
         workspacePath: context.workspacePath,
         workspaceIdentity: context.workspaceIdentity,
       }),
       ...(row.conversationQuotes ? { conversationSelections: row.conversationQuotes } : {}),
     }),
-    [context.workspaceIdentity, context.workspacePath, bodyText, row.conversationQuotes],
-  );
-  // 只用于把历史消息里的 share URL 尾块从可见正文里剥掉。
-  // 该块已不再产出（见 ConversationComposer 的 promptText 注释）；这里保留解析，是为了让
-  // 接线修复到本次删除之间发出的消息不至于把裸 markup 当正文显示出来。
-  const parsedShareContext = useMemo(
-    () => parseConversationShareContext(parsedPrompt.visibleContent),
-    [parsedPrompt.visibleContent],
+    [
+      context.workspaceIdentity,
+      context.workspacePath,
+      row.text,
+      row.epilogueStart,
+      row.conversationQuotes,
+    ],
   );
   const editSessionKey = context.sessionId
     ? composerEditSessionKey(
@@ -1112,7 +1109,7 @@ const SingleUserInputRowView = memo(function SingleUserInputRowView({
   const handleFocusComposerEdit = useCallback(() => {
     if (editSessionKey) useComposerEditStore.getState().requestFocus(editSessionKey);
   }, [editSessionKey]);
-  const visibleText = parsedShareContext.visibleContent;
+  const { visibleContent: visibleText, epilogue } = parsedPrompt;
   const codeCommentContexts = parsedPrompt.codeComments;
   // 设计稿元素在正文里已经画成 token，卡片只给普通网页「选择元素」的引用
   const webElementContexts = useMemo(

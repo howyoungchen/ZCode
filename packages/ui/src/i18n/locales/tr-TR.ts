@@ -2161,6 +2161,7 @@ const trTR: Record<string, string> = {
   "browser.responsive.preset.custom": "Özel",
   "browser.export.png": "PNG olarak dışa aktar",
   "browser.export.pdf": "PDF olarak dışa aktar",
+  "conversation.exportAs": "{format} olarak dışa aktar",
   "browser.export.success": "Şu konuma dışa aktarıldı: {path}",
   "browser.export.failed": "Dışa aktarılamadı. Tekrar deneyin.",
   "browser.responsive.fitToWindow": "Pencereye sığdır",

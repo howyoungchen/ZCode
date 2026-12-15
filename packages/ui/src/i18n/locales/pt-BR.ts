@@ -2167,6 +2167,7 @@ const ptBR: Record<string, string> = {
   "browser.responsive.preset.custom": "Personalizado",
   "browser.export.png": "Exportar como PNG",
   "browser.export.pdf": "Exportar como PDF",
+  "conversation.exportAs": "Exportar como {format}",
   "browser.export.success": "Exportado para {path}",
   "browser.export.failed": "Falha na exportação. Tente novamente.",
   "browser.responsive.fitToWindow": "Ajustar à janela",

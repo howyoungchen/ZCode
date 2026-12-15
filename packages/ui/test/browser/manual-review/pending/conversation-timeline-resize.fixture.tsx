@@ -1,3 +1,11 @@
+import type { IPlatformService } from "@zcode/shared";
+import { ConversationExportMenuItems } from "@/conversation-export/index.js";
+import { PlatformProvider } from "@/hooks/usePlatform.js";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu.js";
 import { MarkdownTable } from "@/components/ai-elements/markdown-table.js";
 import { StrictMode, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -460,8 +468,111 @@ function TableMotionFixture() {
   );
 }
 
+const importedRows: ConversationRow[] = [
+  { ...userRows[0]!, text: "Imported question" },
+  { ...userRows[1]!, kind: "assistantText", state: "complete", text: "Imported reply" },
+];
+const exportRows: ConversationRow[] = [
+  { ...userRows[0]!, text: "Questionhidden", epilogueStart: 8 },
+  {
+    ...userRows[1]!,
+    turnId: "turn-1",
+    kind: "toolCall",
+    toolName: "ExitPlanMode",
+    toolCallId: "plan",
+    status: "success",
+    inputText: "{}",
+    input: { plan: "Visible plan", private: "hidden" },
+  },
+  {
+    ...userRows[2]!,
+    turnId: "turn-1",
+    kind: "assistantText",
+    state: "complete",
+    text: [
+      "![photo](zcode-artifact://photo)\n",
+      "```js",
+      ...Array.from({ length: 180 }, (_, index) => `const long${index} = ${index};`),
+      "```",
+    ].join("\n"),
+  },
+  ...userRows.slice(3),
+];
+const exportImageReady = new Promise<void>((resolve) => {
+  if (query.has("export")) window.addEventListener("image-ready", () => resolve(), { once: true });
+});
+async function readExportImage() {
+  await exportImageReady;
+  return {
+    url: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==",
+    mediaType: "image/gif",
+  };
+}
+function ExportFixture() {
+  const [session, setSession] = useState("a");
+  const [printCount, setPrintCount] = useState(0);
+  const [markdown, setMarkdown] = useState("");
+  const [platform] = useState(
+    () =>
+      ({
+        showPrintDialog: async () => {
+          setPrintCount((value) => value + 1);
+          await new Promise<void>((resolve) =>
+            window.addEventListener("afterprint", () => resolve(), { once: true }),
+          );
+        },
+        saveFile: async (payload) => {
+          if ("data" in payload) setMarkdown(new TextDecoder().decode(payload.data));
+          return { success: true };
+        },
+      }) as IPlatformService,
+  );
+  const rows = session === "a" ? exportRows : [{ ...userRows[0]!, text: "Next session" }];
+  return (
+    <PlatformProvider platform={platform}>
+      <TooltipProvider>
+        <ZCodeIntlProvider initialLocale="en-US">
+          <div className="flex h-dvh flex-col" data-print-count={printCount}>
+            <DropdownMenu>
+              <DropdownMenuTrigger>Export</DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <ConversationExportMenuItems
+                  title="Example/Title"
+                  workspacePath="/fixture"
+                  sessionId={session}
+                />
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <button onClick={() => setSession("b")}>Switch</button>
+            <pre hidden data-testid="export-markdown">
+              {markdown}
+            </pre>
+            <ConversationTimeline
+              exportEnabled
+              rows={rows}
+              totalCount={rows.length}
+              sessionKey={session}
+              headerSlot={session === "a" ? <div>Imported question and reply</div> : null}
+              headerRows={session === "a" ? importedRows : undefined}
+              rowContext={{
+                workspacePath: "/fixture",
+                theme,
+                sessionId: session,
+                codePreviewSettings: DEFAULT_CODE_PREVIEW_SETTINGS,
+                readAttachment: readExportImage,
+              }}
+            />
+          </div>
+        </ZCodeIntlProvider>
+      </TooltipProvider>
+    </PlatformProvider>
+  );
+}
+
 createRoot(document.getElementById("root")!).render(
-  query.has("table-motion") ? (
+  query.has("export") ? (
+    <ExportFixture />
+  ) : query.has("table-motion") ? (
     <TableMotionFixture />
   ) : boundaryMode ? (
     <StrictMode>

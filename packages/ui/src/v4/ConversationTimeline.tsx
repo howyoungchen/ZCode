@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { logger } from "@/logger.js";
 import { ConversationTurnGroup } from "@/v4/ConversationTurnGroup.js";
+import { useConversationExport } from "@/conversation-export/index.js";
 import {
   createLogicalUiInstancesSelector,
   getPluginUiDisclosureSnapshot,
@@ -301,8 +302,9 @@ export interface ConversationTimelineProps {
   loadingOlder?: boolean;
   /** 拉取更早一窗历史（接近顶部时自动预取）。 */
   onLoadOlder?: () => Promise<void> | void;
-  /** 宽屏问题目录挂载后一次补齐当前有效分支的全部历史。 */
-  onLoadAllOlder?: () => Promise<ConversationTurnNavigatorHydrationResult>;
+  /** 问题目录和导出复用同一历史读取入口；导出不受目录最少问题数限制。 */
+  onLoadAllOlder?: (purpose?: "export") => Promise<ConversationTurnNavigatorHydrationResult>;
+  exportEnabled?: boolean;
   /**
    * 问题导航目录失效代际（store turnNavigatorDirectoryRevision）。
    * real-user query 增删后终态必须失效重探测；组件 hydration key
@@ -329,6 +331,8 @@ export interface ConversationTimelineProps {
    * 所以它落在 emptyState 分支之外。
    */
   headerSlot?: ReactNode;
+  /** 与导入只读区同源的已展示前文，供文本导出使用。 */
+  headerRows?: readonly ConversationRow[];
   /** 草稿态让 emptyState 与同一个 bottomDock 作为整体居中，不重挂 composer。 */
   centerEmptyStateWithDock?: boolean;
   /** 窄屏/粗指针视口保留紧凑居中布局，不复用桌面草稿安全间距。 */
@@ -400,12 +404,14 @@ function ConversationTimelineImpl({
   loadingOlder = false,
   onLoadOlder,
   onLoadAllOlder,
+  exportEnabled = false,
   turnNavigatorDirectoryRevision = 0,
   bottomDock,
   selectionPanelLayoutContainerRef,
   backgroundScrollLocked = false,
   emptyState,
   headerSlot,
+  headerRows,
   centerEmptyStateWithDock = false,
   compactEmptyStateWithDock = false,
   floatingComposerDock = false,
@@ -864,12 +870,24 @@ function ConversationTimelineImpl({
     return height;
   }, []);
 
+  const printing = useConversationExport({
+    enabled: exportEnabled,
+    sessionId: sessionKey,
+    context: rowContext,
+    root: scrollRef,
+    headerRows: hasHeaderSlot ? headerRows : undefined,
+    units: renderUnits,
+    canLoadOlder,
+    loadingOlder,
+    onLoadAllOlder,
+  });
   const [measuredLayoutRevision, commitMeasuredLayout] = useState(0);
   const virtualizer = useVirtualizer({
     count: virtualizedUnits.length,
     getScrollElement,
     estimateSize,
-    overscan: ROW_OVERSCAN,
+    // 复用原 key 和组件，避免另建时间线时丢失已展开的历史/工具卡片。
+    overscan: printing ? virtualizedUnits.length : ROW_OVERSCAN,
     getItemKey,
     measureElement,
     // headerSlot（分享导入的只读块）与虚拟列表同处一个滚动容器，

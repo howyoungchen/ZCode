@@ -2187,6 +2187,7 @@ const esES: Record<string, string> = {
   "browser.responsive.preset.custom": "Personalizado",
   "browser.export.png": "Exportar como PNG",
   "browser.export.pdf": "Exportar como PDF",
+  "conversation.exportAs": "Exportar como {format}",
   "browser.export.success": "Exportado a {path}",
   "browser.export.failed": "No se pudo exportar. Inténtalo de nuevo.",
   "browser.responsive.fitToWindow": "Ajustar a la ventana",
